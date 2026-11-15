@@ -98,6 +98,17 @@ class Typbeschreibung:
     dil_vorgabe: int = 0
     #: Zeile unter dem Bedienfeld mit dem Stand der Nachbildung (K6313: Hardware aus der Firmware abgelesen).
     stand_hinweis: str = ""
+    #: Menue *Drucker ▸ Selbsttest*: wie er am Geraet ausgeloest wird.
+    #: ``"offline_neustart"`` (SD 1157: ONLINE aus, Neustart, dann TEST tippen), ``"einschalten"`` (K6313/K6316: die Tasten
+    #: ``selbsttest_tasten`` beim Netz-Ein halten, bis der Ausdruck laeuft), ``"offline_taste"`` (K6311: OFF LINE schalten
+    #: mit ``selbsttest_tasten[0]``, dann ``selbsttest_tasten[1]`` tippen).
+    selbsttest: str = "offline_neustart"
+    selbsttest_tasten: Tuple[int, ...] = (3,)
+
+    @property
+    def kurzname(self) -> str:
+        """Titel ohne Zusatz (Fenstertitel): ``K6311 (V.24) - Hardware erschlossen [?]`` -> ``K6311 (V.24)``."""
+        return self.titel.split(" - ")[0]
 
 
 SD1157_264 = Typbeschreibung(
@@ -202,6 +213,7 @@ def _k6316(schluessel: str, titel: str, kern: str, schnittstelle: str, namen: Tu
     return Typbeschreibung(
         schluessel=schluessel, titel=titel, kern_maschine=kern, tasten=_K6316_TASTEN, lampen=_K6316_LAMPEN,
         schnittstellen=namen, betriebsart_id=5, betriebsarten=_K6316_BETRIEBSARTEN, dil_belegung=_K6316_DIL,
+        selbsttest="einschalten", selbsttest_tasten=(15,),                # S5: Selbsttest mit Druck
         hat_rom_wahl=False, schnittstelle_fest=schnittstelle, hat_online_schalter=False, hat_vorsteck=True)
 
 
@@ -306,6 +318,7 @@ _K6313_BASIS = dict(
     schnittstellen=("IFSS", "V.24"),
     hat_rom_wahl=False, hat_online_schalter=False,
     dil_belegung=_K6313_DIL, dil_basis=32, dil_anzahl=28, dil_vorgabe=_K6313_DIL_VORGABE,
+    selbsttest="einschalten", selbsttest_tasten=(22,),                    # LF vorwaerts: Selbsttest mit Kennungszeile
     stand_hinweis="Hardware aus der Firmware erschlossen (Fassung kurz, V.24-Kassette): die Belegung der Tasten- und DIL-Matrix ist am ROM "
                   "abgelesen, nicht an einem Plan; mit [?] gekennzeichnete Angaben sind Annahmen.  Das Druckbild (Text ueber die Schnittstelle, "
                   "Selbsttest, Fett, Breit, Elite, komprimiert, Unterstreichen) stimmt Punkt fuer Punkt mit dem Zeichengenerator im ROM ueberein; Abzuege mit 16 KiB "
@@ -346,6 +359,7 @@ _K6311_BASIS = dict(
     schnittstellen=("IFSS", "V.24"),
     hat_rom_wahl=False, hat_online_schalter=False,
     dil_basis=0, dil_anzahl=0,
+    selbsttest="offline_taste", selbsttest_tasten=(21, 22),              # ON/OFF LINE, dann TEST (Handbuch 4.1.2)
     stand_hinweis="<b>Hardware erschlossen [?]:</b> zum K6311 gibt es keinen Schaltplan; die Belegung von Wagen, Papiermotor, Nadeln, Tasten und "
                   "Lampen ist aus dem ROM abgelesen.  Das Druckbild (Text ueber V.24, Selbsttest) stimmt Punkt fuer Punkt mit dem Zeichengenerator im ROM "
                   "ueberein.  Nicht nachgebildet: Centronics, Summer; Fettdruck/Unterstreichen sind nicht gegen ein Orakel geprueft.",

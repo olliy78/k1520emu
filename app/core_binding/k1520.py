@@ -2262,7 +2262,13 @@ class K1520Emulator:
         Returns:
             Actual cycles executed
         """
-        return _lib.k1520_run(self._handle, max_cycles)
+        n = _lib.k1520_run(self._handle, max_cycles)
+        self._gelaufen = getattr(self, "_gelaufen", 0) + n
+        return n
+
+    def gelaufene_takte(self) -> int:
+        """Summe der seit dem Anlegen gerechneten Takte (Maschinenzeit; Ablaeufe wie der Selbsttest des Druckers warten darauf)."""
+        return getattr(self, "_gelaufen", 0)
 
 
     def run_async(self, cycles_per_frame: int = 10000, fps: int = 50):

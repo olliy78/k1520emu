@@ -70,7 +70,7 @@ def kern_blatt(emu):
 # ─── Aufbau ──────────────────────────────────────────────────────────────────
 
 def test_fenster_hat_blatt_bedienfeld_einstellungen_und_schnittstellen(fenster):
-    assert fenster.windowTitle() == "K1520 Printer"
+    assert fenster.windowTitle() == "Drucker SD 1157/264"
     assert fenster.centralWidget() is fenster.ansicht
     assert fenster.blatt.blatt_breite() == 3000
     b = fenster.bedienfeld
@@ -722,3 +722,57 @@ def test_ohne_katalog_startet_der_drucker_nicht_mit_klarer_meldung(qapp, tmp_pat
     monkeypatch.setenv("K1520_PRINTER_ROMS", str(tmp_path / "gibtsnicht.yaml"))
     with pytest.raises(RuntimeError, match="drucker_roms.yaml nicht gefunden"):
         PrinterWindow(konfig_daten={}, konfig_pfad=str(tmp_path / "c.yaml"), autostart=False)
+
+
+# ─── Selbsttest-Aktion, Standard zuruecksetzen, Fenstertitel ─────────────────
+
+@pytest.mark.parametrize("schluessel", ["sd1157", "k6313", "k6316-ifss", "k6311"])
+def test_selbsttest_aktion_loest_den_selbsttest_jedes_typs_aus(fenster, monkeypatch, schluessel):
+    """Drucker ▸ Selbsttest haelt die Tasten des Geraets beim Einschalten (mit der Maus unmoeglich) bzw. tippt sie offline."""
+    e = fenster.einst_drucker
+    monkeypatch.setattr(QMessageBox, "question", staticmethod(lambda *a, **k: QMessageBox.Yes))
+    if schluessel != "sd1157":
+        e.typ.setCurrentIndex(e.typ.findData(schluessel))
+        fenster.takt.stop()
+        lauf(fenster, 1500, schritt=20000, aktualisieren_jeden=50)           # angelaufen (K6311: ON LINE)
+    assert fenster.act_selbsttest.isEnabled()
+    fenster.act_selbsttest.trigger()
+    fenster.takt.stop()                                                      # der Neustart startet den Takt: der Test fuehrt selbst
+    for _ in range(80):
+        lauf(fenster, 100, schritt=20000, aktualisieren_jeden=1)
+        if not fenster._selbsttest_schritte and fenster.blatt.punkte_zaehlen() > 1000:
+            break
+    assert not fenster._selbsttest_schritte, "Ablauf nicht zu Ende"
+    assert fenster.blatt.punkte_zaehlen() > 1000
+
+
+def test_fenstertitel_folgt_dem_druckertyp(fenster, monkeypatch):
+    e = fenster.einst_drucker
+    monkeypatch.setattr(QMessageBox, "question", staticmethod(lambda *a, **k: QMessageBox.Yes))
+    e.typ.setCurrentIndex(e.typ.findData("k6313"))
+    fenster.takt.stop()
+    assert fenster.windowTitle() == "Drucker K6313 (V.24)"
+    e.typ.setCurrentIndex(e.typ.findData("k6311"))
+    fenster.takt.stop()
+    assert fenster.windowTitle() == "Drucker K6311 (V.24)"                  # ohne den Zusatz "Hardware erschlossen"
+
+
+def test_standard_zuruecksetzen_stellt_kaesten_ansicht_und_tempo_her_und_speichert(fenster, monkeypatch, tmp_path):
+    from app.printertool import konfig
+    from PySide6.QtWidgets import QApplication
+    monkeypatch.setattr(QMessageBox, "question", staticmethod(lambda *a, **k: QMessageBox.Yes))
+    QApplication.processEvents()
+    # Auslieferung: Einstellungen oben, Bedienfeld darunter (unten rechts)
+    assert fenster.dock_einstellungen.geometry().top() < fenster.dock_bedienfeld.geometry().top()
+    e = fenster.einst_drucker
+    e.tempo.setCurrentIndex(e.tempo.findData(5.0))
+    fenster.act_einpassen.setChecked(False)
+    fenster.act_folgen.setChecked(False)
+    fenster.splitDockWidget(fenster.dock_bedienfeld, fenster.dock_einstellungen, Qt.Vertical)   # umgestellt
+    fenster.act_standard.trigger()
+    QApplication.processEvents()
+    assert fenster.dock_einstellungen.geometry().top() < fenster.dock_bedienfeld.geometry().top()
+    assert e.tempo.currentData() == 1.0
+    assert fenster.blatt.einpassen() and fenster.blatt.folgen()
+    gespeichert = konfig.laden(str(tmp_path / "k1520printer.yaml"))
+    assert gespeichert["general"]["speed"] == 1.0 and gespeichert["general"]["model"] == "sd1157"

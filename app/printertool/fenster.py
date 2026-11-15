@@ -279,7 +279,7 @@ class PrinterWindow(QMainWindow):
     def __init__(self, konfig_daten: Optional[dict] = None, konfig_pfad: Optional[str] = None,
                  autostart: bool = True):
         super().__init__()
-        self.setWindowTitle("K1520 Printer")
+        self._selbsttest_schritte: list = []      # laufender Selbsttest-Ablauf (_selbsttest_starten)
         self._konfig_pfad = konfig_pfad
         daten = konfig.laden(konfig_pfad) if konfig_daten is None else konfig_daten
         allg, dr = daten.get("general", {}) or {}, daten.get("printer", {}) or {}
@@ -343,10 +343,11 @@ class PrinterWindow(QMainWindow):
         self.reiter.addTab(self.einst_dil, "DIL-Schalter")
         self.reiter.addTab(self.seriell, "Schnittstellen")
         self.dock_einstellungen = self._dock("Einstellungen", self.reiter, "dock_einstellungen")
-        self.splitDockWidget(self.dock_bedienfeld, self.dock_einstellungen, Qt.Vertical)
         self.beleg = BelegKasten(self)
         self.dock_beleg = self._dock("Vorsteckbeleg", self.beleg, "dock_beleg")
-        self.splitDockWidget(self.dock_bedienfeld, self.dock_beleg, Qt.Vertical)
+        # Auslieferung: rechts von oben nach unten Einstellungen, Vorsteckbeleg (nur K6316), Bedienfeld (unten rechts)
+        self.splitDockWidget(self.dock_einstellungen, self.dock_beleg, Qt.Vertical)
+        self.splitDockWidget(self.dock_beleg, self.dock_bedienfeld, Qt.Vertical)
 
         # ── Statuszeile ─────────────────────────────────────────────────────
         sb = self.statusBar()
@@ -366,6 +367,7 @@ class PrinterWindow(QMainWindow):
         sb.addPermanentWidget(self.st_kopf)
 
         # ── Zustand aus der Konfiguration ───────────────────────────────────
+        self._standard_kaesten = self.saveState()       # Kastenaufteilung der Auslieferung (Standard zuruecksetzen)
         self._einstellungen_anzeigen()
         w = daten.get("window", {}) or {}
         self.resize(int(w.get("width", self.DEFAULT_WIDTH)), int(w.get("height", self.DEFAULT_HEIGHT)))
@@ -409,10 +411,10 @@ class PrinterWindow(QMainWindow):
     def _menues_bauen(self) -> None:
         mb = self.menuBar()
         m = mb.addMenu("&Datei")
-        for n in ("pdf", "drucken", None, "beenden"):
+        for n in ("pdf", "drucken", None, "standard", None, "beenden"):
             m.addSeparator() if n is None else m.addAction(getattr(self, f"act_{n}"))
         m = mb.addMenu("D&rucker")
-        for n in ("power", "reset", None, "online", "pv1", "pv2", "test", None, "blatt_leeren"):
+        for n in ("power", "reset", None, "selbsttest", None, "online", "pv1", "pv2", "test", None, "blatt_leeren"):
             m.addSeparator() if n is None else m.addAction(getattr(self, f"act_{n}"))
         self.menu_ansicht = mb.addMenu("&Ansicht")
         for n in ("einpassen", "zoom_ein", "zoom_aus", "folgen"):
@@ -442,19 +444,6 @@ class PrinterWindow(QMainWindow):
         return eintrag.schluessel if eintrag is not None else ""
 
     def _einstellungen_anzeigen(self) -> None:
-        if hasattr(self, "einst_dil") and self.einst_dil.beschreibung is not self.beschreibung:
-            alt, self.einst_dil = self.einst_dil, DilEinstellungen(self.beschreibung)
-            self.einst_dil.schalter.connect(self._schalter)
-            i = self.reiter.indexOf(alt)
-            aktuell = self.reiter.currentIndex()
-            self.reiter.removeTab(i)
-            self.reiter.insertTab(i, self.einst_dil, "DIL-Schalter")
-            self.reiter.setCurrentIndex(aktuell)
-            alt.deleteLater()
-        if hasattr(self, "einst_dil"):
-            # Typen ohne DIL-Schalter (SD 1157, K6311) zeigen den Reiter nicht
-            self.reiter.setTabVisible(self.reiter.indexOf(self.einst_dil), bool(self.beschreibung.dil_belegung))
-            self.einst_dil.aktualisieren(self.emu)
         e = self.einst_drucker
         e.rom_anbieten(typen.roms_fuer_typ(self._roms, self.beschreibung.schluessel), self._rom)
         for combo, wert in ((e.typ, self.beschreibung.schluessel),
@@ -470,6 +459,7 @@ class PrinterWindow(QMainWindow):
         e.tempo.currentIndexChanged.connect(self._tempo_gewaehlt)
         e.seite.currentIndexChanged.connect(self._seite_gewaehlt)
         self.st_typ.setText(self.beschreibung.titel)
+        self.setWindowTitle(f"Drucker {self.beschreibung.kurzname}")
         self.st_schnittstelle.setText(f"Schnittstelle: {dict(typen.SCHNITTSTELLEN)[self._schnittstelle_aktiv()]}")
         self._bedienfeld_neu()
 
@@ -491,6 +481,7 @@ class PrinterWindow(QMainWindow):
 
     def _neu_anlegen(self, beschreibung=None, rom=None, schnittstelle=None) -> None:
         """Drucker mit anderen Anlageparametern neu bauen; Takt, Schnittstellen und Blatt ziehen mit."""
+        self._selbsttest_schritte = []           # gehoerte zum alten Kern
         online = self.emu.printer_switch_get(K.DRUCKER_SW_ONLINE) == 1
         zustand = self.seriell.zustand_lesen()
         self.takt.stop()
@@ -509,6 +500,7 @@ class PrinterWindow(QMainWindow):
         self.seriell.set_emulator(self.emu)
         self.seriell.zustand_anwenden(zustand)
         self.st_typ.setText(self.beschreibung.titel)
+        self.setWindowTitle(f"Drucker {self.beschreibung.kurzname}")
         self.st_schnittstelle.setText(f"Schnittstelle: {dict(typen.SCHNITTSTELLEN)[self._schnittstelle_aktiv()]}")
         self._formular_an_kern()
         self._bedienfeld_neu()
@@ -621,6 +613,8 @@ class PrinterWindow(QMainWindow):
             a.setChecked(w)
             a.blockSignals(False)
         self.act_power.setText("&Netz aus" if an else "&Netz ein")
+        if not an:
+            self._selbsttest_abbrechen()
         self.bedienfeld.set_netz(an)
         if an:
             if neu_starten:
@@ -691,6 +685,59 @@ class PrinterWindow(QMainWindow):
     def _test_tippen(self) -> None:
         self._tippen(K.DRUCKER_TASTE_TEST)
 
+    # ── Selbsttest: die Tastengriffe des Geraets als Ablauf in Maschinenzeit ─
+
+    def _selbsttest_starten(self) -> None:
+        """*Drucker ▸ Selbsttest*: loest den Selbsttest so aus, wie es am Geraet mit den Tasten geht.
+
+        Mit der Maus kann man keine Taste beim Einschalten halten; der Ablauf tut es.  Wartezeiten zaehlen in
+        Maschinentakten (``gelaufene_takte``), nicht in Wirtszeit - bei jedem Tempo und im Test (``lauf``) gleich.
+        Schritte: (frühestens nach Takten, spätestens nach Takten, Funktion, vorzeitig sobald gedruckt wird).
+        """
+        b, t = self.beschreibung, self.beschreibung.nenntakt_hz
+        taste = lambda k, an: (lambda: self.emu.printer_key(k, an))           # noqa: E731
+        self._selbsttest_abbrechen()
+        if b.selbsttest == "einschalten":
+            for k in b.selbsttest_tasten:
+                self.emu.printer_key(k, True)
+            self._netz_setzen(True)                                          # /RESET mit gehaltener Taste
+            self._selbsttest_schritte = [
+                (2 * t, 40 * t, lambda: [self.emu.printer_key(k, False) for k in b.selbsttest_tasten], True)]
+        elif b.selbsttest == "offline_taste":
+            aus, test = b.selbsttest_tasten
+            schritte = []
+            if self.emu.printer_lamp(K.DRUCKER_LAMPE_ONLINE) == 1:          # erst OFF LINE schalten
+                self.emu.printer_key(aus, True)
+                schritte += [(t // 4, t // 4, taste(aus, False), False)]
+            # nach dem Loslassen von ON/OFF LINE eine halbe Sekunde Ruhe: frueher gedrueckt nimmt die Firmware TEST nicht an
+            schritte += [(t // 2, t // 2, taste(test, True), False), (t // 2, t // 2, taste(test, False), False)]
+            self._selbsttest_schritte = schritte
+        else:                                                                # SD 1157: offline einschalten, dann TEST
+            self.emu.printer_switch(K.DRUCKER_SW_ONLINE, False)
+            self._online_spiegeln(False)
+            self._netz_setzen(True)
+            self._selbsttest_schritte = [(2 * t, 2 * t, taste(K.DRUCKER_TASTE_TEST, True), False),
+                                         (t, 4 * t, taste(K.DRUCKER_TASTE_TEST, False), True)]
+        self._selbsttest_marke = (self.emu.gelaufene_takte(), self.emu.printer_sheet_version())
+        self.statusBar().showMessage("Selbsttest wird ausgelöst …", 5000)
+
+    def _selbsttest_weiter(self) -> None:
+        takte0, version0 = self._selbsttest_marke
+        vergangen = self.emu.gelaufene_takte() - takte0
+        mindest, hoechst, tun, bei_druck = self._selbsttest_schritte[0]
+        gedruckt = bei_druck and self.emu.printer_sheet_version() != version0
+        if vergangen >= hoechst or (vergangen >= mindest and gedruckt):
+            self._selbsttest_schritte.pop(0)
+            tun()
+            self._selbsttest_marke = (self.emu.gelaufene_takte(), self.emu.printer_sheet_version())
+
+    def _selbsttest_abbrechen(self) -> None:
+        """Einen laufenden Ablauf beenden; gehaltene Tasten loslassen (Typwechsel, Netz aus, neuer Selbsttest)."""
+        if self._selbsttest_schritte:
+            for k in (*self.beschreibung.selbsttest_tasten, K.DRUCKER_TASTE_TEST):
+                self.emu.printer_key(k, False)
+        self._selbsttest_schritte = []
+
     def _blatt_leeren(self) -> None:
         self.emu.printer_sheet_clear()
         self.blatt.leeren()
@@ -728,6 +775,8 @@ class PrinterWindow(QMainWindow):
         self.blatt.aktualisieren(self.emu)
         self.bedienfeld.aktualisieren(self.emu)
         self.einst_dil.aktualisieren(self.emu)
+        if self._selbsttest_schritte:
+            self._selbsttest_weiter()
         if self.beschreibung.hat_vorsteck:
             self.beleg.aktualisieren(self.emu)
         self._online_spiegeln(self.emu.printer_switch_get(K.DRUCKER_SW_ONLINE) == 1)
@@ -804,6 +853,38 @@ class PrinterWindow(QMainWindow):
                           f"<p>Version: {_version.fassung()}<br>Kern: {lib}</p>")
 
     # ── Konfiguration, Schliessen ────────────────────────────────────────────
+
+    def _standard_zuruecksetzen(self, fragen: bool = True) -> None:
+        """*Datei ▸ Standard zurücksetzen*: Fenster, Kästen, Ansicht, Tempo und Seitenlänge wie nach der Installation.
+
+        Druckertyp, EPROM, DIL-Schalter und Schnittstellen bleiben: sie zu ändern legte den Drucker neu an und
+        leerte das Blatt.  Die gespeicherte Konfiguration wird sofort überschrieben - deshalb die Rückfrage.
+        """
+        if fragen and not self._frage(
+                "Standard zurücksetzen",
+                "Fenstergröße, Kästen, Ansicht (Einpassen, Folgen), Tempo und Seitenlänge auf die Auslieferung "
+                "zurücksetzen?\n\nDie gespeicherte Konfiguration wird dabei überschrieben.  Druckertyp, EPROM, "
+                "DIL-Schalter und Schnittstellen bleiben, das Blatt bleibt."):
+            return
+        vorgabe = konfig.standard()
+        allg, dr, w = (vorgabe.get(k, {}) or {} for k in ("general", "printer", "window"))
+        self.restoreState(self._standard_kaesten)
+        for d in (self.dock_einstellungen, self.dock_bedienfeld):
+            d.setVisible(True)
+            d.setFloating(False)
+        self.dock_beleg.setVisible(self.beschreibung.hat_vorsteck)
+        if self.isMaximized() or self.isFullScreen():
+            self.showNormal()
+        self.resize(int(w.get("width", self.DEFAULT_WIDTH)), int(w.get("height", self.DEFAULT_HEIGHT)))
+        e = self.einst_drucker
+        e.tempo.setCurrentIndex(max(0, e.tempo.findData(konfig.tempo_waehlbar(allg.get("speed", 1.0)))))
+        e.seite.setCurrentIndex(max(0, e.seite.findData(konfig.zoll_waehlbar(dr.get("formular_zoll", 12)))))
+        self.act_einpassen.setChecked(bool(dr.get("einpassen", True)))
+        self.act_folgen.setChecked(bool(dr.get("folgen", True)))
+        try:
+            konfig.speichern(self.konfig_lesen(), self._konfig_pfad)
+        except Exception as ex:                                  # noqa: BLE001
+            self.statusBar().showMessage(f"Konfiguration nicht gespeichert: {ex}", 8000)
 
     def konfig_lesen(self) -> dict:
         return {

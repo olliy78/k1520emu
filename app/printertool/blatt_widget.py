@@ -36,6 +36,11 @@ SCHIENE = 16
 #: Nadelband des Kopfes: 9 Nadeln im Abstand von 2 Zeilen (Darstellung, keine Mechanikangabe).
 NADELBAND_ZEILEN = 18
 ZOOM_MIN, ZOOM_MAX = 0.05, 8.0
+#: Darstellung der Punkte (``_tinte_zeichnen``): Verbreiterung in Blattpixeln/-zeilen und Schichten beim Verkleinern.
+#: Durchmesser des Nadelabdrucks in Zoll (Darstellung, wie ausgabe.PUNKT_BREITE_PX * PUNKT_FAKTOR / 200 = 0,32 mm).
+#: Daraus die Verbreiterung im jeweiligen Raster: SD 1157 (200 x 144) 2 x 1, K6316 (300 x 216) 3 x 2, K6313 (480 x 216) 5 x 2.
+NADEL_ZOLL = 0.0125
+TINTE_SCHICHTEN = 3
 
 
 class BlattWidget(QWidget):
@@ -165,9 +170,14 @@ class BlattWidget(QWidget):
         self.update()
 
     def ansicht_masse(self) -> tuple:
-        """(sichtbare Blattbreite, sichtbare Blatthoehe) in Blattpixeln."""
+        """(sichtbare Blattbreite, sichtbare Blatthoehe) in Blattpixeln bzw. -zeilen."""
         z = self._zoom if self._zoom > 0 else 1.0
-        return (self.width() / z, max(0, self.height() - SCHIENE) / z)
+        return (self.width() / z, max(0, self.height() - SCHIENE) / (z * self._seitenverhaeltnis()))
+
+    def _seitenverhaeltnis(self) -> float:
+        """Bildschirmpixel je Blattzeile im Verhaeltnis zu je Blattpixel: das Raster ist nicht quadratisch (SD 1157 200 x 144,
+        K6313 480 x 216 je Zoll).  Ohne den Ausgleich staucht die Ansicht die Schrift senkrecht (K6313 auf 45 %)."""
+        return self._xdpi / float(self._ydpi) if self._xdpi > 0 and self._ydpi > 0 else 1.0
 
     # ── Abgleich mit dem Kern ────────────────────────────────────────────────
 
@@ -272,7 +282,7 @@ class BlattWidget(QWidget):
             self.set_zoom(self._zoom * (1.15 if delta > 0 else 1 / 1.15), von_hand=True)
         else:
             self.folgen_beendet.emit()
-            self._oy -= (delta / 120.0) * 60.0 / max(self._zoom, 0.01)
+            self._oy -= (delta / 120.0) * 60.0 / max(self._zoom * self._seitenverhaeltnis(), 0.01)
             self._begrenzen()
             self.ansicht_geaendert.emit()
             self.update()
@@ -285,52 +295,96 @@ class BlattWidget(QWidget):
         p.fillRect(self.rect(), QColor(58, 60, 64))                       # Tischplatte
         z = self._zoom
         if self._breite > 0 and z > 0:
-            self._blatt_zeichnen(p, z)
+            self._blatt_zeichnen(p, z, z * self._seitenverhaeltnis())
         self._schiene_zeichnen(p, z)
         p.end()
 
-    def _blatt_zeichnen(self, p: QPainter, z: float) -> None:
+    def _tinte(self) -> tuple:
+        """Verbreiterung (Pixel, Zeilen) der Punkte: Abdruck der Nadel (``NADEL_ZOLL``) im Raster des Kerns, abzueglich
+        des einen Pixels/der einen Zeile, die der Punkt schon belegt."""
+        return (max(1, round(NADEL_ZOLL * self._xdpi) - 1), max(1, round(NADEL_ZOLL * self._ydpi) - 1))
+
+    @staticmethod
+    def _tinte_zeichnen(p: QPainter, teil: QImage, ziel: QRectF, z: float, tdx: int, tdy: int) -> None:
+        """Nadelpunkte wie auf Papier: auf Nadelgroesse verbreitert, beim Verkleinern flaechentreu gemittelt und abgedunkelt.
+
+        Ein Blattpixel ist kleiner als der Abdruck der Nadel (ein Punkt = 2 Pixel x 1 Zeile, die Nadeln stehen 2 Zeilen
+        auseinander): als einzelne Pixel verkleinert wird daraus grauer Matsch.  Darum (1) jeder Punkt um ``tdx`` Pixel
+        nach rechts und ``tdy`` Zeilen nach unten verbreitert - die Punkte eines Zeichens gehen ineinander ueber wie
+        beim echten Abdruck; (2) mit Flaechenmittelung (Qt ``SmoothTransformation``) auf Bildschirmgroesse gebracht - der
+        Deckungsgrad wird zur Alpha; (3) ``TINTE_SCHICHTEN``-mal uebereinander gelegt, damit ein teilweise gedecktes
+        Bildschirmpixel kraeftig statt blassgrau erscheint (Alpha a -> 1-(1-a)^n).  Nur Darstellung, das Blatt bleibt.
+        """
+        # getrennt nach Richtungen (tdx+tdy+2 statt (tdx+1)*(tdy+1) Durchgaenge); Ueberlagerung = ODER der Punkte
+        zeile = QImage(teil.width(), teil.height(), QImage.Format_ARGB32_Premultiplied)
+        zeile.fill(0)
+        q = QPainter(zeile)
+        for dx in range(tdx + 1):
+            q.drawImage(dx, 0, teil)
+        q.end()
+        breit = QImage(teil.width(), teil.height(), QImage.Format_ARGB32_Premultiplied)
+        breit.fill(0)
+        q = QPainter(breit)
+        for dy in range(tdy + 1):
+            q.drawImage(0, dy, zeile)
+        q.end()
+        if z < 1.0:
+            w, h = max(1, int(round(ziel.width()))), max(1, int(round(ziel.height())))
+            klein = breit.scaled(w, h, Qt.IgnoreAspectRatio, Qt.SmoothTransformation)
+            for _ in range(TINTE_SCHICHTEN):
+                p.drawImage(ziel, klein)
+        else:
+            p.setRenderHint(QPainter.SmoothPixmapTransform, True)
+            p.drawImage(ziel, breit)
+
+    def _blatt_zeichnen(self, p: QPainter, z: float, zy: float) -> None:
+        """``z`` = Bildschirmpixel je Blattpixel (waagerecht), ``zy`` = je Blattzeile (senkrecht)."""
         sh = self.height() - SCHIENE
         # Blatt (weiss): von Zeile 0 bis zur gelesenen Hoehe, sichtbarer Teil
         links = -self._ox * z
-        oben = -self._oy * z
-        blatt = QRectF(links, oben, self._breite * z, max(self._hoehe, 1) * z)
+        oben = -self._oy * zy
+        blatt = QRectF(links, oben, self._breite * z, max(self._hoehe, 1) * zy)
         sicht = QRectF(0, 0, self.width(), sh)
         p.save()
         p.setClipRect(sicht)
         p.fillRect(blatt.intersected(sicht), QColor(255, 255, 255))
         # Punkte: nur der sichtbare Ausschnitt, ohne Glaettung beim Vergroessern, mit Glaettung beim Verkleinern
         y0 = max(0, int(self._oy))
-        y1 = min(self._hoehe, int(self._oy + sh / z) + 2)
+        y1 = min(self._hoehe, int(self._oy + sh / zy) + 2)
         x0 = max(0, int(self._ox))
         x1 = min(self._breite, int(self._ox + self.width() / z) + 2)
         if y1 > y0 and x1 > x0:
+            # einen Rand fuer die Verbreiterung mitnehmen (Punkte links/oberhalb des Ausschnitts ragen hinein)
+            tdx, tdy = self._tinte()
+            x0, y0 = max(0, x0 - tdx), max(0, y0 - tdy)
             roh = QImage(self._daten, self._breite, self._hoehe, self._stride, QImage.Format_Mono)
-            roh.setColorTable([0xFFFFFFFF, 0xFF000000])
+            roh.setColorTable([0x00000000, 0xFF000000])                # Papier durchsichtig, Punkt schwarz
             teil = roh.copy(QRect(x0, y0, x1 - x0, y1 - y0))
             del roh                                                    # gibt den Puffer wieder frei
-            p.setRenderHint(QPainter.SmoothPixmapTransform, z < 1.0)
-            p.drawImage(QRectF(links + x0 * z, oben + y0 * z, (x1 - x0) * z, (y1 - y0) * z), teil)
+            ziel = QRectF(links + x0 * z, oben + y0 * zy, (x1 - x0) * z, (y1 - y0) * zy)
+            self._tinte_zeichnen(p, teil, ziel, min(z, zy), tdx, tdy)
         # Perforation an den Formulargrenzen
         if self._formular_zeilen > 0:
             p.setPen(QPen(QColor(150, 150, 150), 1, Qt.DashLine))
             k = (int(self._oy) // self._formular_zeilen + 1) * self._formular_zeilen
-            while (k - self._oy) * z < sh:
+            while (k - self._oy) * zy < sh:
                 if k <= self._hoehe:
-                    y = oben + k * z
+                    y = oben + k * zy
                     p.drawLine(QPointF(max(0.0, links), y), QPointF(min(self.width(), links + self._breite * z), y))
                 k += self._formular_zeilen
         # Schnittkanten (K6316): durchgezogen rot, das Papier ist dort getrennt
         if self._schnitte:
             p.setPen(QPen(QColor(200, 40, 40), 1, Qt.SolidLine))
             for k in self._schnitte:
-                y = oben + k * z
+                y = oben + k * zy
                 if 0 <= y <= self.height():
                     p.drawLine(QPointF(max(0.0, links), y), QPointF(min(self.width(), links + self._breite * z), y))
         # Kopfband ueber den Nadeln
         if self._kopf_sichtbar:
             kx, ky, lauf = self._kopf
-            band = QRectF(links + (kx - 3) * z, oben + ky * z, max(6 * z, 6.0), NADELBAND_ZEILEN * z)
+            bx = 3 * self._xdpi / 200.0                                  # Band in Mechanikmass (Raster 200 x 144)
+            band = QRectF(links + (kx - bx) * z, oben + ky * zy, max(2 * bx * z, 6.0),
+                          NADELBAND_ZEILEN * self._ydpi / 144.0 * zy)
             farbe = QColor(220, 60, 40, 150 if lauf else 90)
             p.fillRect(band.intersected(sicht), farbe)
         p.restore()

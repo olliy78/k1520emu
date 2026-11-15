@@ -22,6 +22,10 @@ _SPEC: List[Tuple] = [
      "Das Blatt als PDF-Datei speichern (eine Seite je Formular, Punkte als Kreise)", "_pdf_speichern", False),
     ("drucken", "Blatt &drucken…", "save", "Ctrl+Shift+P",
      "Das Blatt über die Druckfunktion des Betriebssystems ausdrucken", "_drucken", False),
+    # Kein Kuerzel (wie im Emulator): ein Griff, den man selten und mit Bedacht tut.
+    ("standard", "&Standard zurücksetzen", "reset-view", None,
+     "Fenster, Kästen, Ansicht, Tempo und Seitenlänge auf die Auslieferung zurücksetzen — überschreibt die "
+     "gespeicherte Konfiguration", "_standard_zuruecksetzen", False),
     ("beenden", "&Beenden", None, "Ctrl+Shift+Q", "K1520 Printer beenden", "close", False),
 
     # ── Drucker ─────────────────────────────────────────────────────────────
@@ -37,6 +41,9 @@ _SPEC: List[Tuple] = [
      "PV2 kurz tippen (der SD 1157/264 hat nur eine Bahn)", "_pv2_tippen", False),
     ("test", "&TEST (Selbsttest)", None, None,
      "TEST kurz tippen - wirkt nur nach einem Offline-Einschalten (ONLINE aus, dann Neustart)", "_test_tippen", False),
+    ("selbsttest", "&Selbsttest", None, None,
+     "Selbsttest so auslösen wie am Gerät (z. B. Taste beim Einschalten halten) — der Drucker startet dafür neu",
+     "_selbsttest_starten", False),
     ("blatt_leeren", "Blatt &leeren", "delete", "Ctrl+Shift+L",
      "Das Blatt leeren (Papierlage bleibt); vorher ggf. als PDF speichern", "_blatt_leeren", False),
 

@@ -56,15 +56,25 @@ eintippen, mit Eingabe bestätigen. Die Zeile wird gedruckt, sobald ein Zeilenen
   Der **Druckkopf** ist als rotes Band über den neun Nadeln zu sehen und als Dreieck auf der
   Schiene am unteren Rand; seine Lage gibt die x-Position des Wagens an (Statuszeile: Zoll und
   Spalte bei 10 Zeichen je Zoll).
-* **Rechts oben: das Bedienfeld** mit Netzschalter, Lampen, Tasten und Schaltern des Druckers.
+* **Rechts oben: die Einstellungen** mit den Reitern *Drucker*, *DIL-Schalter* (nur K6313 und
+  K6316) und *Schnittstellen*.
+* **Rechts unten: das Bedienfeld** mit Netzschalter, Lampen, Tasten und Schaltern des Druckers.
   Es wird aus dem gewählten Typ gebaut und sieht je Gerät anders aus.
-* **Rechts unten: die Einstellungen** mit den Reitern *Drucker* und *Schnittstellen*.
+* **Titelzeile:** der gewählte Drucker, z. B. *Drucker K6313 (V.24)*.
 * **Statuszeile:** Druckertyp, Zustand (online, offline, Netz aus, FEHLER), Schnittstelle,
   Server und Verbindungen, Kopfposition.
 
 Das Blatt lässt sich mit dem Mausrad rollen (das beendet *Blatt folgen*) und mit
 **Strg + Mausrad** vergrößern; *Blatt einpassen* passt es der Fensterbreite an. Das Papier ist
-15 Zoll breit; eingepasst sind die Punkte klein, vergrößert erscheinen sie einzeln.
+15 Zoll breit. Die Punkte werden in der Größe des Nadelabdrucks gezeichnet und gehen wie auf
+Papier ineinander über; auch eingepasst bleibt die Schrift dadurch schwarz und lesbar. Das
+Blatt erscheint im richtigen Seitenverhältnis, obwohl die Drucker waagerecht feiner auflösen
+als senkrecht.
+
+*Datei ▸ Standard zurücksetzen* stellt Fenstergröße, Kästen (Einstellungen oben, Bedienfeld
+unten rechts), *Einpassen*, *Folgen*, Tempo und Seitenlänge wie nach der Installation her und
+überschreibt die gespeicherte Konfiguration. Druckertyp, EPROM, DIL-Schalter, Schnittstellen und
+das Blatt bleiben.
 
 ### Der Reiter *Drucker*
 
@@ -177,6 +187,16 @@ wenn sie **offline eingeschaltet** wurde. Also:
 Schaltet man ONLINE nur im Betrieb aus, bleibt die ONLINE-Lampe an, PV1/PV2 wirken, TEST nicht.
 Unter dem Bedienfeld erscheint dann ein Hinweis mit dem Knopf *Neustart jetzt*. Ebenso liest
 die Firmware *6 lpi* und *ONLINE* für die Lampe nur beim Einschalten.
+
+**Drucker ▸ Selbsttest** löst den Selbsttest bei jedem Typ so aus, wie es am Gerät geht — auch
+dort, wo man dafür eine Taste beim Einschalten halten muss, was mit der Maus nicht geht:
+
+| Typ | Was *Selbsttest* tut |
+|-----|----------------------|
+| SD 1157 | ONLINE aus, Neustart, nach der Grundstellung TEST tippen (der Drucker bleibt danach offline) |
+| K6316 | S5 halten, Neustart, S5 loslassen, sobald der Ausdruck beginnt |
+| K6313 | LF ▲ halten, Neustart, loslassen, sobald der Ausdruck beginnt (Selbsttest mit Kennungszeile) |
+| K6311 | OFF LINE schalten (falls online), dann TEST tippen |
 
 Die Menüeinträge *ONLINE*, *PV1*, *PV2* und *TEST* im Menü *Drucker* gehören zum SD 1157 und
 sind bei den anderen Typen gesperrt; dort bedient man das Bedienfeld.
