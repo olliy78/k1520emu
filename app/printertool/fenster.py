@@ -40,6 +40,7 @@ from app.emulationstakt import Emulationstakt
 from app.printertool import aktionen, ausgabe, konfig, typen
 from app.printertool.bedienfeld import Bedienfeld
 from app.printertool.blatt_widget import BlattWidget
+from app.printertool.dil import DilEinstellungen
 from app.ui.serial_widget import SerialWidget
 from app.ui.status_bar import SeriellFeld
 from app.ui_help import HelpWindow
@@ -337,6 +338,9 @@ class PrinterWindow(QMainWindow):
         self.seriell.statuszeile.connect(self._seriell_status)
         self.reiter = QTabWidget()
         self.reiter.addTab(self.einst_drucker, "Drucker")
+        self.einst_dil = DilEinstellungen(self.beschreibung)
+        self.einst_dil.schalter.connect(self._schalter)
+        self.reiter.addTab(self.einst_dil, "DIL-Schalter")
         self.reiter.addTab(self.seriell, "Schnittstellen")
         self.dock_einstellungen = self._dock("Einstellungen", self.reiter, "dock_einstellungen")
         self.splitDockWidget(self.dock_bedienfeld, self.dock_einstellungen, Qt.Vertical)
@@ -438,6 +442,19 @@ class PrinterWindow(QMainWindow):
         return eintrag.schluessel if eintrag is not None else ""
 
     def _einstellungen_anzeigen(self) -> None:
+        if hasattr(self, "einst_dil") and self.einst_dil.beschreibung is not self.beschreibung:
+            alt, self.einst_dil = self.einst_dil, DilEinstellungen(self.beschreibung)
+            self.einst_dil.schalter.connect(self._schalter)
+            i = self.reiter.indexOf(alt)
+            aktuell = self.reiter.currentIndex()
+            self.reiter.removeTab(i)
+            self.reiter.insertTab(i, self.einst_dil, "DIL-Schalter")
+            self.reiter.setCurrentIndex(aktuell)
+            alt.deleteLater()
+        if hasattr(self, "einst_dil"):
+            # Typen ohne DIL-Schalter (SD 1157, K6311) zeigen den Reiter nicht
+            self.reiter.setTabVisible(self.reiter.indexOf(self.einst_dil), bool(self.beschreibung.dil_belegung))
+            self.einst_dil.aktualisieren(self.emu)
         e = self.einst_drucker
         e.rom_anbieten(typen.roms_fuer_typ(self._roms, self.beschreibung.schluessel), self._rom)
         for combo, wert in ((e.typ, self.beschreibung.schluessel),
@@ -510,6 +527,19 @@ class PrinterWindow(QMainWindow):
             self.bedienfeld.neustart.connect(self._neustart)
             self.dock_bedienfeld.setWidget(self.bedienfeld)
             alt.deleteLater()
+        if hasattr(self, "einst_dil") and self.einst_dil.beschreibung is not self.beschreibung:
+            alt, self.einst_dil = self.einst_dil, DilEinstellungen(self.beschreibung)
+            self.einst_dil.schalter.connect(self._schalter)
+            i = self.reiter.indexOf(alt)
+            aktuell = self.reiter.currentIndex()
+            self.reiter.removeTab(i)
+            self.reiter.insertTab(i, self.einst_dil, "DIL-Schalter")
+            self.reiter.setCurrentIndex(aktuell)
+            alt.deleteLater()
+        if hasattr(self, "einst_dil"):
+            # Typen ohne DIL-Schalter (SD 1157, K6311) zeigen den Reiter nicht
+            self.reiter.setTabVisible(self.reiter.indexOf(self.einst_dil), bool(self.beschreibung.dil_belegung))
+            self.einst_dil.aktualisieren(self.emu)
         e = self.einst_drucker
         e.rom_anbieten(typen.roms_fuer_typ(self._roms, self.beschreibung.schluessel), self._rom)
         for w in (e.schnittstelle, e.schnittstelle_text):
@@ -615,7 +645,9 @@ class PrinterWindow(QMainWindow):
             self.emu.printer_key(kern_id, gedrueckt)
 
     def _schalter(self, kern_id: int, an) -> None:
-        if not self._netz:
+        b = self.beschreibung
+        ist_dil = b.dil_basis <= kern_id < b.dil_basis + b.dil_anzahl
+        if not self._netz and not ist_dil:      # DIL-Schalter stellt man am Geraet gerade bei ausgeschaltetem Netz um
             return
         if kern_id == K.DRUCKER_SW_BETRIEBSART:
             self.emu.printer_switch_value(kern_id, int(an))
@@ -623,8 +655,8 @@ class PrinterWindow(QMainWindow):
             return
         an = bool(an)
         self.emu.printer_switch(kern_id, an)
-        if self.beschreibung.dil_basis <= kern_id < self.beschreibung.dil_basis + self.beschreibung.dil_anzahl:
-            bit = 1 << (kern_id - self.beschreibung.dil_basis)
+        if ist_dil:
+            bit = 1 << (kern_id - b.dil_basis)
             self._dil = (self._dil | bit) if an else (self._dil & ~bit)
         if kern_id == K.DRUCKER_SW_ONLINE:
             self._online_spiegeln(an)
@@ -695,6 +727,7 @@ class PrinterWindow(QMainWindow):
             return
         self.blatt.aktualisieren(self.emu)
         self.bedienfeld.aktualisieren(self.emu)
+        self.einst_dil.aktualisieren(self.emu)
         if self.beschreibung.hat_vorsteck:
             self.beleg.aktualisieren(self.emu)
         self._online_spiegeln(self.emu.printer_switch_get(K.DRUCKER_SW_ONLINE) == 1)
@@ -766,7 +799,7 @@ class PrinterWindow(QMainWindow):
         except Exception as e:                                   # noqa: BLE001
             lib = f"nicht geladen ({e})"
         QMessageBox.about(self, "Über K1520 Printer",
-                          f"<h3>K1520 Printer</h3><p>Hardware-Emulator der Nadeldrucker der K1520-Familie: "
+                          f"<h3>K1520 Printer</h3><p>Hardware-Emulator der Nadeldrucker aus den Produktlinien K631x und SD 1157: "
                           f"die Original-Firmware läuft, das Blatt entsteht Punkt für Punkt.</p>"
                           f"<p>Version: {_version.fassung()}<br>Kern: {lib}</p>")
 

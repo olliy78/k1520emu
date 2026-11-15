@@ -39,6 +39,34 @@ class Lampe:
 
 
 @dataclass(frozen=True)
+class DilSchalter:
+    """Ein einzelner DIL-Schalter im Reiter *DIL-Schalter*: ``6-1 [x] Papierendekontakt  OFF: wirksam, ON: nicht wirksam``.
+
+    ``kern_id``: ``DRUCKER_SW_*`` (DIL-Basis + Index).  ``aus``/``an``: Bedeutung der Stellungen nach Handbuch; leer = nur
+    ``funktion``.  ``tipp``: Beleg ([F] Firmware, [?] Annahme) als Tooltip.
+    """
+    nummer: str
+    funktion: str
+    aus: str
+    an: str
+    kern_id: int
+    tipp: str = ""
+
+
+@dataclass(frozen=True)
+class DilGruppe:
+    """Mehrere DIL-Schalter, die zusammen EINEN Wert waehlen (Zeichensatz, Schriftart, Formatlaenge, Baudrate) -> Auswahlfeld.
+
+    ``schalter``: ((Nummer, kern_id), ...) in der Spaltenfolge der Handbuchtabelle.  ``optionen``: (Text, Stellungen) mit je
+    einer Stellung pro Schalter: True = ON, False = OFF, None = beliebig (bleibt beim Waehlen, wie er steht).
+    """
+    funktion: str
+    schalter: Tuple[Tuple[str, int], ...]
+    optionen: Tuple[Tuple[str, Tuple[Optional[bool], ...]], ...]
+    tipp: str = ""
+
+
+@dataclass(frozen=True)
 class Typbeschreibung:
     schluessel: str            # Eintrag in der Konfiguration (general.model)
     titel: str                 # Anzeige im Auswahlfeld und in der Statuszeile
@@ -52,8 +80,10 @@ class Typbeschreibung:
     #: Drehschalter Betriebsart (K6316): Kern-Schalter und Stellungen (Wert, Text); leer = keiner.
     betriebsart_id: Optional[int] = None
     betriebsarten: Tuple[Tuple[int, str], ...] = ()
-    #: DIL-Schalter (K6316): als rastende Schalter, im Bedienfeld in eigener Gruppe.
-    dil: Tuple[Taste, ...] = ()
+    #: DIL-Schalter: Einzelschalter und Gruppen in Handbuchreihenfolge, Reiter *DIL-Schalter* der Einstellungen (dil.py).
+    dil_belegung: Tuple[object, ...] = ()
+    #: Zeile unter den DIL-Schaltern (z. B. was fuer diese Schnittstellenkassette nicht belegt ist).
+    dil_hinweis: str = ""
     #: False: das Geraet hat weder ROM-Wahl noch Schnittstellenwahl (K6316: das Modul folgt dem Typ).
     hat_rom_wahl: bool = True
     #: Schnittstelle, die der Typ festlegt (``None`` = wahlbar).
@@ -66,7 +96,6 @@ class Typbeschreibung:
     dil_basis: int = 16
     dil_anzahl: int = 16
     dil_vorgabe: int = 0
-    dil_titel: str = "DIL-Schalter S11 - S26 (Ein = geschlossen)"
     #: Zeile unter dem Bedienfeld mit dem Stand der Nachbildung (K6313: Hardware aus der Firmware abgelesen).
     stand_hinweis: str = ""
 
@@ -119,8 +148,23 @@ _DIL_TEXT = {
     24: "S24: Bit 2 des Baudcodes (V.24): Zeitkonstante 2^Code; 000 = 9600 Bd ... 110 = 150 Bd, 111 = 200 Bd.",
     25: "S25: Bit 1 des Baudcodes (V.24).", 26: "S26: Bit 0 des Baudcodes (V.24).",
 }
-# Kern-Schalter 16..31 = S11..S26 (k1520_api.h K1520_PRINTER_SW_DIL_BASIS)
-_DIL_TASTEN = tuple(Taste(f"s{n}", f"S{n}", _DIL_TEXT[n], "rastend", 16 + n - 11) for n in range(11, 27))
+# Kern-Schalter 16..31 = S11..S26 (k1520_api.h K1520_PRINTER_SW_DIL_BASIS).  Kurzbezeichnung, OFF/ON nach Handbuch 5.8.2 bzw. V.24-ROM;
+# der volle Beleg steht im Tooltip (_DIL_TEXT).
+_K6316_DIL_KURZ = {
+    11: ("Block S11-S14 [?]", "", ""), 12: ("Block S11-S14 [?]", "", ""),
+    13: ("Zeichengeneratorumschaltung (V.24/IFSP)", "nach Befehlsbeschreibung", "20H-5FH Haupt-, 60H-7EH Nebenzeichensatz"),
+    14: ("Endlospapiertransport", "nur am linken/rechten Rand", "in jeder Druckposition"),
+    15: ("nicht belegt [?]", "", ""), 16: ("nicht belegt [?]", "", ""),
+    17: ("Protokoll (V.24)", "DTR", "XON/XOFF"),
+    18: ("Duplex/Halbduplex oder Parität [?]", "", ""),
+    19: ("nicht belegt [?]", "", ""), 20: ("nicht belegt [?]", "", ""), 21: ("nicht belegt [?]", "", ""),
+    22: ("nicht belegt [?]", "", ""), 23: ("nicht belegt [?]", "", ""),
+}
+#: Baudcode S24 (Bit 2), S25 (Bit 1), S26 (Bit 0): Zeitkonstante 2^Code, 7 = 200 Bd (V.24-ROM 0093H-00BAH, Waechter K6316V24.*).
+_K6316_BAUD = tuple((f"{bd} Baud", (bool(c & 4), bool(c & 2), bool(c & 1)))
+                    for c, bd in enumerate((9600, 4800, 2400, 1200, 600, 300, 150, 200)))
+_K6316_DIL = tuple(DilSchalter(f"S{n}", *_K6316_DIL_KURZ[n], kern_id=16 + n - 11, tipp=_DIL_TEXT[n]) for n in range(11, 24)) + (
+    DilGruppe("Baudrate (V.24)", (("S24", 16 + 13), ("S25", 16 + 14), ("S26", 16 + 15)), _K6316_BAUD, tipp=_DIL_TEXT[24]),)
 
 _K6316_TASTEN = (
     Taste("s1", "S1 ON/OFF-LINE", "Taste 1: schaltet zwischen ON-LINE und OFF-LINE um (Lampe H5).  Nur OFF-LINE sind die anderen "
@@ -157,7 +201,7 @@ _K6316_BETRIEBSARTEN = ((0, "Aufwickeln"), (1, "Schneiden"), (2, "Endlosverarbei
 def _k6316(schluessel: str, titel: str, kern: str, schnittstelle: str, namen: Tuple[str, ...]) -> Typbeschreibung:
     return Typbeschreibung(
         schluessel=schluessel, titel=titel, kern_maschine=kern, tasten=_K6316_TASTEN, lampen=_K6316_LAMPEN,
-        schnittstellen=namen, betriebsart_id=5, betriebsarten=_K6316_BETRIEBSARTEN, dil=_DIL_TASTEN,
+        schnittstellen=namen, betriebsart_id=5, betriebsarten=_K6316_BETRIEBSARTEN, dil_belegung=_K6316_DIL,
         hat_rom_wahl=False, schnittstelle_fest=schnittstelle, hat_online_schalter=False, hat_vorsteck=True)
 
 
@@ -190,8 +234,53 @@ _K6313_DIL_TEXT = {
     (18, 1): "18-1 Datenbits: OFF 7, ON 8 [F].", (18, 2): "18-2 Stopbits: OFF mindestens 1, ON mindestens 2 [F].",
 }
 # Kern-Schalter 32..59 = 5-1, 5-2, 6-1 ... 18-2 (k1520_api.h K1520_PRINTER_SW_K6313_DIL_BASIS)
-_K6313_DIL = tuple(Taste(f"d{p}_{n}", f"{p}-{n}", _K6313_DIL_TEXT[(p, n)], "rastend", 32 + (p - 5) * 2 + (n - 1))
-                   for p in range(5, 19) for n in (1, 2))
+def _k6313_id(paar: int, n: int) -> int:
+    return 32 + (paar - 5) * 2 + (n - 1)
+
+
+def _k6313_einzeln(paar: int, n: int, funktion: str, aus: str = "", an: str = "") -> DilSchalter:
+    return DilSchalter(f"{paar}-{n}", funktion, aus, an, _k6313_id(paar, n), _K6313_DIL_TEXT[(paar, n)])
+
+
+def _k6313_gruppe(funktion: str, schalter, optionen) -> DilGruppe:
+    return DilGruppe(funktion, tuple((f"{p}-{n}", _k6313_id(p, n)) for p, n in schalter), optionen,
+                     " ".join(_K6313_DIL_TEXT[s] for s in schalter))
+
+
+_E, _A, _X = True, False, None     # ON, OFF, beliebig
+# Handbuch Teil 1 S. 25/26 (Tabellen 1-3) und S. 69 (V.24-Kassette); in Klammern die Variante fuer den PC 1834 (EPSON, 13-2 ON).
+_K6313_DIL = (
+    _k6313_einzeln(5, 1, "Haubenkontakt", "darf nicht betätigt werden", "darf nicht betätigt werden"),
+    _k6313_einzeln(5, 2, "nicht benutzt"),
+    _k6313_einzeln(6, 1, "Papierendekontakt", "wirksam", "nicht wirksam"),
+    _k6313_einzeln(6, 2, "Summer", "wirksam", "nicht wirksam"),
+    _k6313_einzeln(7, 1, "Automatische Zeilenschaltung (LF)", "kein LF bei CR", "automat. LF bei CR"),
+    _k6313_einzeln(7, 2, "Automatischer Wagenrücklauf (CR)", "autom. CR bei LF", "kein CR bei LF"),
+    _k6313_gruppe("Internationaler Zeichensatz", ((8, 1), (8, 2), (9, 1), (9, 2)), (
+        ("US ASCII", (_A, _A, _A, _A)), ("französisch", (_A, _E, _A, _A)), ("deutsch", (_E, _A, _A, _A)),
+        ("UK ASCII", (_E, _E, _A, _A)), ("dänisch (PC 1834: polnisch)", (_A, _A, _E, _A)),
+        ("schwedisch (PC 1834: frei)", (_A, _E, _E, _A)), ("italienisch (PC 1834: jugoslawisch)", (_E, _A, _E, _A)),
+        ("spanisch (PC 1834: frei)", (_E, _E, _E, _A)), ("US ASCII mit japan. Sonderzeichen (Yen)", (_X, _X, _A, _E)))),
+    _k6313_gruppe("Schriftart", ((10, 1), (10, 2)), (
+        ("PICA 1/10\"", (_A, _A)), ("ELITE 1/12\"", (_E, _A)), ("komprimierte Schrift 1/17\"", (_E, _E)),
+        ("Fettschrift 1/10\"", (_A, _E)))),
+    _k6313_einzeln(11, 1, "Nulldarstellung", "0", "\u00d8"),
+    _k6313_einzeln(11, 2, "Zeilenabstand", "1/6 Zoll", "1/8 Zoll"),
+    _k6313_gruppe("Formatlänge", ((12, 1), (12, 2)), (
+        ("12 Zoll", (_A, _A)), ("11 Zoll", (_E, _A)), ("6 Zoll", (_A, _E)), ("5,5 Zoll", (_E, _E)))),
+    _k6313_einzeln(13, 1, "1 Zoll Papiervorschub über die Falzkante", "wirksam", "nicht wirksam"),
+    _k6313_einzeln(13, 2, "Steuercodes kompatibel zu", "-", "EPSON"),
+    _k6313_einzeln(14, 1, "NLQ (nur Programmvarianten mit NLQ)", "nicht wirksam", "wirksam"),
+    _k6313_gruppe("Baudrate", ((14, 2), (15, 1), (15, 2)), (
+        ("9600 Baud", (_A, _A, _A)), ("4800 Baud", (_A, _E, _A)), ("2400 Baud", (_E, _E, _A)), ("1200 Baud", (_A, _A, _E)),
+        ("600 Baud", (_E, _A, _E)), ("300 Baud", (_A, _E, _E)), ("200 Baud", (_E, _A, _A)), ("150 Baud", (_E, _E, _E)))),
+    _k6313_einzeln(16, 1, "Parität", "mit", "ohne"),
+    _k6313_einzeln(16, 2, "Parität", "ungerade", "gerade"),
+    _k6313_einzeln(17, 1, "Protokoll", "DTR", "XON/XOFF"),
+    _k6313_einzeln(17, 2, "DTR: RTS / XON/XOFF: Duplex", "RTS Ein bzw. Duplex", "RTS Aus bzw. Halbduplex"),
+    _k6313_einzeln(18, 1, "Datenbits", "7", "8"),
+    _k6313_einzeln(18, 2, "Stopbits", "mindestens 1", "mindestens 2"),
+)
 #: Vorgabe: 5-2 ON (Normalstellung beim Einschalten [?]) und 13-2 ON (EPSON), Rest OFF.
 _K6313_DIL_VORGABE = (1 << 1) | (1 << ((13 - 5) * 2 + 1))
 
@@ -216,8 +305,7 @@ _K6313_BASIS = dict(
     ),
     schnittstellen=("IFSS", "V.24"),
     hat_rom_wahl=False, hat_online_schalter=False,
-    dil=_K6313_DIL, dil_basis=32, dil_anzahl=28, dil_vorgabe=_K6313_DIL_VORGABE,
-    dil_titel="DIL-Schalter 5-1 bis 18-2 (ON = geschlossen)",
+    dil_belegung=_K6313_DIL, dil_basis=32, dil_anzahl=28, dil_vorgabe=_K6313_DIL_VORGABE,
     stand_hinweis="Hardware aus der Firmware erschlossen (Fassung kurz, V.24-Kassette): die Belegung der Tasten- und DIL-Matrix ist am ROM "
                   "abgelesen, nicht an einem Plan; mit [?] gekennzeichnete Angaben sind Annahmen.  Das Druckbild (Text ueber die Schnittstelle, "
                   "Selbsttest, Fett, Breit, Elite, komprimiert, Unterstreichen) stimmt Punkt fuer Punkt mit dem Zeichengenerator im ROM ueberein; Abzuege mit 16 KiB "
@@ -228,7 +316,9 @@ K6313 = Typbeschreibung(schluessel="k6313", titel="K6313 (V.24)", kern_maschine=
 #: V.24, aber ohne Steuerleitungen.  Es gibt keinen Plan der Kassette: Wirkungsweise der Stromschleife [?].
 K6313_IFSS = Typbeschreibung(schluessel="k6313-ifss", titel="K6313 (IFSS)", kern_maschine="k6313-ifss", schnittstelle_fest="ifss",
                              **{**_K6313_BASIS, "stand_hinweis": _K6313_BASIS["stand_hinweis"].replace(
-                                 "V.24-Kassette", "IFSS-Kassette (Stromschleife, ohne Plan [?])")})
+                                 "V.24-Kassette", "IFSS-Kassette (Stromschleife, ohne Plan [?])"),
+                                "dil_hinweis": "14-2 bis 18-2 sind nach der Tabelle der V.24-Kassette beschriftet; fuer die "
+                                               "IFSS-Kassette liegt keine Tabelle vor [?]."})
 
 
 # ── K6311 (WP8e/WP8f, Entwurf 49 §11): KEIN Schaltplan - Hardware nur aus dem ROM 12128062 erschlossen [?] ───────────────────────────

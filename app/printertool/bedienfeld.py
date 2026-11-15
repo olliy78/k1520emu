@@ -83,7 +83,7 @@ class Bedienfeld(QWidget):
             gl.addWidget(knopf, i // 2, i % 2)
         lay.addWidget(tg)
 
-        # Drehschalter Betriebsart und DIL-Schalter (K6316)
+        # Drehschalter Betriebsart (K6316); die DIL-Schalter stehen im Reiter *DIL-Schalter* (dil.py)
         self.betriebsart: Optional[QComboBox] = None
         if b.betriebsarten:
             bg = QGroupBox("Betriebsart")
@@ -98,18 +98,6 @@ class Bedienfeld(QWidget):
                 lambda _i: None if self._laden else self.schalter.emit(b.betriebsart_id, int(self.betriebsart.currentData())))
             bl.addWidget(self.betriebsart)
             lay.addWidget(bg)
-        if b.dil:
-            dg = QGroupBox(b.dil_titel)
-            dl = QGridLayout(dg)
-            for i, t in enumerate(b.dil):
-                knopf = QPushButton(t.text)
-                knopf.setCheckable(True)
-                knopf.setToolTip(t.tipp)
-                knopf.setFocusPolicy(Qt.NoFocus)
-                knopf.toggled.connect(lambda an, k=t.kern_id: None if self._laden else self.schalter.emit(k, an))
-                self._tasten[t.name] = knopf
-                dl.addWidget(knopf, i // 4, i % 4)
-            lay.addWidget(dg)
 
         # Hinweise (Gastverhalten, nicht wegerklaert)
         self.hinweise = QLabel()
@@ -185,13 +173,6 @@ class Bedienfeld(QWidget):
                         k.blockSignals(True)
                         k.setChecked(bool(w))
                         k.blockSignals(False)
-            for t in b.dil:
-                w = emu.printer_switch_get(t.kern_id)
-                k = self._tasten[t.name]
-                if w >= 0 and k.isChecked() != bool(w):
-                    k.blockSignals(True)
-                    k.setChecked(bool(w))
-                    k.blockSignals(False)
             if self.betriebsart is not None:
                 w = emu.printer_switch_get(b.betriebsart_id)
                 i = self.betriebsart.findData(w)

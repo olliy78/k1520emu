@@ -16,6 +16,7 @@ import pytest
 
 PySide6 = pytest.importorskip("PySide6")
 
+from PySide6.QtCore import Qt                                          # noqa: E402
 from PySide6.QtGui import QAction                                      # noqa: E402
 from PySide6.QtWidgets import QMessageBox                              # noqa: E402
 
@@ -76,7 +77,8 @@ def test_fenster_hat_blatt_bedienfeld_einstellungen_und_schnittstellen(fenster):
     assert [t.name for t in b.beschreibung.tasten] == ["online", "pv1", "pv2", "test", "kopf", "lpi6", "papier"]
     assert set(b._lampen) == {"Netz", "ONLINE", "FEHLER"}
     assert [x.info.name for x in fenster.seriell.bloecke()] == ["IFSS", "V.24"]
-    assert fenster.reiter.tabText(0) == "Drucker" and fenster.reiter.tabText(1) == "Schnittstellen"
+    assert [fenster.reiter.tabText(i) for i in range(3)] == ["Drucker", "DIL-Schalter", "Schnittstellen"]
+    assert not fenster.reiter.isTabVisible(1)        # SD 1157: keine DIL-Schalter
     # alle Tasten und Schalter sind Kern-Elemente: die rastenden zeigen den Kernzustand
     assert b.knopf("online").isChecked() and b.knopf("lpi6").isChecked() and b.knopf("papier").isChecked()
     assert not b.knopf("kopf").isChecked()
@@ -508,17 +510,26 @@ def test_k6316_typwahl_baut_bedienfeld_dil_und_betriebsart(fenster, monkeypatch)
     assert fenster.emu.machine == "k6316-ifss" and "IFSS" in fenster.st_schnittstelle.text()
     b = fenster.bedienfeld
     assert b.beschreibung is fenster.beschreibung
-    # Tasten, Schalter, Lampen H1-H5 und alle 16 DIL-Schalter stehen im Bedienfeld
-    for n in ("s1", "s2", "s3", "s4", "s5", "kopf", "haube", "papier", "beleg_o", "beleg_u") + tuple(f"s{n}" for n in range(11, 27)):
+    # Tasten, Schalter, Lampen H1-H5 im Bedienfeld; DIL-Schalter S11-S23 als Haken, S24-S26 (Baudrate) als Auswahl im Reiter
+    for n in ("s1", "s2", "s3", "s4", "s5", "kopf", "haube", "papier", "beleg_o", "beleg_u"):
         assert b.knopf(n) is not None
+    d = fenster.einst_dil
+    for n in range(11, 24):
+        assert d.box(f"S{n}") is not None
+    assert fenster.reiter.isTabVisible(fenster.reiter.indexOf(d))
     for l in ("TEST", "FEHLER", "PAPIER", "BEREIT", "ONLINE"):
         assert b.lampe(l) is not None
     assert e.rom.isHidden() and not e.schnittstelle.isEnabled()     # das Modul folgt dem Typ; ein Satz je Typ = keine EPROM-Wahl
     assert not fenster.act_online.isEnabled()
     # DIL-Schalter und Drehschalter erreichen den Kern; Kern ist Quelle der Wahrheit
-    b.knopf("s14").click()
+    d.box("S14").click()
     assert fenster.emu.printer_switch_get(K.DRUCKER_SW_DIL_BASIS + 3) == 1 and fenster._dil == 1 << 3
     assert fenster.konfig_lesen()["printer"]["dil"] == 1 << 3
+    baud = d.auswahl("Baudrate (V.24)")
+    baud.activated.emit(baud.findText("1200 Baud", Qt.MatchStartsWith))      # Code 3 = S25 + S26
+    assert fenster._dil == (1 << 3) | (1 << 14) | (1 << 15)
+    baud.activated.emit(0)
+    assert fenster._dil == 1 << 3
     b.betriebsart.setCurrentIndex(b.betriebsart.findData(1))
     assert fenster.emu.printer_switch_get(K.DRUCKER_SW_BETRIEBSART) == 1
     assert fenster.konfig_lesen()["printer"]["betriebsart"] == "schneiden"
@@ -544,7 +555,8 @@ def test_k6311_typwahl_zeigt_tasten_und_lampen_und_den_hinweis_erschlossen(fenst
     assert "PE" not in b._lampen            # das ROM schreibt keine PE-Lampe: nicht angezeigt statt geraten
     for n in ("t1", "t2", "t3", "t4", "papier"):
         assert b.knopf(n) is not None
-    assert not fenster.beschreibung.dil     # keine DIL-Schalter (Baud/Format ueber BCH/BDH)
+    assert not fenster.beschreibung.dil_belegung     # keine DIL-Schalter (Baud/Format ueber BCH/BDH)
+    assert not fenster.reiter.isTabVisible(fenster.reiter.indexOf(fenster.einst_dil))
     assert "erschlossen" in b.hinweise.text() and "Punkt fuer Punkt" in b.hinweise.text()
     lauf(fenster, 3000, schritt=20000, aktualisieren_jeden=100)
     assert fenster.emu.printer_lamp(K.DRUCKER_LAMPE_POW) == 1
@@ -560,17 +572,48 @@ def test_k6313_typwahl_baut_bedienfeld_und_dil_matrix(fenster, monkeypatch):
     fenster.takt.stop()
     assert fenster.beschreibung.schluessel == "k6313" and fenster.emu.machine == "k6313"
     b = fenster.bedienfeld
-    for n in ("t1", "t2", "t3", "t4", "papier") + tuple(f"d{p}_{n}" for p in range(5, 19) for n in (1, 2)):
+    for n in ("t1", "t2", "t3", "t4", "papier"):
         assert b.knopf(n) is not None
+    d = fenster.einst_dil
+    for n in ("5-1", "5-2", "6-1", "6-2", "7-1", "7-2", "11-1", "11-2", "13-1", "13-2", "14-1", "16-1", "16-2", "17-1", "17-2", "18-1", "18-2"):
+        assert d.box(n) is not None
     for l in ("POW", "ON LINE", "ERR", "PE"):
         assert b.lampe(l) is not None
     assert not fenster.act_online.isEnabled()
     # Vorgabe 5-2 und 13-2 ON; ein DIL-Schalter erreicht den Kern und die Konfiguration
     assert fenster.emu.printer_switch_get(K.DRUCKER_SW_K6313_DIL_BASIS + 1) == 1
-    b.knopf("d14_2").click()
-    bit = (14 - 5) * 2 + 1
+    fenster.aktualisieren()
+    assert d.box("5-2").isChecked() and d.box("13-2").isChecked() and not d.box("6-1").isChecked()
+    assert d.auswahl("Internationaler Zeichensatz").currentText().startswith("US ASCII ")
+    d.box("6-1").click()
+    bit = (6 - 5) * 2
     assert fenster.emu.printer_switch_get(K.DRUCKER_SW_K6313_DIL_BASIS + bit) == 1
     assert fenster.konfig_lesen()["printer"]["dil"] >> bit & 1 == 1
+    d.box("6-1").click()
+    # Gruppen: Auswahl setzt die Schalter der Tabelle; "beliebig" bleibt stehen
+    zs = d.auswahl("Internationaler Zeichensatz")
+    zs.activated.emit(zs.findText("deutsch", Qt.MatchStartsWith))
+    bit81 = (8 - 5) * 2
+    assert fenster.emu.printer_switch_get(K.DRUCKER_SW_K6313_DIL_BASIS + bit81) == 1
+    zs.activated.emit(zs.findText("US ASCII mit", Qt.MatchStartsWith))       # 8-1/8-2 beliebig, 9-1 OFF, 9-2 ON
+    assert fenster.emu.printer_switch_get(K.DRUCKER_SW_K6313_DIL_BASIS + bit81) == 1
+    assert fenster.emu.printer_switch_get(K.DRUCKER_SW_K6313_DIL_BASIS + bit81 + 3) == 1
+    # 9-1 ON + 9-2 ON steht in keiner Tabelle: eigener, nicht waehlbarer Eintrag
+    fenster.emu.printer_switch(K.DRUCKER_SW_K6313_DIL_BASIS + bit81 + 2, True)
+    fenster.aktualisieren()
+    assert zs.currentText().startswith("nicht in der Tabelle") and zs.count() == 10
+    zs.activated.emit(0)
+    fenster.aktualisieren()
+    assert zs.currentIndex() == 0 and zs.count() == 9
+    fl = d.auswahl("Formatlänge")
+    fl.activated.emit(fl.findText("6 Zoll", Qt.MatchStartsWith))
+    assert fenster.konfig_lesen()["printer"]["dil"] >> ((12 - 5) * 2 + 1) & 1 == 1
+    # DIL-Schalter lassen sich auch bei ausgeschaltetem Netz umstellen
+    fenster._netz_setzen(False)
+    d.box("11-2").click()
+    assert fenster.emu.printer_switch_get(K.DRUCKER_SW_K6313_DIL_BASIS + (11 - 5) * 2 + 1) == 1
+    d.box("11-2").click()
+    fenster._netz_setzen(True)
     lauf(fenster, 3000, schritt=20000, aktualisieren_jeden=100)
     assert fenster.emu.printer_lamp(K.DRUCKER_LAMPE_ONLINE) == 1 and fenster.emu.printer_lamp(K.DRUCKER_LAMPE_FEHLER) == 0
     assert fenster.emu.printer_lamp(K.DRUCKER_LAMPE_POW) == 1

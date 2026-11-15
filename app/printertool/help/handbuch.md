@@ -2,7 +2,8 @@
 
 Version {{VERSION}}
 
-K1520 Printer ist ein **Hardware-Emulator der Nadeldrucker der K1520-Familie**. Es ist kein
+K1520 Printer ist ein **Hardware-Emulator der Nadeldrucker aus den Produktlinien K631x und
+SD 1157**. Es ist kein
 Textfilter: im Drucker läuft die **Original-Firmware** auf einem emulierten Z80, und das Blatt
 entsteht **Punkt für Punkt**, so wie der Nadelkopf die Punkte setzt. Ein Rechner-Emulator
 (A5120, K8915, PRG 710, PC 1715, P8000, MC80) oder ein beliebiges Terminalprogramm schickt dem
@@ -195,9 +196,10 @@ Die Firmware wertet die Tasten beim Einschalten erst **nach der Synchronisation*
 
 Im Betrieb: **S1** schaltet zwischen ON-LINE und OFF-LINE um, **S2** und **S3** schieben das
 Papier vor und zurück (nur offline), **S4** wirft den Beleg aus. Dazu kommen der Drehschalter
-*Betriebsart* (Aufwickeln, Schneiden, Endlosverarbeitung), der Kopfhebel, die Haube, *Papier da*
-und die **DIL-Schalter S11–S26** (Tooltips nennen, was belegt ist; nicht belegte Schalter sind mit
-[?] gekennzeichnet). Ist die Haube offen oder der Kopf abgeschwenkt, unterbleibt die
+*Betriebsart* (Aufwickeln, Schneiden, Endlosverarbeitung), der Kopfhebel, die Haube und
+*Papier da*; die **DIL-Schalter S11–S26** stehen unter *Einstellungen ▸ DIL-Schalter* (die Baudrate
+S24–S26 als Auswahlfeld; Tooltips nennen, was belegt ist; nicht belegte Schalter sind mit [?]
+gekennzeichnet). Ist die Haube offen oder der Kopf abgeschwenkt, unterbleibt die
 Synchronisation, und die Lampe FEHLER blinkt.
 
 Der Kasten **Vorsteckbeleg** (nur K6316) steckt einen Beleg der gewählten Größe vor die
@@ -218,9 +220,12 @@ Tasten: **ON/OFF LINE**, **LF ▲** (Zeilenvorschub vor), **LF ▼** (zurück), 
 | **LF ▼** | derselbe Selbsttest ohne Kennungszeile |
 | **FF + LF ▲** | Hexdump: jedes empfangene Byte als Hexzahl |
 
-Die **DIL-Schalter 5-1 bis 18-2** (Gruppe im Bedienfeld) legen unter anderem Zeichensatz,
-Zeilenabstand, Formatlänge, Baudrate, Parität und Protokoll fest; die Tooltips nennen die
-Belegung. **Der Schalter 5-2 muss EIN sein**, sonst verlässt die Firmware beim Einschalten den
+Die **DIL-Schalter 5-1 bis 18-2** stehen unter *Einstellungen ▸ DIL-Schalter*: je Schalter eine
+Zeile mit Haken (= ON) und der Bedeutung von OFF und ON nach dem Handbuch; Zeichensatz (8-1…9-2),
+Schriftart (10-1/10-2), Formatlänge (12-1/12-2) und Baudrate (14-2…15-2) sind Auswahlfelder. Eine
+Stellung, die in der Tabelle des Handbuchs nicht vorkommt, zeigt das Auswahlfeld als „nicht in der
+Tabelle“ an. Die Tooltips nennen den Beleg.  DIL-Schalter lassen sich auch bei ausgeschaltetem
+Netz umstellen. **Der Schalter 5-2 muss EIN sein**, sonst verlässt die Firmware beim Einschalten den
 Normalweg und startet nicht (Vorgabe: 5-2 EIN, 13-2 EIN = EPSON-Steuercodes).
 
 Der Hexdump arbeitet im EPSON-Satz erst bei vollem Druckpuffer (32 Byte je Zeile); beim ISO-Satz
