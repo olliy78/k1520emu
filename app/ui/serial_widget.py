@@ -808,9 +808,12 @@ class SerialWidget(QWidget):
     #: ein leerer Text heisst „Feld ausblenden".
     statuszeile = Signal(str, str, str, str)
 
-    def __init__(self, emulator, parent=None, ports=(), hinweis: str = ""):
+    def __init__(self, emulator, parent=None, ports=(), hinweis: str = "", nur=None):
         super().__init__(parent)
         self.emulator = None
+        #: Namen der Schnittstellen, die es fuer den Anwender gibt (``None`` = alle des Kerns).  Ein Drucker hat je nach
+        #: Variante nur IFSS ODER V.24, der Kern fuehrt aber beide; die anderen werden beendet und nicht gezeigt.
+        self.nur = set(nur) if nur is not None else None
         #: Port-Vorschlaege je Schnittstellenname (``(name, port)``); gelten nur fuer eine Schnittstelle,
         #: die noch auf dem Kernvorgabe-Port steht (eine gespeicherte Wahl ueberschreibt sie danach).
         self.ports = dict(ports)
@@ -847,6 +850,9 @@ class SerialWidget(QWidget):
         for i in range(n):
             info = emulator.serial_info(i)
             if info is None:
+                continue
+            if self.nur is not None and info.name not in self.nur:
+                emulator.serial_stop(i)
                 continue
             vorschlag = self.ports.get(info.name)
             konfig = emulator.serial_config(i)

@@ -76,7 +76,9 @@ def test_fenster_hat_blatt_bedienfeld_einstellungen_und_schnittstellen(fenster):
     b = fenster.bedienfeld
     assert [t.name for t in b.beschreibung.tasten] == ["online", "pv1", "pv2", "test", "kopf", "lpi6", "papier"]
     assert set(b._lampen) == {"Netz", "ONLINE", "FEHLER"}
-    assert [x.info.name for x in fenster.seriell.bloecke()] == ["IFSS", "V.24"]
+    assert [x.info.name for x in fenster.seriell.bloecke()] == ["IFSS"]          # EINE Schnittstelle je Variante
+    assert not [a for a in fenster.menuBar().findChildren(QAction) if a.text() in ("&ONLINE", "&TEST (Selbsttest)")]
+    assert not hasattr(fenster, "act_online") and not hasattr(fenster, "act_pv1") and not hasattr(fenster, "act_test")
     assert [fenster.reiter.tabText(i) for i in range(3)] == ["Drucker", "DIL-Schalter", "Schnittstellen"]
     assert not fenster.reiter.isTabVisible(1)        # SD 1157: keine DIL-Schalter
     # alle Tasten und Schalter sind Kern-Elemente: die rastenden zeigen den Kernzustand
@@ -142,8 +144,7 @@ def test_selbsttest_ueber_die_tasten_druckt_ins_blatt_der_kopfmarker_faehrt_und_
     # Lampen: offline gestartet -> ONLINE-Lampe aus, FEHLER aus, Netz an
     assert not any(lampen)
     assert fenster.bedienfeld.lampe("Netz").an() and not fenster.bedienfeld.lampe("FEHLER").an()
-    assert "offline" in fenster.st_zustand.text()
-    assert "Kopf x" in fenster.st_kopf.text()
+    assert "offline" in fenster.st_zustand.text.text()
 
 
 def test_blatt_folgen_haelt_die_kopfzeile_im_bild_und_rollen_beendet_das_folgen(fenster):
@@ -174,18 +175,18 @@ def test_blatt_folgen_haelt_die_kopfzeile_im_bild_und_rollen_beendet_das_folgen(
 def test_lampen_folgen_dem_kern_fehlerlampe_und_netz_aus(fenster):
     lauf(fenster, 250, aktualisieren_jeden=50)
     assert fenster.bedienfeld.lampe("ONLINE").an() and fenster.emu.printer_lamp(K.DRUCKER_LAMPE_ONLINE) == 1
-    assert fenster.st_zustand.text() == "online"
+    assert fenster.st_zustand.text.text() == "online"
     fenster.emu.nmi()                                          # Farbbandhavarie
     lauf(fenster, 5)
     assert fenster.emu.printer_lamp(K.DRUCKER_LAMPE_FEHLER) == 1
-    assert fenster.bedienfeld.lampe("FEHLER").an() and "FEHLER" in fenster.st_zustand.text()
+    assert fenster.bedienfeld.lampe("FEHLER").an() and "FEHLER" in fenster.st_zustand.text.text()
     # Netz aus: Lampen dunkel, Takt steht, Tasten gesperrt, Blatt bleibt
     punkte = fenster.blatt.punkte_zaehlen()
     fenster.act_power.setChecked(False)
     assert not fenster.takt.isActive() and not fenster.bedienfeld.netz_an()
     assert not any(l.an() for l in fenster.bedienfeld._lampen.values())
     assert not fenster.bedienfeld.knopf("test").isEnabled()
-    assert fenster.st_zustand.text() == "Netz aus" and fenster.blatt.punkte_zaehlen() == punkte
+    assert fenster.st_zustand.text.text() == "Netz aus" and fenster.blatt.punkte_zaehlen() == punkte
     # Netz ein: Neustart, Lampen kommen wieder
     fenster.act_power.setChecked(True)
     fenster.takt.stop()
@@ -196,7 +197,7 @@ def test_lampen_folgen_dem_kern_fehlerlampe_und_netz_aus(fenster):
 def test_online_ohne_neustart_zeigt_den_hinweis_zu_test(fenster):
     lauf(fenster, 250, aktualisieren_jeden=50)
     assert not fenster.bedienfeld.warnung.isVisibleTo(fenster.bedienfeld)
-    fenster.act_online.setChecked(False)                      # im Betrieb: Lampe bleibt an (Gastverhalten)
+    fenster.bedienfeld.knopf("online").click()               # im Betrieb: Lampe bleibt an (Gastverhalten)
     lauf(fenster, 5)
     assert fenster.emu.printer_switch_get(K.DRUCKER_SW_ONLINE) == 0
     assert fenster.emu.printer_lamp(K.DRUCKER_LAMPE_ONLINE) == 1
@@ -254,15 +255,16 @@ def test_rom_und_schnittstellenwechsel_legen_neu_an_nach_rueckfrage(fenster, mon
     fenster.takt.stop()
     # Schnittstelle: v24 am Schalterblock -> Neuanlage; der Kern meldet den Aufbau, die Anzeige folgt
     e.schnittstelle.setCurrentIndex(e.schnittstelle.findData("v24"))
-    assert fenster._schnittstelle == "v24" and "V.24" in fenster.st_schnittstelle.text()
+    assert fenster._schnittstelle == "v24" and fenster.st_verbindung.text.text().startswith("V.24:")
     assert fenster.emu.serial_count() == 2 and fenster.seriell.emulator is fenster.emu
+    assert [b.info.name for b in fenster.seriell.bloecke()] == ["V.24"]     # nur die gewaehlte; Einstellung zieht mit
     fenster.takt.stop()
     assert fenster.konfig_lesen()["printer"]["rom"]["sd1157"] == "sd1157-original"
 
 
 def test_konfiguration_rundlauf(fenster, tmp_path):
     from app.printertool.fenster import PrinterWindow
-    fenster.act_online.setChecked(False)
+    fenster.bedienfeld.knopf("online").click()
     fenster.einst_drucker.seite.setCurrentIndex(fenster.einst_drucker.seite.findData(6))
     fenster.einst_drucker.tempo.setCurrentIndex(fenster.einst_drucker.tempo.findData(5.0))
     d = fenster.konfig_lesen()
@@ -419,8 +421,8 @@ def test_ein_telnet_rechner_druckt_text_ueber_die_ifss(fenster):
             if gesendet and fenster.blatt.punkte_zaehlen() > 100 and b"\x11" in empfangen[empfangen.index(b"\x11") + 1:]:
                 break
         fenster.seriell.aktualisieren()
-        assert "IFSS verbunden" in fenster.st_verbindung.text.text()      # Statuszeile: Schnittstelle + Zustand
-        assert str(port) in fenster.st_server.text.text()
+        assert fenster.st_verbindung.text.text() == "IFSS: verbunden"    # Statuszeile: Schnittstelle + Zustand
+        assert str(port) in fenster.st_verbindung.text.toolTip()
     finally:
         gast.close()
     assert gesendet, "kein DC1 vom Drucker"
@@ -507,7 +509,7 @@ def test_k6316_typwahl_baut_bedienfeld_dil_und_betriebsart(fenster, monkeypatch)
     e.typ.setCurrentIndex(e.typ.findData("k6316-ifss"))
     fenster.takt.stop()
     assert fenster.emu is not emu0 and fenster.beschreibung.schluessel == "k6316-ifss"
-    assert fenster.emu.machine == "k6316-ifss" and "IFSS" in fenster.st_schnittstelle.text()
+    assert fenster.emu.machine == "k6316-ifss" and fenster.st_verbindung.text.text() == "IFSS: nicht verbunden"
     b = fenster.bedienfeld
     assert b.beschreibung is fenster.beschreibung
     # Tasten, Schalter, Lampen H1-H5 im Bedienfeld; DIL-Schalter S11-S23 als Haken, S24-S26 (Baudrate) als Auswahl im Reiter
@@ -520,7 +522,6 @@ def test_k6316_typwahl_baut_bedienfeld_dil_und_betriebsart(fenster, monkeypatch)
     for l in ("TEST", "FEHLER", "PAPIER", "BEREIT", "ONLINE"):
         assert b.lampe(l) is not None
     assert e.rom.isHidden() and not e.schnittstelle.isEnabled()     # das Modul folgt dem Typ; ein Satz je Typ = keine EPROM-Wahl
-    assert not fenster.act_online.isEnabled()
     # DIL-Schalter und Drehschalter erreichen den Kern; Kern ist Quelle der Wahrheit
     d.box("S14").click()
     assert fenster.emu.printer_switch_get(K.DRUCKER_SW_DIL_BASIS + 3) == 1 and fenster._dil == 1 << 3
@@ -579,7 +580,6 @@ def test_k6313_typwahl_baut_bedienfeld_und_dil_matrix(fenster, monkeypatch):
         assert d.box(n) is not None
     for l in ("POW", "ON LINE", "ERR", "PE"):
         assert b.lampe(l) is not None
-    assert not fenster.act_online.isEnabled()
     # Vorgabe 5-2 und 13-2 ON; ein DIL-Schalter erreicht den Kern und die Konfiguration
     assert fenster.emu.printer_switch_get(K.DRUCKER_SW_K6313_DIL_BASIS + 1) == 1
     fenster.aktualisieren()

@@ -26,7 +26,7 @@ import base64
 from pathlib import Path
 from typing import Optional
 
-from PySide6.QtCore import QByteArray, QSize, Qt, QTimer
+from PySide6.QtCore import QByteArray, QSize, Qt
 from PySide6.QtGui import QStandardItem, QStandardItemModel
 from PySide6.QtPrintSupport import QPrintDialog, QPrinter
 from PySide6.QtWidgets import (
@@ -49,7 +49,6 @@ from app.ui_help import HelpWindow
 HANDBUCH = Path(__file__).resolve().parent / "help" / "handbuch.md"
 
 #: Wie lange ein "getippter" Tastendruck (PV1/PV2/TEST aus dem Menue) gehalten wird.
-TIPP_MS = {K.DRUCKER_TASTE_PV1: 120, K.DRUCKER_TASTE_PV2: 120, K.DRUCKER_TASTE_TEST: 600}
 
 
 class BlattAnsicht(QWidget):
@@ -319,7 +318,6 @@ class PrinterWindow(QMainWindow):
         self.blatt = self.ansicht.blatt
         self.setCentralWidget(self.ansicht)
         self.blatt.folgen_beendet.connect(lambda: self.act_folgen.setChecked(False))
-        self.blatt.kopf_geaendert.connect(self._kopf_anzeigen)
         self.blatt.set_formular_zeilen(self._formular_zeilen())
 
         # ── Rechts: Bedienfeld und Einstellungen ────────────────────────────
@@ -331,10 +329,10 @@ class PrinterWindow(QMainWindow):
         self.dock_bedienfeld = self._dock("Bedienfeld", self.bedienfeld, "dock_bedienfeld")
 
         self.einst_drucker = DruckerEinstellungen(self)
-        self.seriell = SerialWidget(self.emu, ports=(("IFSS", 5000), ("V.24", 5001)),
-                                    hinweis="Der Drucker benutzt die Schnittstelle, die im Reiter <i>Drucker</i> "
-                                            "gewählt ist (IFSS oder V.24).  Ein Rechner-Emulator verbindet sich "
-                                            "als Telnet-/RFC-2217-Client mit dem Port dieses Servers.")
+        self.seriell = SerialWidget(self.emu, nur={self._schnittstelle_name()},
+                                    hinweis="Der Drucker hat eine serielle Schnittstelle: IFSS oder V.24, je nach "
+                                            "Variante (SD 1157: Schalter im Reiter <i>Drucker</i>).  Ein Rechner-Emulator "
+                                            "verbindet sich als Telnet-/RFC-2217-Client mit dem Port dieses Servers.")
         self.seriell.statuszeile.connect(self._seriell_status)
         self.reiter = QTabWidget()
         self.reiter.addTab(self.einst_drucker, "Drucker")
@@ -351,20 +349,13 @@ class PrinterWindow(QMainWindow):
 
         # ── Statuszeile ─────────────────────────────────────────────────────
         sb = self.statusBar()
-        self.st_typ = QLabel()
-        self.st_zustand = QLabel()
-        self.st_schnittstelle = QLabel()
-        self.st_server = SeriellFeld()
+        # Wie bei den Rechner-Emulatoren: Zustand rechtsbuendig als dauerhafte Felder; links stehen nur kurze Meldungen
+        # (showMessage).  addWidget-Felder blendet Qt bei jeder Meldung aus - das sah aus, als ueberschreibe sich die Zeile.
+        self.st_typ = SeriellFeld()
+        self.st_zustand = SeriellFeld()
         self.st_verbindung = SeriellFeld()
-        self.st_kopf = QLabel()
-        for w in (self.st_typ, self.st_zustand, self.st_schnittstelle, self.st_kopf):
-            w.setMargin(2)
-        sb.addWidget(self.st_typ)
-        sb.addWidget(self.st_zustand)
-        sb.addWidget(self.st_schnittstelle)
-        sb.addWidget(self.st_server)
-        sb.addWidget(self.st_verbindung)
-        sb.addPermanentWidget(self.st_kopf)
+        for w in (self.st_typ, self.st_zustand, self.st_verbindung):
+            sb.addPermanentWidget(w)
 
         # ── Zustand aus der Konfiguration ───────────────────────────────────
         self._standard_kaesten = self.saveState()       # Kastenaufteilung der Auslieferung (Standard zuruecksetzen)
@@ -381,7 +372,7 @@ class PrinterWindow(QMainWindow):
         self.dock_beleg.setVisible(self.beschreibung.hat_vorsteck)   # restoreState kennt den Typ nicht
         if not dr.get("einpassen", True) and dr.get("zoom"):
             self.blatt.set_zoom(float(dr["zoom"]))
-        self.seriell.zustand_anwenden(daten.get("schnittstellen", {}) or {})
+        self.seriell.zustand_anwenden(self._seriell_einstellung(daten.get("schnittstellen", {}) or {}))
         self._laden = False
 
         # ── Takt ────────────────────────────────────────────────────────────
@@ -414,7 +405,7 @@ class PrinterWindow(QMainWindow):
         for n in ("pdf", "drucken", None, "standard", None, "beenden"):
             m.addSeparator() if n is None else m.addAction(getattr(self, f"act_{n}"))
         m = mb.addMenu("D&rucker")
-        for n in ("power", "reset", None, "selbsttest", None, "online", "pv1", "pv2", "test", None, "blatt_leeren"):
+        for n in ("power", "reset", None, "selbsttest", None, "blatt_leeren"):
             m.addSeparator() if n is None else m.addAction(getattr(self, f"act_{n}"))
         self.menu_ansicht = mb.addMenu("&Ansicht")
         for n in ("einpassen", "zoom_ein", "zoom_aus", "folgen"):
@@ -458,9 +449,9 @@ class PrinterWindow(QMainWindow):
         e.schnittstelle.currentIndexChanged.connect(self._schnittstelle_gewaehlt)
         e.tempo.currentIndexChanged.connect(self._tempo_gewaehlt)
         e.seite.currentIndexChanged.connect(self._seite_gewaehlt)
-        self.st_typ.setText(self.beschreibung.titel)
+        self.st_typ.zeige(self.beschreibung.titel)
         self.setWindowTitle(f"Drucker {self.beschreibung.kurzname}")
-        self.st_schnittstelle.setText(f"Schnittstelle: {dict(typen.SCHNITTSTELLEN)[self._schnittstelle_aktiv()]}")
+        self._verbindung_anzeigen()
         self._bedienfeld_neu()
 
     # ── Maschine ─────────────────────────────────────────────────────────────
@@ -474,6 +465,18 @@ class PrinterWindow(QMainWindow):
         """Die Schnittstelle des Geraets: beim K6316 legt der Typ das Modul fest, am SD 1157 der Schalter."""
         return self.beschreibung.schnittstelle_fest or self._schnittstelle
 
+    def _schnittstelle_name(self) -> str:
+        """Name der Schnittstelle im Kern (``IFSS``/``V.24``) - die einzige, die der Reiter zeigt."""
+        return dict(typen.SCHNITTSTELLEN)[self._schnittstelle_aktiv()]
+
+    def _seriell_einstellung(self, daten: dict) -> dict:
+        """Gespeicherte Einstellung fuer die EINE Schnittstelle: die unter ihrem Namen, sonst die einer anderen (die
+        Leitung bleibt beim Wechsel IFSS <-> V.24 auf demselben Port)."""
+        if not isinstance(daten, dict) or not daten:
+            return {}
+        name = self._schnittstelle_name()
+        return {name: daten[name] if name in daten else next(iter(daten.values()))}
+
     def _formular_an_kern(self) -> None:
         """Formularlaenge an den Schalter des SD 1157 (BCH.5..4): die Firmware liest ihn beim Formularvorschub."""
         code = {4: 0, 6: 1, 8: 2, 12: 3}.get(self._formular_zoll, 3)
@@ -483,7 +486,7 @@ class PrinterWindow(QMainWindow):
         """Drucker mit anderen Anlageparametern neu bauen; Takt, Schnittstellen und Blatt ziehen mit."""
         self._selbsttest_schritte = []           # gehoerte zum alten Kern
         online = self.emu.printer_switch_get(K.DRUCKER_SW_ONLINE) == 1
-        zustand = self.seriell.zustand_lesen()
+        zustand = self.seriell.zustand_lesen()             # nur die eine Schnittstelle (unter ihrem alten Namen)
         self.takt.stop()
         self.seriell.alles_beenden()
         if beschreibung is not None and beschreibung is not self.beschreibung:
@@ -497,11 +500,12 @@ class PrinterWindow(QMainWindow):
         self.emu.printer_switch(K.DRUCKER_SW_ONLINE, online)
         self.blatt.leeren()
         self.beleg.ansicht.blatt.leeren()
+        self.seriell.nur = {self._schnittstelle_name()}
         self.seriell.set_emulator(self.emu)
-        self.seriell.zustand_anwenden(zustand)
-        self.st_typ.setText(self.beschreibung.titel)
+        self.seriell.zustand_anwenden(self._seriell_einstellung(zustand))
+        self.st_typ.zeige(self.beschreibung.titel)
         self.setWindowTitle(f"Drucker {self.beschreibung.kurzname}")
-        self.st_schnittstelle.setText(f"Schnittstelle: {dict(typen.SCHNITTSTELLEN)[self._schnittstelle_aktiv()]}")
+        self._verbindung_anzeigen()
         self._formular_an_kern()
         self._bedienfeld_neu()
         self._netz_setzen(True, neu_starten=False)
@@ -538,10 +542,6 @@ class PrinterWindow(QMainWindow):
             w.setEnabled(self.beschreibung.hat_rom_wahl)
         if hasattr(self, "dock_beleg"):
             self.dock_beleg.setVisible(self.beschreibung.hat_vorsteck)
-        for n in ("online", "pv1", "pv2", "test"):
-            a = getattr(self, f"act_{n}", None)
-            if a is not None:
-                a.setEnabled(self.beschreibung.hat_online_schalter)
 
     def _frage(self, titel: str, text: str) -> bool:
         return QMessageBox.question(self, titel, text, QMessageBox.Yes | QMessageBox.No,
@@ -652,38 +652,6 @@ class PrinterWindow(QMainWindow):
         if ist_dil:
             bit = 1 << (kern_id - b.dil_basis)
             self._dil = (self._dil | bit) if an else (self._dil & ~bit)
-        if kern_id == K.DRUCKER_SW_ONLINE:
-            self._online_spiegeln(an)
-
-    def _online_spiegeln(self, an: bool) -> None:
-        self.act_online.blockSignals(True)
-        self.act_online.setChecked(an)
-        self.act_online.blockSignals(False)
-
-    def _online_aktion(self, an: bool) -> None:
-        if not self._netz:
-            return
-        self.emu.printer_switch(K.DRUCKER_SW_ONLINE, an)
-        self.bedienfeld.aktualisieren(self.emu)
-
-    def _tippen(self, taste: int) -> None:
-        if not self._netz:
-            return
-        self.emu.printer_key(taste, True)
-
-        def los():
-            if self.emu is not None:
-                self.emu.printer_key(taste, False)
-        QTimer.singleShot(TIPP_MS[taste], los)
-
-    def _pv1_tippen(self) -> None:
-        self._tippen(K.DRUCKER_TASTE_PV1)
-
-    def _pv2_tippen(self) -> None:
-        self._tippen(K.DRUCKER_TASTE_PV2)
-
-    def _test_tippen(self) -> None:
-        self._tippen(K.DRUCKER_TASTE_TEST)
 
     # ── Selbsttest: die Tastengriffe des Geraets als Ablauf in Maschinenzeit ─
 
@@ -714,7 +682,6 @@ class PrinterWindow(QMainWindow):
             self._selbsttest_schritte = schritte
         else:                                                                # SD 1157: offline einschalten, dann TEST
             self.emu.printer_switch(K.DRUCKER_SW_ONLINE, False)
-            self._online_spiegeln(False)
             self._netz_setzen(True)
             self._selbsttest_schritte = [(2 * t, 2 * t, taste(K.DRUCKER_TASTE_TEST, True), False),
                                          (t, 4 * t, taste(K.DRUCKER_TASTE_TEST, False), True)]
@@ -779,15 +746,13 @@ class PrinterWindow(QMainWindow):
             self._selbsttest_weiter()
         if self.beschreibung.hat_vorsteck:
             self.beleg.aktualisieren(self.emu)
-        self._online_spiegeln(self.emu.printer_switch_get(K.DRUCKER_SW_ONLINE) == 1)
-        self.act_online.setEnabled(self._netz and self.beschreibung.hat_online_schalter)
         if not self._netz:
             zustand = "Netz aus"
         else:
             zustand = "online" if self.emu.printer_lamp(K.DRUCKER_LAMPE_ONLINE) == 1 else "offline"
             if self.emu.printer_lamp(K.DRUCKER_LAMPE_FEHLER) == 1:
                 zustand += " - FEHLER"
-        self.st_zustand.setText(zustand)
+        self.st_zustand.zeige(zustand)
         groesse = self.emu.printer_sheet_size()
         if groesse is not None:
             x, y = self.blatt.raster()
@@ -796,15 +761,18 @@ class PrinterWindow(QMainWindow):
             if info != self.einst_drucker.info.text():
                 self.einst_drucker.info.setText(info)
 
-    def _kopf_anzeigen(self, x: int, y: int, lauf: int) -> None:
-        xdpi = self.blatt.raster()[0]
-        zoll = x / float(xdpi)
-        self.st_kopf.setText(f"Kopf x = {zoll:.2f} Zoll (Spalte {int(zoll * 10) + 1} bei 10 cpi)"
-                             f"{'  - fährt' if lauf else ''}")
-
     def _seriell_status(self, server: str, server_tipp: str, verbindung: str, verbindung_tipp: str) -> None:
-        self.st_server.zeige(server, server_tipp)
-        self.st_verbindung.zeige(verbindung, verbindung_tipp)
+        self._verbindung_anzeigen(server, "\n".join(t for t in (server_tipp, verbindung_tipp) if t))
+
+    def _verbindung_anzeigen(self, server: str = "", tipp: str = "") -> None:
+        """Statuszeile: die EINE Schnittstelle, immer mit "verbunden" oder "nicht verbunden" (Datei zaehlt als verbunden)."""
+        if not hasattr(self, "st_verbindung"):
+            return
+        block = next(iter(self.seriell.bloecke()), None) if hasattr(self, "seriell") else None
+        st = block._status if block is not None else None
+        verbunden = st is not None and st.zustand == K.SER_VERBUNDEN
+        tipp = "\n".join(t for t in (server, tipp) if t) or "Keine Verbindung - Einstellungen im Reiter Schnittstellen."
+        self.st_verbindung.zeige(f"{self._schnittstelle_name()}: {'verbunden' if verbunden else 'nicht verbunden'}", tipp)
 
     def _lauffehler(self, text: str) -> None:
         self.statusBar().showMessage(f"Lauf angehalten: {text}", 10000)

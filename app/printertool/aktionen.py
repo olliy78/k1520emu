@@ -33,14 +33,6 @@ _SPEC: List[Tuple] = [
      "Netzschalter: Aus hält den Drucker an (das Blatt bleibt), Ein startet ihn neu", "_netz_aktion", True),
     ("reset", "Neu&start (Netz aus und ein)", "reset", "Ctrl+Shift+R",
      "Drucker neu starten (/RESET); die Firmware liest ONLINE, 6/8 lpi und Papier dabei neu", "_neustart", False),
-    ("online", "&ONLINE", None, "Ctrl+Shift+O",
-     "Taste ONLINE (rastend).  TEST wirkt nur, wenn der Drucker offline eingeschaltet wurde", "_online_aktion", True),
-    ("pv1", "Papiervorschub &PV1 (eine Zeile)", None, None,
-     "PV1 kurz tippen: eine Zeile vor (nur offline)", "_pv1_tippen", False),
-    ("pv2", "Papiervorschub P&V2 (Bahn 2)", None, None,
-     "PV2 kurz tippen (der SD 1157/264 hat nur eine Bahn)", "_pv2_tippen", False),
-    ("test", "&TEST (Selbsttest)", None, None,
-     "TEST kurz tippen - wirkt nur nach einem Offline-Einschalten (ONLINE aus, dann Neustart)", "_test_tippen", False),
     ("selbsttest", "&Selbsttest", None, None,
      "Selbsttest so auslösen wie am Gerät (z. B. Taste beim Einschalten halten) — der Drucker startet dafür neu",
      "_selbsttest_starten", False),
@@ -61,11 +53,11 @@ _SPEC: List[Tuple] = [
 ]
 
 #: Beschriftung in der Symbolleiste.
-KURZ = {"pdf": "PDF", "drucken": "Drucken", "power": "Netz", "reset": "Neustart", "online": "ONLINE",
+KURZ = {"pdf": "PDF", "drucken": "Drucken", "power": "Netz", "reset": "Neustart",
         "blatt_leeren": "Leeren", "einpassen": "Einpassen", "folgen": "Folgen", "hilfe": "Handbuch"}
 
 #: Inhalt der Symbolleiste ("" = Trennstrich).
-LEISTE = ["pdf", "drucken", "", "power", "reset", "online", "", "blatt_leeren", "", "einpassen", "folgen", "", "hilfe"]
+LEISTE = ["pdf", "drucken", "", "power", "reset", "", "blatt_leeren", "", "einpassen", "folgen", "", "hilfe"]
 
 
 def erzeuge_aktionen(fenster) -> None:

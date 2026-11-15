@@ -32,10 +32,8 @@ Druckerschnittstelle.
 2. Im Reiter *Drucker* den **Druckertyp** wählen. Bei Typen mit mehreren EPROM-Sätzen erscheint
    darunter das Feld **EPROM**; die Vorgabe ist meist richtig (siehe *Die EPROM-Wahl*). Ein
    Wechsel legt den Drucker neu an und leert das Blatt; das Programm fragt vorher.
-3. Im Reiter *Schnittstellen* den Block der Schnittstelle ansehen, die der Drucker benutzt
-   (SD 1157: die im Reiter *Drucker* gewählte; K6316, K6313 und K6311: die im Typ genannte).
-   Ausgeliefert ist die **IFSS als Telnet-Server auf `127.0.0.1`, Port 5000**, eingeschaltet.
-   Die **V.24** steht auf Port **5001** bereit, ist aber **aus**: erst *Starten* drücken.
+3. Im Reiter *Schnittstellen* steht die eine Schnittstelle des Druckers (IFSS oder V.24, je nach
+   Variante). Ausgeliefert ist sie **Telnet-Server auf `127.0.0.1`, Port 5000**, eingeschaltet.
 4. Im Rechner-Emulator die Druckerschnittstelle als **Client** auf `127.0.0.1` und den Port
    des Druckers einstellen und *Verbinden* drücken (beim A5120 *Einstellungen ▸ Schnittstellen*,
    Block *Drucker*, Telnet, Client, `127.0.0.1`, Port 5000).
@@ -61,8 +59,9 @@ eintippen, mit Eingabe bestätigen. Die Zeile wird gedruckt, sobald ein Zeilenen
 * **Rechts unten: das Bedienfeld** mit Netzschalter, Lampen, Tasten und Schaltern des Druckers.
   Es wird aus dem gewählten Typ gebaut und sieht je Gerät anders aus.
 * **Titelzeile:** der gewählte Drucker, z. B. *Drucker K6313 (V.24)*.
-* **Statuszeile:** Druckertyp, Zustand (online, offline, Netz aus, FEHLER), Schnittstelle,
-  Server und Verbindungen, Kopfposition.
+* **Statuszeile** (rechtsbündig, wie bei den Rechner-Emulatoren): Druckertyp, Zustand (online,
+  offline, Netz aus, FEHLER) und die Schnittstelle mit *verbunden* oder *nicht verbunden*
+  (Tooltip: Server-Port und Gegenstelle). Links erscheinen kurze Meldungen.
 
 Das Blatt lässt sich mit dem Mausrad rollen (das beendet *Blatt folgen*) und mit
 **Strg + Mausrad** vergrößern; *Blatt einpassen* passt es der Fensterbreite an. Das Papier ist
@@ -198,8 +197,7 @@ dort, wo man dafür eine Taste beim Einschalten halten muss, was mit der Maus ni
 | K6313 | LF ▲ halten, Neustart, loslassen, sobald der Ausdruck beginnt (Selbsttest mit Kennungszeile) |
 | K6311 | OFF LINE schalten (falls online), dann TEST tippen |
 
-Die Menüeinträge *ONLINE*, *PV1*, *PV2* und *TEST* im Menü *Drucker* gehören zum SD 1157 und
-sind bei den anderen Typen gesperrt; dort bedient man das Bedienfeld.
+Alle übrigen Tasten bedient man im Bedienfeld; ob der Drucker online ist, zeigt dessen Lampe.
 
 ### K6316
 
@@ -304,13 +302,13 @@ Papier zurück für Traktoren (`ESC [ n u`) und die Umschaltung auf den 8-Bit-Ze
 
 ## Schnittstellen und Verbindung
 
-Der Reiter *Schnittstellen* ist derselbe wie bei den Rechner-Emulatoren: je Schnittstelle
-(**IFSS**, **V.24**) Betriebsart *Telnet* oder *RFC 2217*, Rolle *Server* oder *Client*, Host,
-Port. Der Drucker benutzt die Schnittstelle, die zum Typ gehört (am SD 1157 die im Reiter
-*Drucker* gewählte); die andere ist ohne Funktion.
+Ein Drucker hat **eine** serielle Schnittstelle: **IFSS** oder **V.24**, je nach Variante (am
+SD 1157 die im Reiter *Drucker* gewählte). Der Reiter *Schnittstellen* zeigt nur diese, mit
+Betriebsart *Telnet* oder *RFC 2217*, Rolle *Server* oder *Client*, Host und Port wie bei den
+Rechner-Emulatoren. Wechselt man Typ oder Schnittstelle, behält die Leitung ihre Einstellung
+(Port, Rolle, eingeschaltet).
 
-Ausgeliefert: **IFSS = Telnet-Server auf Port 5000, eingeschaltet; V.24 = Telnet-Server auf Port
-5001, ausgeschaltet.** Im Rechner-Emulator verbindet man dessen Druckerschnittstelle als Client mit
+Ausgeliefert: **Telnet-Server auf Port 5000, eingeschaltet.** Im Rechner-Emulator verbindet man dessen Druckerschnittstelle als Client mit
 `127.0.0.1` und dem Port. Betriebsart, Rolle, Host und Port sind gesperrt, solange die
 Schnittstelle läuft (erst *Beenden*).
 
@@ -368,19 +366,19 @@ Ehrlich gesagt, wie genau:
   unbrauchbar. `k1520printer --paths` zeigt, wo gesucht wird; mit `K1520_PRINTER_ROMS` kann man
   Datei oder Ordner vorgeben. Bei einem Schemafehler steht Datei, Zeile und Eintrag in der
   Meldung (zum Beispiel eine falsche Prüfsumme nach einer Handänderung).
-* **Es wird nichts gedruckt.** Lampe ONLINE aus? Dann ONLINE einschalten (SD 1157) bzw. ON/OFF LINE
-  drücken. *Papier da* gesetzt? Ist der Drucker noch nicht in der Grundstellung (Wagen
+* **Es wird nichts gedruckt.** Lampe ONLINE aus? Dann im Bedienfeld ONLINE einschalten (SD 1157)
+  bzw. ON/OFF LINE drücken. *Papier da* gesetzt? Ist der Drucker noch nicht in der Grundstellung (Wagen
   synchronisiert, ONLINE leuchtet)? Das dauert nach dem Einschalten Sekunden (K6316 etwa 8 s).
 * **Der Rechner-Emulator verbindet nicht.** Läuft die Schnittstelle des Druckers (Knopf *Beenden*
-  statt *Starten* im Reiter)? Die V.24 ist ab Werk aus. Stimmt der Port (5000 IFSS, 5001 V.24)?
-  Stimmt die Schnittstelle des Typs mit der gestarteten überein?
+  statt *Starten* im Reiter)? Stimmt der Port (ab Werk 5000)? Ist im Rechner-Emulator die
+  Druckerschnittstelle als Client auf diesen Port eingestellt?
 * **Nach dem ersten Zeichen bleibt der SD 1157 stehen.** Dann läuft vermutlich der *Original-Abzug*
   (siehe *Die EPROM-Wahl*); den Satz *repariert* wählen.
 * **Daten gehen verloren.** Die Gegenstelle beachtet DC3 nicht (siehe *Flusssteuerung*) oder die
   Baudrate stimmt nicht; beim K6313 prüfen Sie die DIL-Schalter für Baudrate und Protokoll.
-* **TEST oder ein Einschalttest tut nichts.** Siehe *Bedienfeld und Einschalttests*: der Test
-  wird nur beim Einschalten ausgewertet (SD 1157: offline einschalten; K6316: Taste lange genug
-  halten; K6313: Taste ab dem Netz-Ein halten).
+* **TEST oder ein Einschalttest tut nichts.** *Drucker ▸ Selbsttest* benutzen; von Hand siehe
+  *Bedienfeld und Einschalttests* (SD 1157: offline einschalten; K6316/K6313: Taste ab dem Netz-Ein
+  halten).
 * **K6313 startet nicht.** Der DIL-Schalter 5-2 muss EIN sein.
 * **Zeichen sehen falsch aus (Umlaute, Sonderzeichen).** Der Zeichensatz kommt aus dem EPROM-Satz
   und beim K6313 zusätzlich aus den DIL-Schaltern 8-1 bis 9-2; K6311: siehe *EPROM-Wahl*.
@@ -396,7 +394,6 @@ Alle Kürzel tragen Strg+Umschalt.
 | Strg+Umschalt+Q | Beenden |
 | Strg+Umschalt+N | Netzschalter |
 | Strg+Umschalt+R | Neustart (Netz aus und ein) |
-| Strg+Umschalt+O | ONLINE umschalten (SD 1157) |
 | Strg+Umschalt+L | Blatt leeren |
 | Strg+Umschalt+B | Blatt einpassen |
 | Strg+Umschalt+F | Blatt folgen |
