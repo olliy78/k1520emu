@@ -270,3 +270,6 @@ Stand 2026-11-15 (WP3/WP2b, WP4 Anschluss, Textdruck/Fluss/ROM-Reparatur, WP2a/W
     **S18 = Vollduplex** (AM3 × TPVV = E Bit 2, 1991H); ohne S18 wartet das ROM vor jedem DC1/DC3 nach gesetztem RTS auf eine Ext/Status-Unterbrechung (CTS-Flanke, 1A5CH) -
     Halbduplex, das am Nullmodem nie kommt.  **Offen:** SD 1157 V.24 verschluckt etwa jede vierte Zeile ein Zeichen (alle angenommen, `serinp` verwirft nur bei vollem Puffer -
     Verdacht SIO/WR5-Umschaltung `seri12`/`seri14`; `xfail(strict)` in `py_drucker_druckprobe`); K6311 sendet nie DC1 (Protokoll unbekannt).
+    **SD 1157 V.24, gemessen:** DTR wie XON/XOFF gleich; die Verluste kommen **periodisch alle 4 Zeilen (≈ 312 B)**, nicht beim Zurücksetzen der Pufferzeiger (`m0c65`, nur 2 Rücksetzungen,
+    keine mit gerade zugestelltem Zeichen).  **Achtung:** `doc/printer/sd1157/1157.mac` ist die Fassung 1.00 vom 10.09.1984, der Abzug ist JDE 1.00 vom 24.04.1986 - die RAM-Adressen
+    der Quelle (z. B. `ipzf` = 2C7EH) passen NICHT zum laufenden ROM; die Pufferverwaltung ist am Abzug erst zu erschließen.
