@@ -319,7 +319,28 @@ Gegenstelle, die DC3 nicht beachtet, verliert Daten hinter etwa 1 KiB. Am V.24 k
 erst, wenn eine Verbindung besteht (beim K6316 zusätzlich nur mit gesetztem DIL-Schalter S17,
 sonst arbeitet er mit DTR). Offline im Betrieb druckt der SD 1157 den Auftrag zu Ende, gibt aber
 kein DC1 mehr aus, bis er wieder online ist. Beim K6313 ist das Protokoll Sache der DIL-Schalter
-17-1 und 17-2 (DTR oder XON/XOFF).
+17-1 und 17-2 (DTR oder XON/XOFF): sein Puffer fasst etwa 570 Zeichen; kurz vor voll sendet er DC3
+bzw. nimmt DTR zurück, leer wieder DC1 bzw. DTR. Ein Rechner, der das nicht beachtet, verliert
+ganze Zeilen.
+
+**DTR braucht RFC 2217.** *Telnet* überträgt nur Zeichen, keine Leitungen: über Telnet sieht der
+Rechner-Emulator das DTR des Druckers nie. Mit *Telnet* daher XON/XOFF einstellen (K6313: 17-1
+ON, K6316: S17 **und S18**), für das DTR-Protokoll beide Seiten auf *RFC 2217* stellen (Drucker
+Server, Rechner Client).
+
+**K6316 am V.24 mit XON/XOFF braucht S18 (Vollduplex).** Ohne S18 arbeitet die Firmware im
+Halbduplex: vor jedem DC1/DC3 setzt sie RTS und wartet, bis die Gegenstelle mit CTS antwortet.
+Ein Rechner am Nullmodem tut das nicht, und der Drucker bleibt nach dem ersten vollen Puffer
+stehen.
+
+**Zeilen über 80 Zeichen** bricht der K6313 um; der K6316 meldet sie als Fehler (DC4) und hält
+an — das ist Verhalten der Original-Firmware.
+
+**Prüfen ohne Rechner-Emulator:** `tools/drucker/druckprobe.py` schickt eine bekannte Datei (40
+nummerierte Zeilen) wie ein Rechner, mit XON/XOFF oder DTR, über Telnet oder RFC 2217, und prüft
+danach das Blatt (alle Zeilen da, keine Zeichen verloren). `--typ k6313 --fluss dtr` lässt einen
+Drucker im Werkzeug selbst laufen; `--ziel 127.0.0.1:5000 --fluss xon --transport telnet` schickt
+an einen laufenden K1520 Printer (dort ist das Blatt anzusehen). `--help` zeigt alles.
 
 ## Ausgabe: PDF und Drucken
 

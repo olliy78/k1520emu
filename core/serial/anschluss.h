@@ -142,6 +142,10 @@ public:
     /// Ausgaenge des Gastes (nur V.24 von Bedeutung); true = aktiv.
     virtual bool rts() const { return false; }
     virtual bool dtr() const { return false; }
+    /// Heisst ein weggenommenes RTS "schick mir nichts" (RTS-Halt des Wandlers, Entwurf 19 §6.4)?  Vorgabe ja.  Die Drucker
+    /// sagen nein: ihre Empfangsbereitschaft ist DTR (DTR-Protokoll) bzw. DC1/DC3, RTS schaltet dort den eigenen Sender
+    /// (K6316 V.24: WR5 = E8H im Betrieb, RTS aus; K6313: Halbduplex 17-2).  Der Wandler gibt RTS trotzdem an die Gegenstelle weiter.
+    virtual bool rtsHaeltEmpfang() const { return true; }
     /// Eingaenge am STECKER (true = aktiv); die Karte verknuepft sie zu den SIO-Pins.
     virtual void setzeEingaenge(bool /*cts*/, bool /*dsr*/, bool /*dcd*/) {}
 

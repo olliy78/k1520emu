@@ -152,7 +152,9 @@ _DIL_TEXT = {
         "Aus = nur wenn der Wagen am linken oder rechten Rand steht.",
     15: "S15 [?], Zeile AM4.", 16: "S16 [?], Zeile AM4.",
     17: "S17 (V.24-ROM 197FH): Ein = XON/XOFF-Protokoll (DC1/DC3), Aus = DTR-Protokoll; ohne S17 sendet das V.24-ROM kein DC1.",
-    18: "S18 (V.24-ROM 0137H) [?]: Duplex/Halbduplex oder Paritaet, Zeile AM3.",
+    18: "S18 (Zeile AM3 x TPVV, V.24-ROM 1991H): Ein = Vollduplex.  Aus = Halbduplex: vor jedem DC1/DC3 setzt die Firmware RTS und "
+        "wartet auf eine CTS-Aenderung der Gegenstelle - ein Rechner am Nullmodem antwortet nicht, der Drucker bleibt stehen.  "
+        "Fuer XON/XOFF (S17) an einem Rechner daher S18 Ein.",
     19: "S19 (V.24-ROM 010CH) [?], Zeile AM3.", 20: "S20 (V.24-ROM 0107H) [?], Zeile AM3.", 21: "S21 (V.24-ROM 00F6H) [?], Zeile AM3.",
     22: "S22 (V.24-ROM 00FEH) [?], Zeile AM2.",
     23: "S23 (V.24-ROM 0120H) [?], Zeile AM2.",
@@ -167,7 +169,7 @@ _K6316_DIL_KURZ = {
     14: ("Endlospapiertransport", "nur am linken/rechten Rand", "in jeder Druckposition"),
     15: ("nicht belegt [?]", "", ""), 16: ("nicht belegt [?]", "", ""),
     17: ("Protokoll (V.24)", "DTR", "XON/XOFF"),
-    18: ("Duplex/Halbduplex oder Parität [?]", "", ""),
+    18: ("Duplex (V.24, mit S17)", "Halbduplex (RTS/CTS-Handschlag)", "Vollduplex"),
     19: ("nicht belegt [?]", "", ""), 20: ("nicht belegt [?]", "", ""), 21: ("nicht belegt [?]", "", ""),
     22: ("nicht belegt [?]", "", ""), 23: ("nicht belegt [?]", "", ""),
 }

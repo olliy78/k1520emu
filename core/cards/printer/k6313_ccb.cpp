@@ -102,13 +102,23 @@ public:
         k_.ketteNeu();
         k_.seriell_geaendert_ = true;
     }
-    bool rts() const override { return v24_ && aktiv() && k_.sio_.channelB().rts(); }
-    bool dtr() const override { return v24_ && aktiv() && k_.sio_.channelB().dtr(); }
-    void setzeEingaenge(bool cts, bool /*dsr*/, bool dcd) override
+    // Flusssteuerung (Befund am ROM 33538013 [F], Kassettenplan fehlt [?]):
+    //   DTR-Protokoll (17-1 OFF): DTR an KANAL A (WR5 D7) = "Puffer frei" - der Empfang (07B5H) nimmt es bei vollem Puffer zurueck
+    //   (07E8H), 0755H setzt es wieder, sobald der Puffer leer ist.  DTR an KANAL B = "Papier da" (1EDDH-1F0EH: 88H/08H).
+    //   Nach aussen geht EINE DTR-Leitung: beide muessen aktiv sein (Verknuepfung auf der Kassette [?]).  Bis 2026-11-15 ging
+    //   nur Kanal B hinaus - der Host sah "Puffer voll" nie, ganze Zeilen gingen verloren (Ausdruck aus TP brach ab).
+    //   RTS = Kanal A WR5 D1 (17-2, Halbduplex-Umschaltung 0777H).
+    bool rts() const override { return v24_ && aktiv() && k_.sio_.channelA().rts(); }
+    bool dtr() const override { return v24_ && aktiv() && k_.sio_.channelA().dtr() && k_.sio_.channelB().dtr(); }
+    bool rtsHaeltEmpfang() const override { return false; }   // Empfangsbereitschaft = DTR bzw. DC1/DC3 (s. o.), RTS = Halbduplex
+    void setzeEingaenge(bool cts, bool dsr, bool dcd) override
     {
-        if (!v24_ || !aktiv()) return;   // IFSS: keine Steuerleitungen, /CTS und /DCD liegen fest aktiv (reset())
+        if (!v24_ || !aktiv()) return;   // IFSS: keine Steuerleitungen, /CTS, /DCD und /SYNC liegen fest aktiv (reset())
         k_.sio_.channelA().setzeCTS(cts);
         k_.sio_.channelA().setzeDCD(dcd);
+        // XON/XOFF (17-1 ON): DC1/DC3 gehen nur bei aktivem /SYNC an Kanal A hinaus (RR0 D4, 0761H/0807H) [F]; angeschlossen
+        // ist dort nach dem Muster der Firmware DSR (der Host ist bereit) [?].
+        k_.sio_.channelA().setzeSYNC(dsr);
         k_.ketteNeu();
         k_.seriell_geaendert_ = true;
     }
@@ -231,6 +241,7 @@ void K6313Ccb::reset()
     // IFSS (WP8g): keine Steuerleitungen, /CTS und /DCD fest aktiv (auch am Kanal A des K6313: dort liegen die Daten).
     sio_.channelA().setzeDCD(cfg_.ifss);
     sio_.channelA().setzeCTS(cfg_.ifss);
+    sio_.channelA().setzeSYNC(cfg_.ifss);
     sio_.channelB().setzeDCD(true);
     sio_.channelB().setzeCTS(true);
     druck_.halt();

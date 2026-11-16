@@ -151,6 +151,12 @@ void Z80SIO::Channel::setzeDCD(bool aktiv) {
     extStatusGeaendert();
 }
 
+void Z80SIO::Channel::setzeSYNC(bool aktiv) {
+    if (sync_pin_ == aktiv) return;
+    sync_pin_ = aktiv;
+    extStatusGeaendert();
+}
+
 void Z80SIO::Channel::setzeBreakEmpfang(bool aktiv) {
     if (break_rx_ == aktiv) return;
     break_rx_ = aktiv;

@@ -274,3 +274,79 @@ TEST(K6313Modul, TextUeberIfssMitDenAbzuegenMitStromschleifenEtikett)
     // gegengeprueft) - das hat mit der Schnittstelle nichts zu tun und ist hier nicht abgedeckt.
     for (const char* n : {"33538513.bin", "33830803.bin"}) druckeUeberIfss(n);
 }
+
+// ─── Flusssteuerung am V.24 (2026-11-15): DTR an Kanal A, XON/XOFF nur bei aktivem /SYNC ──────────────────────────────────────────
+// Befund am ROM 33538013: der Empfang (07B5H) legt die Zeichen in einen linearen Puffer 38B0H-3AEEH; ab 3AE3H meldet er "belegt"
+// (072DH): DTR-Protokoll -> DTR an Kanal A zurueck (07E8H), XON/XOFF -> DC3, aber nur bei RR0 D4 (/SYNC) = 1 (0761H).  Ist der Puffer
+// voll, wird das Zeichen verworfen.  Vorher meldete der Anschluss DTR von Kanal B (= Papier da) und /SYNC fehlte im SIO: der Host
+// erfuhr nie von "Puffer voll", und ein laengerer Text (TP am A5120) verlor ganze Zeilen.
+
+namespace {
+enum class Fluss { Dtr, XonXoff };
+
+/// Schickt `zeilen` Zeilen ueber V.24; der Host beachtet die Flusssteuerung.  Rueckgabe: gedruckte Baender; `gebremst` = DTR fiel bzw. DC3 kam.
+size_t sendeMitFluss(Lauf& l, Fluss f, int zeilen, bool& gebremst)
+{
+    auto& w = l.m->serialHub()->wandler(1);
+    auto* a = l.m->serielleAnschluesse()[1];
+    bool frei = true;
+    gebremst = false;
+    auto auswerten = [&] {
+        uint8_t rest[64];
+        size_t n;
+        while ((n = w.fernNimm(rest, sizeof rest)) > 0)
+            for (size_t i = 0; i < n; ++i) {
+                if (rest[i] == 0x13) { frei = false; gebremst = true; }
+                if (rest[i] == 0x11) frei = true;
+            }
+    };
+    for (int z = 0; z < zeilen; ++z) {
+        char puffer[64];
+        snprintf(puffer, sizeof puffer, "ZEILE %02d ABCDEFGHIJKLMNOPQRSTUVWXYZ 0123456789\r\n", z);
+        for (const char* p = puffer; *p; ++p) {
+            const uint8_t b = static_cast<uint8_t>(*p);
+            int g = 0;
+            // duenne Leitung (Merkposten Nr. 16): erst senden, wenn der Wandler das letzte Zeichen abgegeben hat
+            for (;;) {
+                auswerten();
+                const bool darf = f == Fluss::Dtr ? a->dtr() : frei;
+                if (f == Fluss::Dtr && !a->dtr()) gebremst = true;
+                if (darf && w.fernFrei() > 0 && w.sicht().puffer_empfangen == 0) break;
+                if (g++ > 200000) return 0;
+                l.fahre(3000);
+            }
+            w.fernGib(&b, 1);
+            l.fahre(3000);
+        }
+    }
+    l.fahre(120'000'000);
+    return baender(l.m->druck().blatt(0)).size();
+}
+}  // namespace
+
+TEST(K6313Fluss, DtrProtokollMeldetPufferVollUndVerliertKeineZeile)
+{
+    Lauf l;   // Vorgabe: 17-1 OFF = DTR-Protokoll
+    l.fahre(30'000'000);
+    l.m->serialHub()->wandler(1).anbinden();
+    l.fahre(1'000'000);
+    ASSERT_TRUE(l.m->serielleAnschluesse()[1]->dtr());
+    bool gebremst = false;
+    EXPECT_EQ(sendeMitFluss(l, Fluss::Dtr, 24, gebremst), 24u);
+    EXPECT_TRUE(gebremst) << "1200 Zeichen > Puffer (574 B): DTR muss zwischendurch fallen";
+    EXPECT_TRUE(l.m->serielleAnschluesse()[1]->dtr()) << "Puffer leer: DTR wieder an";
+}
+
+TEST(K6313Fluss, XonXoffSendetDc3UndVerliertKeineZeile)
+{
+    PrinterMachine::Config c;
+    c.k6313.dil |= 1u << K6313Ccb::dilIndex(17, 1);   // 17-1 ON: XON/XOFF
+    Lauf l(c);
+    l.fahre(30'000'000);
+    l.m->serialHub()->wandler(1).anbinden();          // angebunden: CTS/DSR/DCD aktiv, also auch /SYNC
+    l.fahre(1'000'000);
+    EXPECT_TRUE(l.st().sio().channelA().syncEingang());
+    bool gebremst = false;
+    EXPECT_EQ(sendeMitFluss(l, Fluss::XonXoff, 24, gebremst), 24u);
+    EXPECT_TRUE(gebremst) << "DC3 bei fast vollem Puffer";
+}

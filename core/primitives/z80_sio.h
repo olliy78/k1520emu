@@ -246,6 +246,13 @@ public:
         /// Befehl 2) das Latch freigibt; ohne Freigabe folgt RR0 dem Eingang.
         void setzeCTS(bool aktiv);
         void setzeDCD(bool aktiv);
+        /// Eingang /SYNC im asynchronen Betrieb: ein allgemeiner Eingang, RR0 D4 = 1 bei
+        /// aktivem (low) Pin, Aenderung = Ext/Status-Quelle wie /CTS und /DCD (Datenblatt
+        /// RR0 D4 "Sync/Hunt").  Vorgabe INAKTIV - kein bisheriger Gast sieht ein anderes
+        /// RR0.  Benutzt von der V.24-Kassette des K6313 (XON/XOFF nur bei aktivem /SYNC,
+        /// ROM 0742H/0800H).  Wie /CTS ein Pin: nicht im Savestate, der Anschluss treibt ihn.
+        void setzeSYNC(bool aktiv);
+        bool syncEingang() const { return sync_pin_; }
         /// Empfangenes Break (RxD dauerhaft Space): RR0 D7, Ext/Status an Anfang
         /// UND Ende (Datenblatt RR0 D7).
         void setzeBreakEmpfang(bool aktiv);
@@ -356,8 +363,10 @@ public:
 
         /// RR0 D3/D5/D7 aus den Eingaengen (ungelatcht).
         uint8_t extStatusEingaenge() const {
-            return static_cast<uint8_t>((dcd_ ? 0x08 : 0) | (cts_ ? 0x20 : 0) | (break_rx_ ? 0x80 : 0));
+            return static_cast<uint8_t>((dcd_ ? 0x08 : 0) | (cts_ ? 0x20 : 0) | (break_rx_ ? 0x80 : 0) |
+                                        (sync_pin_ && mode == SIOMode::ASYNC ? 0x10 : 0));
         }
+        bool sync_pin_ = false;       ///< Eingang /SYNC (true = aktiv), nur asynchron in RR0 D4
         /// Eine Ext/Status-Quelle hat sich geaendert (Datenblatt Befehl 2, RR0 D3/D5/D7).
         void extStatusGeaendert();
 

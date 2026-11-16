@@ -159,7 +159,7 @@ uint64_t Wandler::takt(uint64_t zyklus) {
     // genommen empfinge ein solcher Gast nie etwas, obwohl am Geraet die Gegenstelle
     // (Drucker mit XON/XOFF, Terminal ohne Handshake) trotzdem sendet.
     const bool halt = (einst_.xonxoff && xoff_) ||
-                      (v24_ && !einst_.loop && rtsBenutzt_ && !rts);
+                      (v24_ && !einst_.loop && rtsBenutzt_ && !rts && a_.rtsHaeltEmpfang());
     if (!halt && !empf_.leer() && zyklus >= naechsteZustellung_ && a_.empfaengerFrei()) {
         const bool warVoll = empf_.voll();
         a_.empfange(empf_.raus());

@@ -250,3 +250,23 @@ Stand 2026-11-15 (WP3/WP2b, WP4 Anschluss, Textdruck/Fluss/ROM-Reparatur, WP2a/W
     **C-ABI (additiv):** `k1520_printer_rom_count` (−1 = Katalog unbrauchbar), `_error`, `_info(index, K1520_PROM_*)`; ctypes `K.drucker_roms()` / `K.drucker_roms_fehler()`.  **Oberfläche:** das Feld „EPROM“ wird daraus gespeist (`typen.roms_fuer_typ`/`rom_aufloesen`); `rom_katalog.py` und die ROM-Pfade in `app/paths.py`
     (`printer_roms_file`, `printer_eproms_dir`, `K1520_PRINTER_EPROMS`) sind entfallen (`--paths` zeigt nur den Suchweg).  Fehlt der Katalog, startet `k1520printer` nicht („drucker_roms.yaml nicht gefunden“).  **Erzeugung:** `tools/drucker_roms_bauen.py --meta <alte Fassung>` (Einmalwerkzeug); die zusammengesetzten
     `doc/EPROMS/K6316/k6316_*.rom` sind entfallen.  `yaml_lite` kennt jetzt `key: |` (Blockskalar, roh, ohne `|-`/`>`); Messung: 496 184 Byte Text, 19 Einträge, 3,1 ms Laden, ~11 MB Spitzenspeicher des Testprozesses.  **Die Druckbild-Wächter laufen unverändert** (sie sind die Gegenprobe, dass die HEX-Bytes die der `.bin` sind).
+39. **K6313 Flusssteuerung am V.24 (2026-11-15, Anlass: Ausdruck aus TP am A5120 brach nach einigen Zeilen ab; Wächter `K6313Fluss.*`).**  Befund am ROM 33538013 `[F]`: der
+    Empfang (07B5H) schreibt in einen **linearen** Puffer 38B0H–3AEEH (574 B, Zeiger 3853H/3851H, beide bei leerem Puffer zurück auf 38B0H, 070AH); ab 3AE3H meldet 072DH
+    „belegt“, bei 3AEEH wird das Zeichen **verworfen**.  DTR-Protokoll (17-1 OFF): **DTR an Kanal A** (WR5 D7, Kopie 3889H) fällt (07E8H) und kommt bei leerem Puffer wieder
+    (0755H); **DTR an Kanal B** = Papier da (1EDDH).  XON/XOFF (17-1 ON): DC3/DC1 werden direkt über 7CH gesendet, aber **nur bei RR0 D4 = 1** (/SYNC an Kanal A, 0761H, auch
+    in der Ext/Status-ISR 0800H).  Bis hierher meldete der Anschluss nur DTR von Kanal B, und `Z80SIO` kannte /SYNC nicht: der Host sah „Puffer voll“ nie, ganze Zeilen
+    gingen verloren.  **Umsetzung:** `Z80SIO::Channel::setzeSYNC` (RR0 D4 nur asynchron, Ext/Status-Quelle, Vorgabe inaktiv, nicht im Savestate - ein Pin wie /CTS);
+    Anschluss: `dtr()` = A.DTR ∧ B.DTR, `rts()` = A.RTS, /SYNC = DSR des Hosts `[?]` (Kassettenplan fehlt), IFSS: /SYNC fest aktiv.  **Über Telnet gibt es keine Leitungen** -
+    DTR-Protokoll nur mit RFC 2217, sonst XON/XOFF (Handbuch).  **Offen:** K6316 im selben Versuch (GIDE.TXT, 1920 B, Host beachtet DC1/DC3): IFSS verliert Zeichen
+    und bleibt nach DC3 ohne DC1 stehen; V.24 mit S17 nimmt alles an und druckt nichts - **geklärt in Nr. 40**.  Die A5120-Seite (beachtet das CP/A-BIOS bzw. TP
+    DSR/CTS oder DC3 am Druckerkanal?) ist nicht geprüft.
+40. **Druckprobe und K6316/SD 1157 am Kabel (2026-11-15; Werkzeug `tools/drucker/druckprobe.py`, Prüfdatei `tests/fixtures/drucker/druckprobe.txt`, Wächter
+    `py_drucker_druckprobe`, `K6316V24.GegenstelleAbEinschaltenVerbundenDruckt`).**  Die Druckprobe ist ein Rechner: Zeichenrate der Leitung, XON/XOFF oder DTR (RFC 2217: DTR des Druckers
+    = DSR des Rechners), **dünne Leitung = höchstens ein Zeichen unterwegs, gemessen am Empfangszähler des Druckers** (`bytes_empfangen`; `puffer_empfangen` reicht nicht - der
+    Kernel-Socketpuffer zwischen Prozess und I/O-Faden ist unsichtbar, ein Stau dort überflutet den Drucker nach DC3 und sieht wie ein Firmwarefehler aus); geprüft wird das Blatt
+    (Bänder = Zeilen, **Breite je Band = Zeichenzahl**, so fällt ein einzelnes verlorenes Zeichen auf), Ende erst, wenn 4 s kein neuer Punkt kam.  **Befunde:** (a) K6316 IFSS:
+    Ringpuffer 397FH-3A1FH (160 B), DC3 bei < 12 frei (19C5H); **Zeilen > 80 Zeichen → Fehler, DC4, Stillstand** (Gastverhalten, `210AH`).  (b) K6316 V.24: der **RTS-Halt des Wandlers**
+    (Entwurf 19 §6.4) traf den Drucker - das ROM fährt WR5 = E8H (RTS aus); neu `SerialAnschluss::rtsHaeltEmpfang()` (Vorgabe true, K6316/K6313 false).  (c) K6316 V.24 XON/XOFF:
+    **S18 = Vollduplex** (AM3 × TPVV = E Bit 2, 1991H); ohne S18 wartet das ROM vor jedem DC1/DC3 nach gesetztem RTS auf eine Ext/Status-Unterbrechung (CTS-Flanke, 1A5CH) -
+    Halbduplex, das am Nullmodem nie kommt.  **Offen:** SD 1157 V.24 verschluckt etwa jede vierte Zeile ein Zeichen (alle angenommen, `serinp` verwirft nur bei vollem Puffer -
+    Verdacht SIO/WR5-Umschaltung `seri12`/`seri14`; `xfail(strict)` in `py_drucker_druckprobe`); K6311 sendet nie DC1 (Protokoll unbekannt).
