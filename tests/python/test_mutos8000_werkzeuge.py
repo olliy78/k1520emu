@@ -41,7 +41,7 @@ def test_m8kroot_befund_stimmt_mit_dem_entwurf_ueberein():
 
 def test_skripte_zeigen_ihre_hilfe():
     for s in ("m8kroot_lesen.py", "wurzel_quellbaum.py", "wurzel_pruefen.py", "bau_wurzel.py",
-              "bau_aus_archiv.py", "archiv_erzeugen.py", "bau_ladediskette.py", "best_of.py", "bau_alle.py"):
+              "bau_aus_archiv.py", "archiv_erzeugen.py", "bau_ladediskette.py", "best_of.py", "bau_alle.py", "bau_cpa.py"):
         assert "usage" in lauf(s, "--help")
 
 
@@ -237,6 +237,38 @@ def test_ladedisketten_bauangaben_werden_geprueft(tmp_path):
         bl.variante_lesen({"variante_k5601": "fm"}, "k5601")
 
 
+CPA_ARCHIV = DISKS / "a5120_mutos8000_boot_cpa.zip"
+CPA_DISKETTE = FERTIG / "a5120_mutos8000_boot_cpa_k5601.hfe"
+
+
+def test_cpa_archiv_traegt_drei_dateien_ohne_kernel_und_mit_herkunft():
+    with zipfile.ZipFile(CPA_ARCHIV) as z:
+        namen = set(z.namelist())
+        angaben = z.read("bauangaben.yaml").decode("ascii")
+        os_com = z.read("dateien/@OS.COM")
+    assert namen == {"bauangaben.yaml", "herkunft.txt", "dateien/@OS.COM", "dateien/M8KBOOT.COM", "dateien/MUTOSIO.IMG"}
+    assert "art: cpa_bootdiskette" in angaben
+    # Kernel nur als Verweis auf das UDOS-Ladearchiv (Original mutos_1216), nicht im Archiv
+    assert "kernel_archiv: a5120_mutos8000/a5120_mutos8000_boot_udos.zip" in angaben and "kernel_datei: dateien/mutos_1216" in angaben
+    assert "herkunft_commit: " in angaben and "herkunft_plan: Plan 48" in angaben
+    import hashlib
+    assert ("sha1_os_com: " + hashlib.sha1(os_com).hexdigest()) in angaben
+
+
+@braucht_disktool
+def test_cpa_bootdiskette_aus_dem_archiv_ist_bitgleich_der_eingecheckten(tmp_path, monkeypatch):
+    monkeypatch.setenv("K1520_DISKTOOL", str(DISKTOOL))
+    sys.path.insert(0, str(TOOLS))
+    import bau_cpa
+    neu = tmp_path / "neu.hfe"
+    bau_cpa.bauen(str(CPA_ARCHIV), str(neu), kernel_quelle=str(LADE_ARCHIV), ausgabe=lambda *_: None)
+    assert neu.read_bytes() == CPA_DISKETTE.read_bytes()
+    with pytest.raises(SystemExit):                       # vorhandenes Ziel nur mit --ueberschreiben
+        bau_cpa.bauen(str(CPA_ARCHIV), str(neu), kernel_quelle=str(LADE_ARCHIV), ausgabe=lambda *_: None)
+    pruef = subprocess.run([str(DISKTOOL), "check", str(neu), "--full"], capture_output=True, text=True)
+    assert pruef.returncode == 0 and "ohne Befund" in pruef.stdout
+
+
 @braucht_disktool
 @pytest.mark.parametrize("variante", sorted(VARIANTEN))
 def test_ladediskette_aus_dem_archiv_ist_bitgleich_der_eingecheckten(tmp_path, monkeypatch, variante):
@@ -301,7 +333,7 @@ def test_bau_alle_kennt_genau_die_fertigen_disketten():
     sys.path.insert(0, str(TOOLS))
     import bau_alle
     im_skript = {n for _, n in bau_alle.LADEDISKETTEN + bau_alle.WURZELN} | set(bau_alle.datendisketten()) \
-        | set(bau_alle.DISK_SATZ)
+        | set(bau_alle.DISK_SATZ) | {bau_alle.CPA_BOOT}
     im_ordner = {p.name for p in FERTIG.glob("*.hfe")}
     assert im_skript == im_ordner
 

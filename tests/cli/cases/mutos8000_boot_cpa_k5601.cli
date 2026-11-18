@@ -1,0 +1,32 @@
+# MUTOS 8000: aus dem Archiv gebaute CP/A-Bootdiskette (tools/mutos8000/bau_cpa.py; Archiv aus mutos8k Plan 48) bootet MUTOS
+# bis zur Shell.  Start wie am Geraet: Lade-ROM UL4 bootet die 4-Floppy-CP/A-Diskette (A>), dort `M8KBOOT` (kein Autostart),
+# in der Maske `r`.  Laufwerke K5601 x 4, GIDE auf D0H (ohne Platte), die Wurzel (root_mfm) liegt schon in C:.
+# Beide Disketten werden von k1520dbg als Kopie (COW) gemountet - die eingecheckten Abbilder bleiben heil.
+tool:      k1520dbg
+disk_path: %CLI_DIR%/../../disks/a5120_16_MUTOS/a5120_mutos8000_boot_cpa_k5601.hfe
+timeout:   600
+run:       --em em256 --laderom ul4 --gide=0xD0 --laufwerke K5601,K5601,K5601,K5601 %DISK% -c %CLI_DIR%/../../disks/a5120_16_MUTOS/a5120_mutos8000_root_mfm.hfe
+stdin:
+  gscreen "A>" 300000000
+  keys M8KBOOT\r
+  gscreen "ready (r)" 300000000
+  keys r
+  gscreen "login:" 600000000
+  g 3000000
+  keys root\r
+  g 100000000
+  keys ls\s-l\s/\r
+  g 100000000
+  screen
+  q
+exit:      0
+expect:    mem = 196608
+expect_re: single user login: root\s+\|
+expect:    MUTOS 8000 V.1.0
+expect_re: \|# ls -l /\s+\|
+expect_re: -rw-rw-r-- 1 root\s+108 Jan  9  1986 \.profile
+expect_re: drwxrwxrwx 2 root\s+336 Jan  9  1986 dev
+expect_re: drwxrwxrwx 2 root\s+192 Jan  9  1986 etc
+forbid:    panic
+forbid:    err on dev
+forbid:    INITIALIZATION ERROR
