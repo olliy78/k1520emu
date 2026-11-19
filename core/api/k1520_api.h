@@ -737,6 +737,32 @@ K1520_API bool k1520_serial_status(K1520Handle h, int i, K1520SerStatus* out);
 /** @brief Host-Feld klassifizieren (K1520HostArt). */
 K1520_API int  k1520_serial_classify_host(const char* host);
 
+/* Monitor (Fehlersuche): was an der Schnittstelle geschah, in Maschinenzeit.  Der Kern zeichnet
+ * immer auf (Ring zu 8192 Eintraegen je Schnittstelle); abgefragt wird ab einer laufenden Nummer.
+ * Eine Luecke in `nr` heisst: vom Ring ueberschrieben. */
+typedef enum { K1520_MON_GESENDET = 0,    /* wert = Byte, Rechner/Drucker -> Leitung */
+               K1520_MON_EMPFANGEN = 1,   /* wert = Byte, Leitung -> Gast (zugestellt) */
+               K1520_MON_VERFALLEN = 2,   /* wert = Byte, gesendet ohne Verbindung */
+               K1520_MON_LEITUNGEN = 3,   /* wert = K1520_SER_L_* (RTS DTR CTS DSR DCD) | K1520_MON_L_BRK */
+               K1520_MON_VERBINDUNG = 4,  /* wert 1 verbunden, 0 getrennt, 2 Loop an, 3 Loop aus */
+               K1520_MON_HALT = 5,        /* Empfang zum Gast: 0 frei, 1 XOFF des Gastes, 2 RTS des Gastes weg */
+               K1520_MON_FORMAT = 6       /* wert = (daten-5) | paritaet<<2 | (stopp_halbe-2)<<4 | gueltig<<7,
+                                             zusatz = Baud */
+} K1520MonArt;
+#define K1520_MON_L_BRK 0x80
+
+typedef struct {
+    uint64_t nr;          /* laufende Nummer ab 0 */
+    uint64_t mikros;      /* Maschinenzeit in Mikrosekunden (nach dem Nenntakt der Schnittstelle) */
+    uint32_t zusatz;
+    uint8_t  art;         /* K1520MonArt */
+    uint8_t  wert;
+} K1520SerEreignis;
+
+/** @brief Monitor-Eintraege der Schnittstelle @p i mit Nummer >= @p ab (aelteste zuerst), hoechstens
+ *         @p max.  Rueckgabe = Anzahl (0 bei ungueltigem Index).  Jeder Faden. */
+K1520_API int  k1520_serial_monitor(K1520Handle h, int i, uint64_t ab, K1520SerEreignis* out, int max);
+
 /* ─── A5120.16: Erweiterungsmodul EM064/EM256 mit U8001 ─────────────────────
  * doc/design/17_a5120_16.md (S4/S5).  Ohne EM (k1520_create/_configured) liefern
  * alle k1520_em_* „nichts": Variante "", LEDs aus, Zustand false. */

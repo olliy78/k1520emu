@@ -131,6 +131,22 @@ TEST(Pc1715Seriell, DruckerPruefsteckerBruecktSendedatenAufCts) {
     EXPECT_EQ(m.bus().ioRead(0x0E) & 0x20, 0x00);
 }
 
+/// Drucker X4 hat nur 106: das Belegt des Druckers (seine DTR) kommt ueber die Nullmodem-Kreuzung
+/// des Wandlers als DSR an und muss 106 (CTS-A) wegnehmen - sonst druckt CP/A 1715 in den vollen
+/// Puffer eines K6313 (Befund 2026-11-19 mit dem Schnittstellen-Monitor: 9 statt 33 Baender).
+TEST(Pc1715Seriell, DruckerBelegtUeberDsrNimmtCtsWeg) {
+    stumm();
+    Pc1715Machine m;
+    auto* x4 = m.serielleAnschluesse()[0];
+    x4->leitungBelegt(true);
+    x4->setzeEingaenge(true, true, true);
+    EXPECT_EQ(m.bus().ioRead(0x0E) & 0x20, 0x20) << "Drucker bereit: CTS-A EIN";
+    x4->setzeEingaenge(true, false, false);
+    EXPECT_EQ(m.bus().ioRead(0x0E) & 0x20, 0x00) << "Drucker-DTR weg (DSR): CTS-A AUS";
+    x4->setzeEingaenge(false, true, true);
+    EXPECT_EQ(m.bus().ioRead(0x0E) & 0x20, 0x00) << "RTS der Gegenstelle weg: CTS-A AUS";
+}
+
 /// Drucker X4: was der Gast an SIO-A sendet, geht in die Datei; der Empfaenger von SIO-A (Tastatur)
 /// bleibt unberuehrt.  CTS (106) kommt mit der Verbindung.
 TEST(Pc1715Seriell, DruckerSenderLandetInDerDatei) {

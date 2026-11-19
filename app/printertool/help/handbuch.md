@@ -93,6 +93,11 @@ das Blatt bleiben.
 ### Der Reiter *Schnittstellen*
 
 Derselbe Reiter wie in den Rechner-Emulatoren, siehe *Schnittstellen und Verbindung*.
+Unten im Block lässt sich der **Monitor** aufklappen: er zeigt mit Zeitstempel, was beim Drucker
+ankommt (`← herein`), was er zurückschickt (`→ hinaus`, etwa `<DC3>`/`<DC1>`), wie seine
+Leitungen wechseln (`DTR↓`) und welches Format seine Firmware eingestellt hat. Kommt dort nichts
+herein, sendet der Rechner nicht oder die Verbindung stimmt nicht; kommt etwas herein und es wird
+nicht gedruckt, liegt es am Drucker. Derselbe Monitor steht im Rechner-Emulator.
 
 ## Die Druckertypen
 
@@ -323,6 +328,8 @@ kein DC1 mehr aus, bis er wieder online ist. Beim K6313 ist das Protokoll Sache 
 bzw. nimmt DTR zurück, leer wieder DC1 bzw. DTR. Ein Rechner, der das nicht beachtet, verliert
 ganze Zeilen.
 
+Welche Einstellung zu welchem Rechner passt, steht im folgenden Abschnitt.
+
 **DTR braucht RFC 2217.** *Telnet* überträgt nur Zeichen, keine Leitungen: über Telnet sieht der
 Rechner-Emulator das DTR des Druckers nie. Mit *Telnet* daher XON/XOFF einstellen (K6313: 17-1
 ON, K6316: S17 **und S18**), für das DTR-Protokoll beide Seiten auf *RFC 2217* stellen (Drucker
@@ -341,6 +348,54 @@ nummerierte Zeilen) wie ein Rechner, mit XON/XOFF oder DTR, über Telnet oder RF
 danach das Blatt (alle Zeilen da, keine Zeichen verloren). `--typ k6313 --fluss dtr` lässt einen
 Drucker im Werkzeug selbst laufen; `--ziel 127.0.0.1:5000 --fluss xon --transport telnet` schickt
 an einen laufenden K1520 Printer (dort ist das Blatt anzusehen). `--help` zeigt alles.
+
+### Den K6313 an die Rechner-Emulatoren anschließen
+
+Erprobt am 19.11.2026: ein Rechner-Emulator druckt `LIESMICH.TXT` seiner Systemdiskette mit `PIP LST:=LIESMICH.TXT` (am PC 1715
+mit SCP mit Strg+P und `TYPE`, mit CP/A auch aus TP) auf einen K6313-Emulator. Geprüft wurde, dass jedes gesendete Zeichen
+ankommt, dass jede Zeile gedruckt wird und dass der Rechner bei vollem Puffer anhält.
+
+| Rechner, System | Anschluss am Rechner (Reiter *Schnittstellen*) | Drucker-Variante | Protokoll (DIL 17-1) | Betriebsart beider Seiten | Ergebnis |
+|---|---|---|---|---|---|
+| A5120, CP/A | **DFÜ/V.24 (X6)** | K6313 (V.24) | **DTR** (OFF) | **RFC 2217** | druckt vollständig |
+| A5120, CP/A | DFÜ/V.24 (X6) | K6313 (V.24) | XON/XOFF (ON) | Telnet | **bricht ab**: CP/A beachtet DC3 nicht |
+| A5120, SCPX 1.7 | Drucker (X3) bzw. DFÜ/V.24 (X6), je nach `SEPR` | – | – | – | **offen**, siehe unten |
+| PC 1715, CP/A 1715 (auch aus TP) und SCP 1715 | **Drucker (X4)** | K6313 (V.24) | **DTR** (OFF) | **RFC 2217** | druckt vollständig |
+| PC 1715 | Drucker (X4) | – | XON/XOFF | – | **geht nicht**: an X4 kommt nichts zurück (der Empfänger gehört der Tastatur) |
+| K8915, SCPX 8915 „V24 (XON/XOFF)“ | **Drucker/IFSS1 (X3)** | K6313 (IFSS) | **XON/XOFF** (ON) | Telnet | druckt vollständig |
+| PRG 710, SCPX 1.5 | **V.24 (X4)** | K6313 (V.24) | DTR (OFF) | RFC 2217 | druckt vollständig |
+| PRG 710, SCPX 1.5 | V.24 (X4) | K6313 (V.24) | XON/XOFF (ON) | Telnet | druckt vollständig |
+| PRG 710-1, SCPX 1.7 | **V.24 (X4)** | K6313 (V.24) | DTR (OFF) oder XON/XOFF (ON) | RFC 2217 bzw. Telnet | druckt vollständig |
+
+**DTR braucht RFC 2217 auf beiden Seiten.** Telnet überträgt keine Leitungen; das Belegt-Signal des Druckers käme nie an,
+und der Rechner schreibt in den vollen Puffer. XON/XOFF geht über Telnet und über RFC 2217.
+
+**Die DIL-Schalter am K6313** (Reiter *Einstellungen ▸ DIL-Schalter*; ab Werk 9600 Bd, 7 Datenbits, ungerade Parität, DTR):
+
+* **Protokoll 17-1**: OFF = DTR, ON = XON/XOFF, nach der Tabelle oben. 17-2 bleibt OFF.
+* **Baudrate 14-2/15-1/15-2**: 9600 Baud, wie ab Werk; alle oben genannten Systeme senden mit 9600 Bd.
+* **Format**: Die Systeme der Tabelle senden 8 Datenbits ohne Parität (CP/A, SCP 1715, SCPX 8915: 8N1; SCPX am PRG: 8N2).
+  Am Drucker deshalb **18-1 ON** (8 Datenbits) und **16-1 ON** (ohne Parität); 18-2 kann OFF bleiben („mindestens 1“
+  Stoppbit nimmt auch 2 an). Der Emulator reicht die Zeichen zwar auch bei falschem Format weiter (die Parität ist nicht
+  nachgebildet), am Gerät aber nicht. Was beide Seiten eingestellt haben, zeigt der **Monitor** („Format 9600 Bd 8N1“).
+* Der Rest bleibt wie ab Werk: 5-2 ON (sonst startet der K6313 nicht), 13-2 ON (Steuercodes EPSON), 7-1/7-2 OFF (die
+  Dateien enden ihre Zeilen mit CR LF).
+
+**So wird verbunden:** Der Drucker ist *Server* (ab Werk Port 5000). Im Rechner-Emulator wird der Anschluss aus der Tabelle
+im Reiter *Schnittstellen* auf dieselbe Betriebsart, Rolle *Client*, Host `127.0.0.1` und diesen Port gestellt und mit
+*Verbinden* gestartet. Beim K8915 vorher den Rx/Tx-Loop (Prüfstecker) abschalten. Ohne Prüfstecker meldet sein Selbsttest beim
+Einschalten „DIAGNOSTIC … SIO“; nach Return läuft er normal weiter.
+
+**Reihenfolge.** Der K6313 sendet DC1 („bereit“) nur einmal, beim Einschalten. Wird der Rechner erst danach verbunden, geht
+dieses DC1 ins Leere (im Monitor: `✗ verfallen <DC3><DC1>`). Den getesteten Systemen der Tabelle schadet das nicht. Ein
+Treiber, der vor dem ersten Zeichen auf DC1 wartet, braucht aber diese Reihenfolge: erst verbinden, dann den Drucker
+aus- und wieder einschalten.
+
+**A5120 mit SCPX 1.7 (offen).** Das Programm `SEPR` stellt die Druckerschnittstelle des BIOS ein. In der Vorgabe **I**
+(„SD 1152/57 K6311/12/13/14/16, ISO/IFSS/7 Bit/9600 Baud“, über *Drucker X3*) sendet SCPX ein DEL und wartet dann; auf
+was, ist noch nicht geklärt. Mit **K** („K6313/14 EPSON/IFSS/8 Bit“) druckt es, bricht aber mit `ABORTED` ab, sobald der
+Drucker DC3 sendet. Mit **1** („9600 Baud V24-Drucker“, über *DFÜ/V.24 X6*, 8N2) beachtet es DC3 nicht. Über RFC 2217 nimmt
+der K6313 dort nichts an, vermutlich weil SCPX DTR nicht setzt. Bis das geklärt ist: am A5120 mit **CP/A** drucken.
 
 ## Ausgabe: PDF und Drucken
 

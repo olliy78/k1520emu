@@ -1498,6 +1498,28 @@ bool k1520_serial_status(K1520Handle h, int i, K1520SerStatus* out) {
     return deliver(out, r);
 }
 
+int k1520_serial_monitor(K1520Handle h, int i, uint64_t ab, K1520SerEreignis* out, int max) {
+    SerialHub* hub = hubFor(h, i);
+    if (!hub || !out || max <= 0) return 0;
+    std::vector<k1520::serial::MonitorEintrag> v(static_cast<size_t>(max));
+    const auto& w = hub->wandler(i);
+    const size_t n = w.monitor(ab, v.data(), v.size());
+    const uint64_t phi = w.phiNenn() ? w.phiNenn() : 1;
+    for (size_t k = 0; k < n; ++k) {
+        const auto& e = v[k];
+        K1520SerEreignis r;
+        std::memset(&r, 0, sizeof r);
+        r.nr = e.nr;
+        // Ohne Ueberlauf: ganze Sekunden und Rest getrennt.
+        r.mikros = (e.zyklus / phi) * 1000000u + (e.zyklus % phi) * 1000000u / phi;
+        r.zusatz = e.zusatz;
+        r.art = static_cast<uint8_t>(e.art);
+        r.wert = e.wert;
+        out[k] = r;
+    }
+    return static_cast<int>(n);
+}
+
 int k1520_serial_classify_host(const char* host) {
     using k1520::serial::net::AdressArt;
     switch (k1520::serial::net::adresseKlassifizieren(host ? host : "")) {

@@ -12,9 +12,11 @@ constexpr uint8_t XOFF = 0x13;
 Wandler::Wandler(SerialAnschluss& anschluss, uint64_t phiNenn)
     : a_(anschluss),
       v24_(anschluss.v24()),
+      phiNenn_(phiNenn),
       entprellTakte_(phiNenn / 10),
       ersatz_(ersatzFormat(phiNenn)) {
     wirksam_ = kandidat_ = gemeldet_ = ersatz_;
+    if (!v24_) monLeitungen_ = 0;   // IFSS: keine Steuerleitungen, nur BRK-Wechsel aufzeichnen
 }
 
 /// Abstand bis zum naechsten Blick: 1/16 Zeichenzeit, aber hoechstens 1/16 der Ersatz-Zeichenzeit
@@ -34,7 +36,7 @@ uint64_t Wandler::takt(uint64_t zyklus) {
         naechsterBlick_ = 0;
         std::lock_guard<std::mutex> l(m_);
         naechstesSenden_ = naechsteZustellung_ = 0;
-        kandidatSeit_ = zyklus;
+        kandidatSeit_ = monKandidatSeit_ = zyklus;
     }
     letzterZyklus_ = zyklus;
     if (zyklus < naechsterBlick_) return naechsterBlick_;
@@ -75,6 +77,28 @@ uint64_t Wandler::takt(uint64_t zyklus) {
         gemeldet_ = kandidat_;
         ++gemeldetStand_;
         wecken = true;
+    }
+
+    // Monitor: das Gastformat erst, wenn es 10 ms steht (der Gast programmiert SIO/CTC in
+    // mehreren Schritten; jeder Zwischenstand waere eine irrefuehrende Zeile).
+    // Verglichen wird nur, was angezeigt wird (Baud, Datenbits, Paritaet, Stopp, gueltig).
+    const auto gleich = [](const SerialFormat& x, const SerialFormat& y) {
+        return x.baud_nenn == y.baud_nenn && x.daten == y.daten && x.paritaet == y.paritaet &&
+               x.stopp_halbe == y.stopp_halbe && x.gueltig == y.gueltig;
+    };
+    if (!gleich(fmt, monKandidat_)) {
+        monKandidat_ = fmt;
+        monKandidatSeit_ = zyklus;
+    } else if ((!monFormatGesetzt_ || !gleich(fmt, monFormat_)) &&
+               zyklus - monKandidatSeit_ >= entprellTakte_ / 10) {
+        monFormat_ = fmt;
+        monFormatGesetzt_ = true;
+        const uint8_t d = fmt.daten >= 5 ? static_cast<uint8_t>(fmt.daten - 5) : 0;
+        const uint8_t st = fmt.stopp_halbe >= 2 ? static_cast<uint8_t>(fmt.stopp_halbe - 2) : 0;
+        merke(zyklus, MonitorArt::Format,
+              static_cast<uint8_t>((d & 3) | ((fmt.paritaet & 3) << 2) | ((st & 3) << 4) |
+                                   (fmt.gueltig ? 0x80 : 0)),
+              fmt.baud_nenn);
     }
 
     // ── Ausgaenge des Gastes ────────────────────────────────────────────────
@@ -118,6 +142,27 @@ uint64_t Wandler::takt(uint64_t zyklus) {
         eingDcd_ = dcd;
         eingGesetzt_ = true;
     }
+    {
+        // Monitor: Verbindung/Loop und Leitungsstand (V.24: alle fuenf, IFSS: nur BRK).
+        const int verb = angebunden_ ? 1 : 0;
+        if (verb != monVerbindung_) {
+            if (monVerbindung_ >= 0 || verb) merke(zyklus, MonitorArt::Verbindung, static_cast<uint8_t>(verb));
+            monVerbindung_ = verb;
+        }
+        const int lp = einst_.loop ? 1 : 0;
+        if (lp != monLoop_) {
+            if (monLoop_ >= 0 || lp) merke(zyklus, MonitorArt::Verbindung, lp ? 2 : 3);
+            monLoop_ = lp;
+        }
+        int lt = brk ? MON_L_BRK : 0;
+        if (v24_)
+            lt |= (rts ? MON_L_RTS : 0) | (dtr ? MON_L_DTR : 0) | (cts ? MON_L_CTS : 0) |
+                  (dsr ? MON_L_DSR : 0) | (dcd ? MON_L_DCD : 0);
+        if (lt != monLeitungen_) {
+            merke(zyklus, MonitorArt::Leitungen, static_cast<uint8_t>(lt));
+            monLeitungen_ = lt;
+        }
+    }
     const bool brkEmpf = einst_.loop ? brk : (angebunden_ && fernBrk_);
     if (brkEmpf != brkEmpf_) {
         a_.breakEmpfang(brkEmpf);
@@ -138,6 +183,7 @@ uint64_t Wandler::takt(uint64_t zyklus) {
                 if (b == XOFF) xoff_ = true;
                 else if (b == XON) xoff_ = false;
             }
+            merke(zyklus, (einst_.loop || angebunden_) ? MonitorArt::Gesendet : MonitorArt::Verfallen, b);
             if (einst_.loop) {
                 // Das Zeichen kommt erst an, wenn es ganz ueber den Pruefstecker ist.
                 if (empf_.leer()) naechsteZustellung_ = std::max(naechsteZustellung_, zyklus + zt);
@@ -158,11 +204,21 @@ uint64_t Wandler::takt(uint64_t zyklus) {
     // WR5 = 68H (RTS und DTR aus) und CP/A fasst den V.24-Kanal gar nicht an — woertlich
     // genommen empfinge ein solcher Gast nie etwas, obwohl am Geraet die Gegenstelle
     // (Drucker mit XON/XOFF, Terminal ohne Handshake) trotzdem sendet.
-    const bool halt = (einst_.xonxoff && xoff_) ||
-                      (v24_ && !einst_.loop && rtsBenutzt_ && !rts && a_.rtsHaeltEmpfang());
+    const bool haltXoff = einst_.xonxoff && xoff_;
+    const bool haltRts = v24_ && !einst_.loop && rtsBenutzt_ && !rts && a_.rtsHaeltEmpfang();
+    const bool halt = haltXoff || haltRts;
+    {
+        const int h = haltXoff ? 1 : haltRts ? 2 : 0;
+        if (h != monHalt_) {
+            if (monHalt_ >= 0 || h) merke(zyklus, MonitorArt::Halt, static_cast<uint8_t>(h));
+            monHalt_ = h;
+        }
+    }
     if (!halt && !empf_.leer() && zyklus >= naechsteZustellung_ && a_.empfaengerFrei()) {
         const bool warVoll = empf_.voll();
-        a_.empfange(empf_.raus());
+        const uint8_t b = empf_.raus();
+        a_.empfange(b);
+        merke(zyklus, MonitorArt::Empfangen, b);
         ++bytesEmpfangen_;
         naechsteZustellung_ = zyklus + zt;
         if (warVoll) wecken = true;   // I/O-Faden liest den Socket wieder
@@ -211,6 +267,24 @@ WandlerSicht Wandler::sicht() const {
     s.puffer_senden   = static_cast<uint32_t>(send_.n);
     s.puffer_empfangen = static_cast<uint32_t>(empf_.n);
     return s;
+}
+
+void Wandler::merke(uint64_t zyklus, MonitorArt art, uint8_t wert, uint32_t zusatz) {
+    MonitorEintrag& e = mon_[monNr_ % MONITOR];
+    e.nr = monNr_++;
+    e.zyklus = zyklus;
+    e.art = art;
+    e.wert = wert;
+    e.zusatz = zusatz;
+}
+
+size_t Wandler::monitor(uint64_t ab, MonitorEintrag* ziel, size_t max) const {
+    std::lock_guard<std::mutex> l(m_);
+    const uint64_t aeltester = monNr_ > MONITOR ? monNr_ - MONITOR : 0;
+    uint64_t nr = std::max(ab, aeltester);
+    size_t k = 0;
+    while (k < max && nr < monNr_) ziel[k++] = mon_[nr++ % MONITOR];
+    return k;
 }
 
 void Wandler::gastZurueckgesetzt() {

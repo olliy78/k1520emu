@@ -273,3 +273,14 @@ Stand 2026-11-15 (WP3/WP2b, WP4 Anschluss, Textdruck/Fluss/ROM-Reparatur, WP2a/W
     **SD 1157 V.24, gemessen:** DTR wie XON/XOFF gleich; die Verluste kommen **periodisch alle 4 Zeilen (≈ 312 B)**, nicht beim Zurücksetzen der Pufferzeiger (`m0c65`, nur 2 Rücksetzungen,
     keine mit gerade zugestelltem Zeichen).  **Achtung:** `doc/printer/sd1157/1157.mac` ist die Fassung 1.00 vom 10.09.1984, der Abzug ist JDE 1.00 vom 24.04.1986 - die RAM-Adressen
     der Quelle (z. B. `ipzf` = 2C7EH) passen NICHT zum laufenden ROM; die Pufferverwaltung ist am Abzug erst zu erschließen.
+41. **Rechner → Drucker am Kabel, mit dem Schnittstellen-Monitor (2026-11-19).**  Monitor je Schnittstelle in Rechner UND Drucker (Merkposten serielle_schnittstellen,
+    `py_serial_monitor`).  Gemessen mit zwei Emulatoren im selben Prozess (`PIP LST:=GIDE.TXT`): **PC 1715 (CP/A 1715) beachtete den K6313 nicht** - X4 hat nur 106, die DTR
+    des Druckers kam als DSR an (Nullmodem-Kreuzung) und wirkte nirgends; jetzt 106 = CTS UND DSR (`pc1715_zre.cpp`, Wächter `Pc1715Seriell.DruckerBelegtUeberDsrNimmtCtsWeg`),
+    damit hält das BIOS genau bei DTR↓ an (9 → 33 Bänder).  **XON/XOFF geht am PC 1715 X4 grundsätzlich nicht** (Empfänger Kanal A = Tastatur): dort nur DTR über RFC 2217.
+    **K8915 (SCPX 8915 „V24 (XON/XOFF)") druckt über Drucker/IFSS1 mit XON/XOFF richtig** (hält bei DC3, Telnet); ohne Prüfstecker beim Netz-Ein meldet der Selbsttest
+    „DIAGNOSTIC SIO" und läuft nach Return weiter.  Der K6313 programmiert ab Werk **9600 7O1** (DIL-Vorgabe) - das Gastformat steht jetzt im Monitor; der Emulator reicht Bytes
+    unabhängig vom Format durch (Parität nicht nachgebildet), am Gerät müssten beide Seiten gleich stehen.
+    **Alle Rechner auf den K6313 (2026-11-19, Tabelle im Handbuch des Druckers, Abschnitt „Den K6313 an die Rechner-Emulatoren anschließen“):** A5120 CP/A über
+    DFÜ/V.24 X6 nur mit DTR/RFC 2217 (CP/A beachtet DC3 nicht); PC 1715 X4 nur DTR; K8915 IFSS1 XON/XOFF; PRG 710/-1 SCPX über V.24 X4 mit beiden.  Der K6313 sendet DC1 nur beim
+    Netz-Ein - später verbunden: `✗ verfallen`.  **Offen: A5120 SCPX 1.7** (`SEPR` I: DEL, dann Stillstand; K: `ABORTED` bei DC3; 1: beachtet DC3 nicht, über RFC 2217
+    nimmt der K6313 nichts an - Verdacht: SCPX setzt DTR nicht und /SYNC = DSR [?] sperrt den Empfang).

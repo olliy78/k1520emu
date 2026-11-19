@@ -1254,6 +1254,24 @@ _lib.k1520_serial_classify_host.argtypes = [ctypes.c_char_p]
 _lib.k1520_serial_classify_host.restype = ctypes.c_int
 
 
+# Monitor (Fehlersuche): Arten und Struktur wie K1520MonArt / K1520SerEreignis
+MON_GESENDET, MON_EMPFANGEN, MON_VERFALLEN, MON_LEITUNGEN, MON_VERBINDUNG, MON_HALT, MON_FORMAT = range(7)
+MON_L_BRK = 0x80
+
+
+class K1520SerEreignis(ctypes.Structure):
+    _fields_ = [("nr", ctypes.c_uint64),
+                ("mikros", ctypes.c_uint64),
+                ("zusatz", ctypes.c_uint32),
+                ("art", ctypes.c_uint8),
+                ("wert", ctypes.c_uint8)]
+
+
+_lib.k1520_serial_monitor.argtypes = [K1520Handle, ctypes.c_int, ctypes.c_uint64,
+                                      ctypes.POINTER(K1520SerEreignis), ctypes.c_int]
+_lib.k1520_serial_monitor.restype = ctypes.c_int
+
+
 def _kuerzen(text: str, n: int) -> bytes:
     """UTF-8, höchstens ``n`` Bytes, nie mitten in einem Zeichen geschnitten."""
     return text.encode("utf-8")[:n].decode("utf-8", "ignore").encode("utf-8")
@@ -3131,6 +3149,14 @@ class K1520Emulator:
             werte[f] = _txt(v) if isinstance(v, bytes) else v
         return SerialStatus(**werte)
 
+
+    def serial_monitor(self, i: int, ab: int = 0, max_anzahl: int = 8192) -> list:
+        """Monitor-Einträge der Schnittstelle ``i`` ab Nummer ``ab`` (älteste zuerst) als Tupel
+        ``(nr, mikros, art, wert, zusatz)``; ``art`` = ``MON_*``.  Eine Lücke in ``nr`` heißt:
+        vom Ring des Kerns überschrieben."""
+        buf = (K1520SerEreignis * max_anzahl)()
+        n = int(_lib.k1520_serial_monitor(self._handle, i, int(ab), buf, max_anzahl))
+        return [(e.nr, e.mikros, e.art, e.wert, e.zusatz) for e in buf[:n]]
 
     @staticmethod
     def version() -> str:
