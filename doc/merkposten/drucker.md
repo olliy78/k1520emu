@@ -282,5 +282,12 @@ Stand 2026-11-15 (WP3/WP2b, WP4 Anschluss, Textdruck/Fluss/ROM-Reparatur, WP2a/W
     unabhängig vom Format durch (Parität nicht nachgebildet), am Gerät müssten beide Seiten gleich stehen.
     **Alle Rechner auf den K6313 (2026-11-19, Tabelle im Handbuch des Druckers, Abschnitt „Den K6313 an die Rechner-Emulatoren anschließen“):** A5120 CP/A über
     DFÜ/V.24 X6 nur mit DTR/RFC 2217 (CP/A beachtet DC3 nicht); PC 1715 X4 nur DTR; K8915 IFSS1 XON/XOFF; PRG 710/-1 SCPX über V.24 X4 mit beiden.  Der K6313 sendet DC1 nur beim
-    Netz-Ein - später verbunden: `✗ verfallen`.  **Offen: A5120 SCPX 1.7** (`SEPR` I: DEL, dann Stillstand; K: `ABORTED` bei DC3; 1: beachtet DC3 nicht, über RFC 2217
-    nimmt der K6313 nichts an - Verdacht: SCPX setzt DTR nicht und /SYNC = DSR [?] sperrt den Empfang).
+    Netz-Ein (V.24: erst bei CTS, also bei Verbindung; IFSS: sofort) - am IFSS später verbunden: `✗ verfallen`.
+    **A5120 SCPX 1.7 geklärt (2026-11-20), zwei Kernfehler:** (1) Der LIST-Treiber (`SEPR` I/K, BIOS E2BAH) setzt den Kanal beim ersten Zeichen zurück (18H), sendet DEL und liest
+    dann Port 5EH OHNE RR0-Prüfung, bis dort DC1 steht - `Z80SIO` löschte `last_rx` beim Kanalreset; jetzt bleibt es (Wächter `Z80SIO.KanalResetBehaeltDasZuletztEmpfangeneByte`).
+    Folge für den Anwender: am IFSS erst verbinden, dann den Drucker einschalten.  (2) Nach ~9 s Stau schaltet das BIOS mit `DI; OUT 5CH 55H; OUT 55H` die Tastaturanzeige G04 und wartet
+    auf EINE Quittung - der K7637 quittierte auch das Vorkommando 55H, die zweite Quittung kam nach `EI` als Taste, PIP brach mit `ABORTED` ab; jetzt keine Quittung für das
+    Vorkommando (Wächter `K7637.EachCommandIsAcknowledgedOnceButNotThePrefix`).  `SEPR` 1 (V.24 X6) setzt RTS/DTR nie: am K6313 die RTS/CTS-Brücke (am Gerät Brücke im Kabel
+    am Druckerstecker A5-B6, B8-A7), RFC 2217, DTR; dieser Treiber beachtet DC3 nicht.  Einstellungen und Kabel: Handbuch des Druckers.
+    **PC 1715W (SCP 3.0) und P8000 (OS/M 3.0, tty3 PRINTER) (2026-11-20):** OS/M druckt mit DTR/RFC 2217 und XON/Telnet; SCP 3.0 setzt an X4 RTS/DTR nie (X4 führt sie
+    ohnehin nicht heraus) - nur mit RTS/CTS-Brücke am K6313 (Kabel „PC1715 auf K6313“: A5-B6, A7-B8), dann DTR/RFC 2217 vollständig.  Empfehlung für PC 1715 beider Arten: Brücke an.

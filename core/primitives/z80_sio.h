@@ -285,8 +285,9 @@ public:
          * Byte** zurueck, nicht FFH (`doc/design/16_k8915.md` §8a AP-E4c, Befund aus
          * AP-E2: K8915-BIOS `LISTST` liest 42H ohne RR0-Pruefung und erwartet dort das
          * zuletzt empfangene XON/XOFF). Das Datenblatt (`doc/trascripted/SIO_U856D.md`)
-         * beschreibt diesen Grenzfall nicht ausdruecklich; `last_rx` wie alle anderen
-         * Kanalregister mit dem Reset auf 00H gesetzt (Annahme, keine Messung).
+         * beschreibt diesen Grenzfall nicht ausdruecklich.  `last_rx` ist nach dem Einschalten
+         * bzw. /RESET 00H (Annahme, keine Messung) und UEBERLEBT den Kanalreset (WR0 = 18H) -
+         * Beleg ist der LIST-Treiber des SCPX 1.7 am A5120, s. `Channel Reset` in der cpp-Datei.
          */
         uint8_t last_rx = 0x00;
 

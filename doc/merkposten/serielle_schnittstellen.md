@@ -127,6 +127,8 @@ Konfigurationen sind über den NAMEN verschlüsselt; alte Namen bildet
   Zeit als Mikrosekunden nach `phiNenn`.  Oberfläche `app/ui/serial_monitor.py`
   (Aufklapp-Kästchen im Block, holt nur solange sichtbar).  Wächter `SerialWandlerMonitor.*`,
   `py_serial_monitor`.
+- **SIO-Datenregister überlebt den Kanalreset (2026-11-20):** `last_rx` bleibt bei WR0 = 18H stehen (nach Einschalten 00H).
+  Beleg: LIST-Treiber SCPX 1.7 am A5120 wartet nach dem Reset auf das DC1 im Datenregister (Merkposten drucker Nr. 41).
 
 ## SERTEST — Prüfprogramm für Gerät und Emulator (Entwurf 19 §14)
 
