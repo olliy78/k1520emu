@@ -85,11 +85,11 @@ das Blatt bleiben.
 * **Schnittstelle.** Nur am SD 1157 wählbar (der Schalterblock des Druckers legt fest, ob die
   Firmware IFSS oder V.24 benutzt); bei den anderen Typen folgt sie dem Typ. Ein Wechsel
   startet den Drucker neu.
-* **Tempo.** Rechengeschwindigkeit gegenüber dem echten Drucker (Echtzeit, 2 ×, 5 ×, 10 ×, unbegrenzt). Am Rechner-Emulator
-  sollte dasselbe Tempo stehen. **Zum Drucken über die Schnittstelle Echtzeit wählen:** Bei höherem Tempo rechnet jedes
-  Programm größere Zeitscheiben am Stück, und das „Halt“ des Druckers (DC3 oder DTR) kommt entsprechend später beim Rechner
-  an. Bei 10 × sind das bis zu 20 Zeichen, mehr als die Drucker nachfassen können: Im Versuch verloren dann alle Typen
-  einzelne Zeichen, der K6316 am IFSS blieb nach wenigen Zeilen stehen (siehe *Den K6316 und den SD 1157 anschließen*).
+* **Tempo.** Rechengeschwindigkeit gegenüber dem echten Drucker (Echtzeit, 2 ×, 5 ×, 10 ×, unbegrenzt). Wer über die
+  Schnittstelle druckt, stellt am Rechner-Emulator **dasselbe Tempo** ein. Solange eine Schnittstelle verbunden ist, rechnen
+  beide Programme in Scheiben von höchstens 2 ms Maschinenzeit, damit das „Halt“ des Druckers (DC3 bzw. DTR) rechtzeitig
+  beim Rechner ankommt. Erprobt: **K6313 und K6316 drucken bis 10 × fehlerfrei**, der **SD 1157 nur in Echtzeit** (schon bei
+  2 × fehlten einzelne Zeichen: er nimmt nach seinem DC3 kaum etwas nach). *Unbegrenzt* ist zum Drucken nicht geeignet.
 * **Seitenlänge.** 4, 6, 8 oder 12 Zoll: so wird das Blatt für PDF und Druck in Seiten
   geteilt (im Bild als gestrichelte Linie). Der Formularvorschub der Firmware fährt dagegen
   fest 12 Zoll.
@@ -450,7 +450,7 @@ Für alle anderen Zeilen der Tabelle (A5120 mit CP/A, K8915, P8000, PRG 710/710-
 ### Den K6316 und den SD 1157 anschließen
 
 Erprobt am 20.11.2026 wie beim K6313 (`LIESMICH.TXT` der Systemdiskette, `PIP LST:=…` bzw. am PC 1715 mit SCP Strg+P und
-`TYPE`), beide Programme bei **Echtzeit**. Anschlüsse am Rechner, Betriebsart und Brücke wie in der Tabelle des K6313; was
+`TYPE`), beide Programme bei **Echtzeit**, K6313/K6316/SD 1157 zusätzlich bei 2 ×, 5 × und 10 × (siehe *Tempo*). Anschlüsse am Rechner, Betriebsart und Brücke wie in der Tabelle des K6313; was
 abweicht, steht hier.
 
 **K6316 (V.24).** Druckt an allen Rechnern vollständig: A5120 mit CP/A und mit SCPX `SEPR` 1 (DFÜ/V.24 X6), PC 1715
@@ -462,6 +462,7 @@ DIL-Schalter:
 * **Protokoll S17:** AUS = DTR (mit **RFC 2217**), EIN = XON/XOFF (mit Telnet). XON/XOFF geht am P8000 und am PRG 710/710-1;
   am A5120 mit CP/A **nicht** (CP/A beachtet DC3 nicht, der Drucker verliert fast alles), am PC 1715 nicht (X4 empfängt nicht).
 * Baudrate S24–S26 alle AUS = 9600 Bd. Die V.24-Firmware programmiert 8N1; Rechner mit 8N2 (SCPX am PRG, OS/M) passen dazu.
+* Zeilen über 80 Zeichen druckt die V.24-Firmware nur bis Spalte 80, der Rest der Zeile entfällt (Gastverhalten).
 
 **K6316 (IFSS).** An *Drucker X3* des A5120 (SCPX, `SEPR` I) und *Drucker/IFSS1 X3* des K8915, Protokoll ist hier immer
 XON/XOFF, Telnet. Er druckt, **bis eine Zeile länger als 80 Zeichen ist**: Dann meldet die Firmware einen Fehler (DC4) und

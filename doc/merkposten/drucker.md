@@ -299,5 +299,8 @@ Stand 2026-11-15 (WP3/WP2b, WP4 Anschluss, Textdruck/Fluss/ROM-Reparatur, WP2a/W
     Beides staut Zeichen VOR dem Drucker, die nach seinem DC3 noch ankommen - der K6316 IFSS (160 B, DC3 bei < 12 frei) und der SD 1157 (DC3 bei Druckbeginn) verlieren dann
     Zeichen bzw. melden DC4.  Belastbar sind nur Läufe in Echtzeit mit 2-ms-Scheiben (wie `app/emulationstakt.py`, `SCHEIBE_S`); die Skripte dazu lagen im Scratchpad.
     **Tempo 10× in beiden Programmen** (20 ms Maschinenzeit je Scheibe) verliert dagegen bei ALLEN Typen Zeichen (auch K6313), K6316 IFSS hält nach wenigen Zeilen - das
-    „Halt“ kommt bis zu 20 Zeichen zu spät.  Abhilfe wäre eine Scheibe von höchstens ~2 ms MASCHINENzeit unabhängig vom Tempo, solange eine Schnittstelle verbunden ist
-    (offen, Anwenderentscheid); bis dahin steht im Handbuch: zum Drucken Echtzeit.
+    „Halt“ kommt bis zu 20 Zeichen zu spät.  **Abhilfe (2026-11-20, Anwenderentscheid):** `app/emulationstakt.py` begrenzt die Scheibe auf `SCHEIBE_SERIELL_S` = 2 ms
+    MASCHINENzeit, solange eine Schnittstelle VERBUNDEN ist (alle 100 ms Wirtszeit nachgesehen; Wächter `py_emulationstakt`
+    `test_verbundene_schnittstelle_begrenzt_die_scheibe_auf_2_ms_maschinenzeit`).  Nachgemessen bei 10×: K6313 und K6316 (IFSS 2–5, V.24 1–2 Zeichen nach DC3) fehlerfrei;
+    **SD 1157 nur in Echtzeit** - er nimmt nach seinem DC3 (bei Druckbeginn) um 10 Zeichen auf, bei 2× fehlte am K8915 schon ein Zeichen, bei 5×/10× mehrere (dann wiegt
+    die Wirtszeit-Latenz der Netzfäden das Tempo-fache).  Nicht weiter verfolgt: K6316 V.24 druckt Zeilen > 80 nur bis Spalte 80.

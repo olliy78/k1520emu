@@ -42,6 +42,14 @@ from app.core_binding import k1520 as _bindung
 SCHEIBE_S = 0.002
 #: Scheibe im unbegrenzten Betrieb, in Nenntakt-Sekunden.
 SCHEIBE_UNBEGRENZT_S = 0.02
+#: Solange eine serielle Schnittstelle VERBUNDEN ist, rechnet eine Scheibe hoechstens so viele
+#: Nenntakt-Sekunden - unabhaengig vom Tempo.  Grund (Merkposten drucker.md Nr. 42): zwei gekoppelte
+#: Emulatoren sehen das "Halt" der Gegenstelle (DC3, DTR) erst nach ihrer laufenden Scheibe.  Bei 10x
+#: waren das 20 ms Maschinenzeit = 20 Zeichen bei 9600 Bd, mehr als ein Drucker nachfasst (K6316 IFSS:
+#: 12 Zeichen); alle Druckertypen verloren dann Zeichen.  2 ms = 2 Zeichen wie in Echtzeit.
+SCHEIBE_SERIELL_S = 0.002
+#: So oft (Wanduhr) wird nachgesehen, ob eine Schnittstelle verbunden ist.
+SERIELL_PRUEFEN_S = 0.1
 #: Hoechstens so viel Rueckstand (Wanduhr) wird nachgeholt; mehr verfaellt, sonst
 #: raste die Maschine nach einem langsamen Abschnitt hinterher.
 RUECKSTAND_S = 0.1
@@ -59,6 +67,20 @@ _LEBENDE: "weakref.WeakSet[Emulationstakt]" = weakref.WeakSet()
 def _alle_anhalten():
     for takt in list(_LEBENDE):
         takt._faden_anhalten()
+
+
+def _seriell_verbunden(emu) -> bool:
+    """Ist eine serielle Schnittstelle des Emulators mit einer Gegenstelle verbunden?
+    (Unter der Kernsperre gerufen; ein Emulator ohne Schnittstellen bzw. ein Ersatzobjekt im
+    Test zaehlt als "nein".)"""
+    try:
+        for i in range(emu.serial_count()):
+            st = emu.serial_status(i)
+            if st is not None and st.zustand == _bindung.SER_VERBUNDEN:
+                return True
+    except Exception:
+        return False
+    return False
 
 
 class Emulationstakt(QObject):
@@ -173,6 +195,8 @@ class Emulationstakt(QObject):
         bib = _bindung._lib
         bezug_t = 0.0
         bezug_n = 0                     # seit bezug_t gerechnete Takte
+        seriell = False                 # eine Schnittstelle ist verbunden (kurze Scheiben)
+        seriell_geprueft = 0.0
         while True:
             with self._cond:
                 while not self._laufen and not self._ende:
@@ -206,6 +230,12 @@ class Emulationstakt(QObject):
                 with self._sperre:
                     if not self._laufen:
                         continue
+                    jetzt = time.monotonic()
+                    if emu is not None and jetzt - seriell_geprueft >= SERIELL_PRUEFEN_S:
+                        seriell_geprueft = jetzt
+                        seriell = _seriell_verbunden(emu)
+                    if seriell:
+                        scheibe = min(scheibe, max(1000, int(hz * SCHEIBE_SERIELL_S)))
                     n = int(emu.run(scheibe)) if emu is not None else 0
             except Exception as e:                        # an die Oberflaeche melden
                 with self._cond:

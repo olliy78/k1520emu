@@ -893,7 +893,7 @@ den 2,45-MHz-Rechnern fällt es erst auf einem langsamen Wirt auf.
 
 **Aufbau.** `Emulationstakt` (Name im Fenster weiter `run_timer`, `start`/`stop`/`isActive`
 wie der frühere `QTimer`) ruft `run()` in Scheiben von 2 ms Wanduhr des eingestellten Tempos
-und hält das Tempo selbst (Rückstand höchstens 0,1 s, mehr verfällt).  `k1520_run` gibt die
+und hält das Tempo selbst (Rückstand höchstens 0,1 s, mehr verfällt).  **Solange eine serielle Schnittstelle verbunden ist, rechnet eine Scheibe höchstens 2 ms MASCHINENzeit** (`SCHEIBE_SERIELL_S`, unabhängig vom Tempo): sonst käme bei 10× das DC3/DTR eines gekoppelten Druckers bis zu 20 Zeichen zu spät (Merkposten drucker.md Nr. 42).  `k1520_run` gibt die
 GIL frei — die Oberfläche läuft auf einem anderen Prozessorkern.  Schafft der Wirt das Tempo
 nicht, wird die **Maschine** langsamer, nicht die Oberfläche.  Ein Bild (20 ms) meldet die
 gerechneten Takte (`bild`) und Ausnahmen (`fehler`) im GUI-Faden.
