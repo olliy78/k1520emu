@@ -291,3 +291,13 @@ Stand 2026-11-15 (WP3/WP2b, WP4 Anschluss, Textdruck/Fluss/ROM-Reparatur, WP2a/W
     am Druckerstecker A5-B6, B8-A7), RFC 2217, DTR; dieser Treiber beachtet DC3 nicht.  Einstellungen und Kabel: Handbuch des Druckers.
     **PC 1715W (SCP 3.0) und P8000 (OS/M 3.0, tty3 PRINTER) (2026-11-20):** OS/M druckt mit DTR/RFC 2217 und XON/Telnet; SCP 3.0 setzt an X4 RTS/DTR nie (X4 führt sie
     ohnehin nicht heraus) - nur mit RTS/CTS-Brücke am K6313 (Kabel „PC1715 auf K6313“: A5-B6, A7-B8), dann DTR/RFC 2217 vollständig.  Empfehlung für PC 1715 beider Arten: Brücke an.
+42. **K6316 und SD 1157 an allen Rechnern (2026-11-20; Handbuch des Druckers „Den K6316 und den SD 1157 anschließen“).**  Ergebnis bei Echtzeit: K6316 V.24 an allen
+    Rechnern vollständig, aber **nur mit S18** (ohne S18 setzt das V.24-ROM RTS nie → PRG 710, PC 1715/1715W senden gar nicht, CTS fehlt; CP/A am A5120 ging auch ohne);
+    K6316 IFSS bis zur ersten Zeile > 80 Zeichen (DC4, Nr. 40a; beide `LIESMICH.TXT` haben eine); SD 1157 IFSS fehlerfrei; SD 1157 V.24 an allen Rechnern mit dem offenen
+    Zeichenverlust aus Nr. 40.  **Messfalle für Kopplungsversuche zweier Emulatoren in EINEM Prozess:** gleiche TAKTzahl je Schritt ist nicht gleiche Zeit (A5120 2,45 MHz
+    gegen Drucker 2,4576 MHz: 0,3 % Rückstau = 12 Zeichen in einem 4-s-Block), und ungebremst ist jede Millisekunde Netzfaden-Verzögerung ein Vielfaches an Maschinenzeit.
+    Beides staut Zeichen VOR dem Drucker, die nach seinem DC3 noch ankommen - der K6316 IFSS (160 B, DC3 bei < 12 frei) und der SD 1157 (DC3 bei Druckbeginn) verlieren dann
+    Zeichen bzw. melden DC4.  Belastbar sind nur Läufe in Echtzeit mit 2-ms-Scheiben (wie `app/emulationstakt.py`, `SCHEIBE_S`); die Skripte dazu lagen im Scratchpad.
+    **Tempo 10× in beiden Programmen** (20 ms Maschinenzeit je Scheibe) verliert dagegen bei ALLEN Typen Zeichen (auch K6313), K6316 IFSS hält nach wenigen Zeilen - das
+    „Halt“ kommt bis zu 20 Zeichen zu spät.  Abhilfe wäre eine Scheibe von höchstens ~2 ms MASCHINENzeit unabhängig vom Tempo, solange eine Schnittstelle verbunden ist
+    (offen, Anwenderentscheid); bis dahin steht im Handbuch: zum Drucken Echtzeit.

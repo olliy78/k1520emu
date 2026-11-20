@@ -85,7 +85,11 @@ das Blatt bleiben.
 * **Schnittstelle.** Nur am SD 1157 wählbar (der Schalterblock des Druckers legt fest, ob die
   Firmware IFSS oder V.24 benutzt); bei den anderen Typen folgt sie dem Typ. Ein Wechsel
   startet den Drucker neu.
-* **Tempo.** Rechengeschwindigkeit gegenüber dem echten Drucker.
+* **Tempo.** Rechengeschwindigkeit gegenüber dem echten Drucker (Echtzeit, 2 ×, 5 ×, 10 ×, unbegrenzt). Am Rechner-Emulator
+  sollte dasselbe Tempo stehen. **Zum Drucken über die Schnittstelle Echtzeit wählen:** Bei höherem Tempo rechnet jedes
+  Programm größere Zeitscheiben am Stück, und das „Halt“ des Druckers (DC3 oder DTR) kommt entsprechend später beim Rechner
+  an. Bei 10 × sind das bis zu 20 Zeichen, mehr als die Drucker nachfassen können: Im Versuch verloren dann alle Typen
+  einzelne Zeichen, der K6316 am IFSS blieb nach wenigen Zeilen stehen (siehe *Den K6316 und den SD 1157 anschließen*).
 * **Seitenlänge.** 4, 6, 8 oder 12 Zoll: so wird das Blatt für PDF und Druck in Seiten
   geteilt (im Bild als gestrichelte Linie). Der Formularvorschub der Firmware fährt dagegen
   fest 12 Zoll.
@@ -442,6 +446,39 @@ Einstellungen also:
 * PC 1715/1715W: Reiter *Schnittstellen*: **Drucker**, **RFC 2217**, Client, `127.0.0.1`, Port des Druckers.
 
 Für alle anderen Zeilen der Tabelle (A5120 mit CP/A, K8915, P8000, PRG 710/710-1) bleibt die Brücke **aus**.
+
+### Den K6316 und den SD 1157 anschließen
+
+Erprobt am 20.11.2026 wie beim K6313 (`LIESMICH.TXT` der Systemdiskette, `PIP LST:=…` bzw. am PC 1715 mit SCP Strg+P und
+`TYPE`), beide Programme bei **Echtzeit**. Anschlüsse am Rechner, Betriebsart und Brücke wie in der Tabelle des K6313; was
+abweicht, steht hier.
+
+**K6316 (V.24).** Druckt an allen Rechnern vollständig: A5120 mit CP/A und mit SCPX `SEPR` 1 (DFÜ/V.24 X6), PC 1715
+(CP/A 1715, SCP 1715) und PC 1715W (Drucker X4, mit RTS/CTS-Brücke), P8000 OS/M (tty3 PRINTER), PRG 710 und 710-1 (V.24 X4).
+DIL-Schalter:
+
+* **S18 EIN (Vollduplex) immer.** Ohne S18 setzt der K6316 sein RTS nie. Der PRG 710, der PC 1715 und der PC 1715W sehen dann
+  kein CTS und senden **gar nichts**; mit XON/XOFF bliebe der Drucker zudem nach dem ersten vollen Puffer stehen.
+* **Protokoll S17:** AUS = DTR (mit **RFC 2217**), EIN = XON/XOFF (mit Telnet). XON/XOFF geht am P8000 und am PRG 710/710-1;
+  am A5120 mit CP/A **nicht** (CP/A beachtet DC3 nicht, der Drucker verliert fast alles), am PC 1715 nicht (X4 empfängt nicht).
+* Baudrate S24–S26 alle AUS = 9600 Bd. Die V.24-Firmware programmiert 8N1; Rechner mit 8N2 (SCPX am PRG, OS/M) passen dazu.
+
+**K6316 (IFSS).** An *Drucker X3* des A5120 (SCPX, `SEPR` I) und *Drucker/IFSS1 X3* des K8915, Protokoll ist hier immer
+XON/XOFF, Telnet. Er druckt, **bis eine Zeile länger als 80 Zeichen ist**: Dann meldet die Firmware einen Fehler (DC4) und
+hält an (Gastverhalten). Die `LIESMICH.TXT` beider Disketten hat eine solche Zeile (KERMIT, 83 bzw. 84 Zeichen); bis dorthin
+kommt alles richtig. Die IFSS-Firmware programmiert fest **7O1**: passend zu SCPX `SEPR` I am A5120. Der K8915 sendet 8N1 —
+der Emulator reicht das durch, am Gerät gäbe es Paritätsfehler. Der Puffer fasst nur 160 Zeichen, das DC3 kommt bei 12 freien:
+Das ist der knappste der vier Drucker, siehe *Tempo*.
+
+**SD 1157/264.** Über **IFSS** (Schalterblock IFSS) am A5120 mit SCPX (`SEPR` I, Drucker X3, Drucker **nach** dem Verbinden
+einschalten) und am K8915 (Drucker/IFSS1 X3): vollständig und fehlerfrei. Über **V.24** kommen an allen Rechnern alle
+Zeichen und alle Zeilen an (DTR mit RFC 2217 wie XON/XOFF mit Telnet, am PC 1715/1715W mit Brücke), aber **etwa alle vier
+Zeilen fehlt ein einzelnes Zeichen** im Druck. Das ist ein bekannter, noch offener Fehler der Nachbildung (V.24-Empfang des
+SD 1157), kein Fehler des Rechners. Die Firmware programmiert am V.24 7N1, am IFSS 8N1; DIL-Schalter hat der SD 1157 im
+Emulator nicht.
+
+**Fazit für die Wahl:** Für die Rechner mit IFSS-Drucker (A5120 SCPX, K8915) den **SD 1157 (IFSS)** oder den **K6313 (IFSS)**;
+für alle Rechner mit V.24 den **K6313** oder den **K6316 (V.24)** mit S18 EIN.
 
 ## Ausgabe: PDF und Drucken
 
