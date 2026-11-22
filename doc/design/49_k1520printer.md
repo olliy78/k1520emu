@@ -510,3 +510,21 @@ Behauptung, `[F]`/`[?]` kennzeichnen, keine Belegung ohne Beleg (Merkposten Nr. 
 Kanal A (die K6313-UND-Verknuepfung mit Kanal B hielt es dauernd aus).  K6311 IFSS (13325212): Papierschritt 1/96" (sonst doppelte Zeilenschaltung); DC4 bei Zeilen > 80
 ist Gastverhalten (Operationsfehler 3/4, `ESC [ 5 n` quittiert).  Rechnerversuche an allen Maschinen, Handbuch „Den K6311 anschliessen“; Merkposten Nr. 43 (a-d).
 Zum Pruefstand mit zwei Emulatoren in einem Prozess (Nr. 43c/d): exakte Taktfuehrung je Emulator, die offene Monitorzeile mit ausgeben.  Danach WP11 (K6314).
+
+## 14  Drucker = Grundgerät + Interface-Kassette + Speicherkassette (Festlegung des Anwenders 2026-11-22, WP12)
+
+Ein Drucker besteht aus **drei Teilen**: dem **Grundgerät** (SD 1157/264, K6316, K6313, K6314, K6311, K6312, …), der **Interface-Kassette**
+(V.24, IFSS; Centronics, Commodore, Atari u. a. gab es auch, sind aber **nicht im Umfang**) und der **Speicherkassette** (EPROM-Satz + Zusatz-RAM,
+z. B. 10-KiB-Platine BIMAR 6312 oder 16-KiB-Modul SDM 80-5).  Der K6314 ist ein **eigenes Grundgerät**, nicht eine Variante des K6313 – auch wenn
+im Kern dieselbe Karte mit anderem ROM läuft.
+
+**Oberfläche:** drei Auswahlfelder statt des einen Typfelds: *Grundgerät* → *Interface-Kassette* (nur die, die es für das Grundgerät gibt) →
+*Speicherkassette* (nur Abzüge, die zu Grundgerät UND Interface passen und im Emulator laufen; die Vorgabe je Kombination aus dem Katalog).
+Die bisherigen Typschlüssel (`k6313`, `k6313-ifss`, `sd1157`, …) werden zu Kombinationen und bleiben als Aliase für gespeicherte Konfigurationen lesbar.
+
+| AP | Inhalt | Agent |
+|---|---|---|
+| **WP12** | Katalog `data/drucker_roms.yaml`: je Eintrag `grundgeraet`, `interface` (Liste), Speicherkassette (Platine/Größe/RAM) statt `typ`; Kern: Grundgerät + Interface als getrennte Konfiguration (`k1520_create_printer` additiv bzw. Konfigurationstext `geraet=`/`interface=`/`rom=`); `typen.py` nach Grundgerät gegliedert, Interface als Teil der Auswahl; GUI drei abhängige Auswahlfelder, Umzug alter Konfigurationen (`k1520printer.yaml`); Wächter (Katalogschema, Filterregel, Alias-Umzug, GUI); Handbuch. | nach WP11; Sonnet 5.5 |
+
+Reihenfolge: WP11 (K6314) zuerst, dann WP12 auf dessen Stand.  Offen [?]: SD 1157 (Schalterblock statt Kassette) und K6316 (Schnittstellenmodul
+mit eigenem ROM) passen in das Schema, sind aber anders gebaut – in WP12 so abbilden, dass die Oberfläche für sie dieselben drei Felder zeigt.
