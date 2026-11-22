@@ -496,8 +496,28 @@ sich daran hält, füllt den Puffer bis zum Überlauf, und das nächste Zeichen 
 Für fehlerfreie Ausdrucke deshalb **IFSS** wählen. Die Firmware programmiert am V.24 7N1, am IFSS 8N1; DIL-Schalter hat der SD 1157 im
 Emulator nicht.
 
-**Fazit für die Wahl:** Für die Rechner mit IFSS-Drucker (A5120 SCPX, K8915) den **SD 1157 (IFSS)** oder den **K6313 (IFSS)**;
-für alle Rechner mit V.24 den **K6313** oder den **K6316 (V.24)** mit S18 EIN.
+### Den K6311 anschließen
+
+Erprobt am 22.11.2026 wie oben, bei Echtzeit. Schalter siehe *K6311* unter *Bedienfeld und Einschalttests*.
+
+**K6311 (V.24)** druckt an allen Rechnern vollständig: A5120 mit CP/A und mit SCPX `SEPR` 1 (DFÜ/V.24 X6), PC 1715
+(CP/A 1715, SCP 1715) und PC 1715W (Drucker X4, jeweils mit **RTS/CTS-Brücke**), P8000 OS/M (tty3 PRINTER), PRG 710 und 710-1
+(V.24 X4). Werkseinstellung **DTR** (S2.7 EIN) mit **RFC 2217**; XON/XOFF (S2.7 AUS, S2.8 EIN) mit Telnet geht am P8000 und am
+PRG 710/710-1. Zeilen über 80 Zeichen bricht er um. Der vorgegebene Abzug druckt nationale Zeichen: `[` und `]` erscheinen als
+Ä und Ö.
+
+**K6311 (IFSS)** an *Drucker X3* des A5120 (SCPX `SEPR` I, Drucker **nach** dem Verbinden einschalten) und *Drucker/IFSS1 X3*
+des K8915: druckt richtig, bis eine Zeile **länger als 80 Zeichen** ist. Die IFSS-Firmware bricht sie zwar um, meldet aber einen
+*Operationsfehler* und sendet beim nächsten Mal DC4 statt DC1 (Manual Abschn. 7.5). Wie es weitergeht, entscheidet der Rechner:
+
+* **SCPX am A5120** fragt mit `ESC [ 5 n` nach dem Status; der Drucker antwortet mit `ESC [ 4 n` und löscht den Fehler. SCPX
+  wartet danach auf einen **Tastendruck**, dann druckt es weiter.
+* **SCPX am K8915** fragt nicht nach; der Drucker bleibt stehen. Abhilfe: Zeilen auf 80 Zeichen begrenzen.
+
+Die `LIESMICH.TXT` beider Disketten hat eine solche Zeile (KERMIT, 83 bzw. 84 Zeichen).
+
+**Fazit für die Wahl:** Für die Rechner mit IFSS-Drucker (A5120 SCPX, K8915) den **SD 1157 (IFSS)** oder den **K6313 (IFSS)** (K6311 und K6316 am IFSS nur mit Zeilen bis 80 Zeichen);
+für alle Rechner mit V.24 den **K6313**, den **K6316 (V.24)** mit S18 EIN oder den **K6311 (V.24)**.
 
 ## Ausgabe: PDF und Drucken
 

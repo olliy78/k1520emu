@@ -505,3 +505,8 @@ Reihenfolge: nach dem laufenden `test-merge` (gemeinsames `build/`); danach erne
 
 Reihenfolge: **WP10 vor WP11** - beide ändern die Karte `K6313Ccb` und `typen.py`; WP11 startet auf dem Stand nach WP10.  Regeln wie §7: Messung vor
 Behauptung, `[F]`/`[?]` kennzeichnen, keine Belegung ohne Beleg (Merkposten Nr. 35), je AP Doku + Test + Commit, `test-merge` am Ende.
+
+**Stand WP10 (2026-11-22): fertig.**  K6311 V.24: DIL-Schalter S1/S2 nach dem Manual (BCH/BDH, EIN = 0, ROM 00AFH/00FAH), Werkseinstellung DTR; DTR der Karte am K6311 nur
+Kanal A (die K6313-UND-Verknuepfung mit Kanal B hielt es dauernd aus).  K6311 IFSS (13325212): Papierschritt 1/96" (sonst doppelte Zeilenschaltung); DC4 bei Zeilen > 80
+ist Gastverhalten (Operationsfehler 3/4, `ESC [ 5 n` quittiert).  Rechnerversuche an allen Maschinen, Handbuch „Den K6311 anschliessen“; Merkposten Nr. 43 (a-d).
+Zum Pruefstand mit zwei Emulatoren in einem Prozess (Nr. 43c/d): exakte Taktfuehrung je Emulator, die offene Monitorzeile mit ausgeben.  Danach WP11 (K6314).
