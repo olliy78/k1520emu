@@ -581,6 +581,36 @@ TEST(Sd1157Fluss, V24GibtDc1JeGelesenemZeichenFreiUndDc3BeiDruckbeginn)
     EXPECT_EQ(dc1_nach_dc3, 4 + 1) << "ein DC1 je Zeichen und eins im Leerlauf";
 }
 
+TEST(Sd1157Fluss, V24SendetNurEinDc3UndLaeuftBeiLaengeremTextUeber)
+{
+    // GASTVERHALTEN des Abzugs (kein Emulatorfehler; Merkposten drucker.md Nr. 40b): das DC3 bei vollem Puffer (ISR 0E78H: ipzf >= 3BF5H,
+    // "mb dc3" = (2C58H) Bit 3 setzen) wird NIE wieder zurueckgenommen - das Bit loescht nur der Leerlauf-Reset (0C6CH), und weder das
+    // Holen eines Zeichens (0D13H loescht nur "mb dc1") noch das DC1 je geholtem Zeichen (Patch 0D20H..0D5DH, nur bei ipzf < 3B00H)
+    // fassen es an.  Ein Rechner, der DC1 als "weiter" nimmt, fuellt den Puffer waehrend des naechsten Zeilendrucks (~0,7 s) bis 3BFFH
+    // auf; das naechste Zeichen verwirft die ISR (0E2BH..0E37H -> Ueberlauf, mb ipuel = (2C58H) Bit 7).  Folge: etwa alle vier
+    // Zeilen fehlt ein Zeichen im Druck (tools/drucker/druckprobe.py, xfail in py_drucker_druckprobe).  Gemessen: SIO-Empfang
+    // verlustfrei, jedes Zeichen im Puffer, das Fehlende wurde nie geholt.  Am IFSS gibt es das nicht (DC1 erst bei leerem Puffer).
+    PrinterMachine::Config c;
+    c.sd1157.schnittstelle = Sd1157Steuerung::Config::Schnittstelle::V24;
+    Textlauf t(c);
+    t.g.folgt = true;   // Host beachtet DC3/DC1 ueber eine duenne Leitung
+    for (int i = 0; i < 40; ++i) t.g.tx += std::string(73, 'a' + i % 26) + "\r\n";
+    uint16_t hoechster_ipzf = 0;
+    bool ueberlauf = false;
+    for (uint64_t d = 0; d < 400'000'000 && t.g.gesendet < t.g.tx.size(); d += 100'000) {
+        t.pumpe(100'000);
+        const uint16_t f = static_cast<uint16_t>(t.l.m->memReadDebug(0x2C7E) | (t.l.m->memReadDebug(0x2C7F) << 8));
+        if (f < 0x3C00) hoechster_ipzf = std::max(hoechster_ipzf, f);
+        ueberlauf = ueberlauf || (t.l.m->memReadDebug(0x2C58) & 0x80);
+    }
+    size_t dc3 = 0;
+    for (const auto& e : t.empfangen) dc3 += e.byte == 0x13;
+    EXPECT_EQ(t.g.gesendet, t.g.tx.size());
+    EXPECT_EQ(dc3, 1u) << "nur das erste DC3 bei 3BF5H; danach bleibt \"mb dc3\" gesetzt";
+    EXPECT_EQ(hoechster_ipzf, 0x3BFF) << "der Puffer laeuft voll";
+    EXPECT_TRUE(ueberlauf) << "und das naechste Zeichen wird verworfen (mb ipuel)";
+}
+
 TEST(Sd1157Fluss, DasEinschaltDc1KommtAmIfssGenauEinmalVorDemErstenZeichen)
 {
     // Am IFSS keine Steuerleitungen: das DC1 nach dem Einschalten geht sofort hinaus (am V.24 haelt es die Karte bis zum Anbinden,

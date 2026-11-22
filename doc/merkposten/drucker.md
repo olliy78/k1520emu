@@ -268,11 +268,28 @@ Stand 2026-11-15 (WP3/WP2b, WP4 Anschluss, Textdruck/Fluss/ROM-Reparatur, WP2a/W
     Ringpuffer 397FH-3A1FH (160 B), DC3 bei < 12 frei (19C5H); **Zeilen > 80 Zeichen → Fehler, DC4, Stillstand** (Gastverhalten, `210AH`).  (b) K6316 V.24: der **RTS-Halt des Wandlers**
     (Entwurf 19 §6.4) traf den Drucker - das ROM fährt WR5 = E8H (RTS aus); neu `SerialAnschluss::rtsHaeltEmpfang()` (Vorgabe true, K6316/K6313 false).  (c) K6316 V.24 XON/XOFF:
     **S18 = Vollduplex** (AM3 × TPVV = E Bit 2, 1991H); ohne S18 wartet das ROM vor jedem DC1/DC3 nach gesetztem RTS auf eine Ext/Status-Unterbrechung (CTS-Flanke, 1A5CH) -
-    Halbduplex, das am Nullmodem nie kommt.  **Offen:** SD 1157 V.24 verschluckt etwa jede vierte Zeile ein Zeichen (alle angenommen, `serinp` verwirft nur bei vollem Puffer -
+    Halbduplex, das am Nullmodem nie kommt.  **Aufgeklaert in Nr. 40b (Gastverhalten):** SD 1157 V.24 verschluckt etwa jede vierte Zeile ein Zeichen (alle angenommen, `serinp` verwirft nur bei vollem Puffer -
     Verdacht SIO/WR5-Umschaltung `seri12`/`seri14`; `xfail(strict)` in `py_drucker_druckprobe`); K6311 sendet nie DC1 (Protokoll unbekannt).
     **SD 1157 V.24, gemessen:** DTR wie XON/XOFF gleich; die Verluste kommen **periodisch alle 4 Zeilen (≈ 312 B)**, nicht beim Zurücksetzen der Pufferzeiger (`m0c65`, nur 2 Rücksetzungen,
     keine mit gerade zugestelltem Zeichen).  **Achtung:** `doc/printer/sd1157/1157.mac` ist die Fassung 1.00 vom 10.09.1984, der Abzug ist JDE 1.00 vom 24.04.1986 - die RAM-Adressen
     der Quelle (z. B. `ipzf` = 2C7EH) passen NICHT zum laufenden ROM; die Pufferverwaltung ist am Abzug erst zu erschließen.
+40b. **Zeichenverlust des SD 1157 aufgeklärt (2026-11-21): GASTVERHALTEN des Abzugs, kein Emulatorfehler (Wächter `Sd1157Fluss.V24SendetNurEinDc3UndLaeuftBeiLaengeremTextUeber`, xfail in `py_drucker_druckprobe`).**
+    Gemessen mit Hooks auf `PC == 1023H` (Zeichen geholt), `0D2AH` (Schiebepuffer) und Aufnahme je Zeichen (Instrumentierung nur zeitweilig, nicht eingecheckt):
+    (1) **Der SIO-Empfang ist verlustfrei**: alle 3000 Zeichen kommen an (`RX` = 3000, FIFO nie > 0 beim Zustellen), der Schiebepuffer (3800H..ipzf) hat bei jedem Holen genau den erwarteten Inhalt, ipzl bleibt 37FFH.
+    (2) **Das Fehlende wird nie geholt** (`FETCH` 2994 von 3000; fehlend 'M' bei Zeichen 1323, dann alle ~301 Zeichen), und zwar weil die Eingabe-ISR es **verwirft**: ipzf steht bei 3BFFH, `mb ipuel` ((2C58H) Bit 7) wird gesetzt
+    (ISR 0E2BH-0E37H: Ueberlauf, wenn ipzf-H >= 3BH **und** ipzf-L = FFH).  (3) **Ursache:** das DC3 bei vollem Puffer (ISR 0E78H, ipzf >= 3BF5H) setzt `mb dc3` ((2C58H) Bit 3) und sendet nur, wenn es noch 0 ist.
+    Zurueckgenommen wird das Bit **nur** vom Leerlauf-Reset (`RES 3,(IX+8)` bei 0C6CH, Puffer leer + DC1); beim Holen (0D13H loescht nur `mb dc1`) und beim DC1 je geholtem Zeichen (Patch 0D20H-0D57H, nur bei ipzf-H < 3BH)
+    bleibt es gesetzt (ROM-Suche: `SET 3` nur 0E82H, `RES 3` nur 0C6CH).  Ein Rechner, der DC1 als "weiter" nimmt, fuellt den Puffer darum waehrend des naechsten Zeilendrucks (~0,7 s Maschinenzeit = ~650 Zeichen) bis 3BFFH
+    und bekommt **kein zweites DC3** (gemessen: DC3 = 1 in 40 Zeilen, DC1 = 785..928); `mb8` = 69H bis zum ersten Verlust, danach F9H.  Folge: Zeile 14/18 ff. jede vierte Zeile ein Zeichen weniger, DTR und XON/XOFF gleich,
+    unabhaengig von `--nach-dc3` (0..30).  Die Reparatur 0D34H (Nr. 17) ist **nicht** beteiligt: der Puffer ist mit ihr korrekt (Holen = 1 Zeichen je ~22 700 Takte, DI-Schiebephase ~21 700); der Fehler liegt in der Flusslogik daneben.
+    Am echten Geraet ist dasselbe zu erwarten, solange der Rechner nicht stoppt, bevor der Puffer voll ist.  **IFSS ist nicht betroffen**
+    (DC1 erst bei leerem Puffer, dort loescht 0C6CH das Bit): DC3 bei ipzf = 3BF5H = 1014 Zeichen, vorher druckt die Firmware nicht (`ipv` erst dann gesetzt, erstes Holen nach dem DC3).
+    **Reserve nach dem DC3 (`druckprobe.py --nach-dc3 N`, Maschinenzeit/Echtzeit, Rechner sendet nach DC3 noch N Zeichen im Zeichentakt):** IFSS fehlerfrei bis N = 60, ab N = 70 fehlen Zeichen (N = 90: 12-17 je Block, N >= 200
+    laufen Zeilen ineinander: 37/40 bzw. 33/40 Zeilen), Ursache wieder der Ueberlauf bei 3BFFH.  Dass die Reserve (60-70) groesser ist als die 10 Zeichen zwischen 3BF5H und 3BFFH, liegt am Rueckstau des Wandlers:
+    waehrend des DI-Schiebens (8,8 ms) bleiben Zeichen im Wandler; **ein echter SIO-FIFO (3 Zeichen) liefe bei 9600 Bd in dieser Zeit ueber** - die Emulation ist hier gutmuetiger als das Geraet (offen [?], ob das Geraet deshalb
+    langsamer betrieben wurde).  Ein Rechner, der nach DC3 nach 1-2 Zeichen stoppt, verliert am IFSS nichts.  Die gemeldeten 13-33 Zeichen nach dem DC3 im gekoppelten Betrieb bei Tempo > 1x liessen sich mit duenner Leitung
+    nicht als Ausloeser reproduzieren (Verlust erst ab ~70); nicht ausgeschlossen, dass dort mehrere Rueckstaue zusammenkamen.  **Am V.24 ist keine eigene Grenze messbar**, weil der Dauerverlust (A) jede Messreihe ueberdeckt.
+    **Nicht gefixt** (Gastverhalten; ein Wandler-/SIO-Eingriff haette den Fehler nur kaschiert).
 41. **Rechner → Drucker am Kabel, mit dem Schnittstellen-Monitor (2026-11-19).**  Monitor je Schnittstelle in Rechner UND Drucker (Merkposten serielle_schnittstellen,
     `py_serial_monitor`).  Gemessen mit zwei Emulatoren im selben Prozess (`PIP LST:=GIDE.TXT`): **PC 1715 (CP/A 1715) beachtete den K6313 nicht** - X4 hat nur 106, die DTR
     des Druckers kam als DSR an (Nullmodem-Kreuzung) und wirkte nirgends; jetzt 106 = CTS UND DSR (`pc1715_zre.cpp`, Wächter `Pc1715Seriell.DruckerBelegtUeberDsrNimmtCtsWeg`),
@@ -294,7 +311,7 @@ Stand 2026-11-15 (WP3/WP2b, WP4 Anschluss, Textdruck/Fluss/ROM-Reparatur, WP2a/W
 42. **K6316 und SD 1157 an allen Rechnern (2026-11-20; Handbuch des Druckers „Den K6316 und den SD 1157 anschließen“).**  Ergebnis bei Echtzeit: K6316 V.24 an allen
     Rechnern vollständig, aber **nur mit S18** (ohne S18 setzt das V.24-ROM RTS nie → PRG 710, PC 1715/1715W senden gar nicht, CTS fehlt; CP/A am A5120 ging auch ohne);
     K6316 IFSS bis zur ersten Zeile > 80 Zeichen (DC4, Nr. 40a; beide `LIESMICH.TXT` haben eine); SD 1157 IFSS fehlerfrei; SD 1157 V.24 an allen Rechnern mit dem offenen
-    Zeichenverlust aus Nr. 40.  **Messfalle für Kopplungsversuche zweier Emulatoren in EINEM Prozess:** gleiche TAKTzahl je Schritt ist nicht gleiche Zeit (A5120 2,45 MHz
+    Zeichenverlust aus Nr. 40 (aufgeklaert in 40b: Gastverhalten).  **Messfalle für Kopplungsversuche zweier Emulatoren in EINEM Prozess:** gleiche TAKTzahl je Schritt ist nicht gleiche Zeit (A5120 2,45 MHz
     gegen Drucker 2,4576 MHz: 0,3 % Rückstau = 12 Zeichen in einem 4-s-Block), und ungebremst ist jede Millisekunde Netzfaden-Verzögerung ein Vielfaches an Maschinenzeit.
     Beides staut Zeichen VOR dem Drucker, die nach seinem DC3 noch ankommen - der K6316 IFSS (160 B, DC3 bei < 12 frei) und der SD 1157 (DC3 bei Druckbeginn) verlieren dann
     Zeichen bzw. melden DC4.  Belastbar sind nur Läufe in Echtzeit mit 2-ms-Scheiben (wie `app/emulationstakt.py`, `SCHEIBE_S`); die Skripte dazu lagen im Scratchpad.

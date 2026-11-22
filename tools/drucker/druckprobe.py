@@ -150,8 +150,12 @@ class Leitung:
 class Sender:
     """Zeichen fuer Zeichen mit Flusssteuerung; die Uhr (Maschinen- oder Wirtszeit) gibt der Aufrufer."""
 
-    def __init__(self, daten: bytes, fluss: str, leitung: Leitung, erg: Ergebnis, protokoll):
+    def __init__(self, daten: bytes, fluss: str, leitung: Leitung, erg: Ergebnis, protokoll, nach_sperre: int = 0):
         self.daten, self.fluss, self.leitung, self.erg = daten, fluss, leitung, erg
+        #: Zeichen, die der Rechner nach DC3 bzw. nach DTR aus noch sendet (traege Gegenstelle, gestauter Rueckweg);
+        #: 0 = ein echter Rechner mit duenner Leitung.  Misst die Reserve des Druckerpuffers (Merkposten Nr. 40).
+        self.nach_sperre = nach_sperre
+        self.rest = 0
         self.pos = 0
         self.xoff = fluss == "xon"         # XON/XOFF: erst nach dem ersten DC1 (der Drucker meldet sich bereit)
         self.dtr_vorher = None
@@ -160,9 +164,9 @@ class Sender:
     def empfangen(self) -> None:
         for ch in self.leitung.lies():
             if ch == DC1:
-                self.erg.dc1 += 1; self.xoff = False
+                self.erg.dc1 += 1; self.xoff = False; self.rest = 0
             elif ch == DC3:
-                self.erg.dc3 += 1; self.xoff = True
+                self.erg.dc3 += 1; self.xoff = True; self.rest = self.nach_sperre
             elif ch == DC4:
                 self.erg.dc4 += 1; self.xoff = True
                 self.protokoll(f"DC4 vom Drucker nach {self.pos} Zeichen (Fehlerzustand)")
@@ -170,14 +174,19 @@ class Sender:
             d = self.leitung.dsr()
             if self.dtr_vorher and not d:
                 self.erg.dtr_gefallen += 1
+                self.rest = self.nach_sperre
+            if d:
+                self.rest = 0
             self.dtr_vorher = d
 
     def darf(self) -> bool:
         if self.pos >= len(self.daten):
             return False
-        return self.leitung.dsr() if self.fluss == "dtr" else not self.xoff
+        return self.bereit() or self.rest > 0
 
     def sende_eins(self) -> None:
+        if not self.bereit():
+            self.rest -= 1                 # Nachlauf nach der Sperre
         self.leitung.schreib(self.daten[self.pos:self.pos + 1])
         self.pos += 1
         self.erg.gesendet = self.pos
@@ -270,7 +279,7 @@ def intern(a, daten: bytes, protokoll) -> Ergebnis:
 
     # Verbinden, solange der Drucker hochlaeuft: so wie ein Rechner, der schon am Kabel haengt.
     leitung = Leitung("127.0.0.1", port, a.transport, a.baud)
-    sender = Sender(daten, a.fluss, leitung, erg, protokoll)
+    sender = Sender(daten, a.fluss, leitung, erg, protokoll, a.nach_dc3)
     zt = takt * 10 // a.baud                       # Takte je Zeichen auf der Leitung
     schritt = max(500, zt // 4)
     naechst, frist = 0, int(a.frist * takt)
@@ -346,7 +355,7 @@ def extern(a, daten: bytes, protokoll) -> Ergebnis:
     if a.fluss == "dtr" and a.transport != "rfc2217":
         raise SystemExit("DTR braucht --transport rfc2217 (Telnet uebertraegt keine Leitungen)")
     leitung = Leitung(host or "127.0.0.1", int(port), a.transport, a.baud)
-    sender = Sender(daten, a.fluss, leitung, erg, protokoll)
+    sender = Sender(daten, a.fluss, leitung, erg, protokoll, a.nach_dc3)
     if a.fluss == "xon" and a.sofort:
         sender.xoff = False                    # Drucker laeuft schon und hat sein erstes DC1 laengst gesendet
     zt = 10.0 / a.baud
@@ -389,6 +398,9 @@ def main(argv=None) -> int:
     p.add_argument("--transport", choices=("rfc2217", "telnet"), default="rfc2217", help="Vorgabe rfc2217")
     p.add_argument("--schnittstelle", choices=("ifss", "v24"), default="ifss", help="nur SD 1157: Schalterblock")
     p.add_argument("--baud", type=int, default=9600)
+    p.add_argument("--nach-dc3", type=int, default=0, dest="nach_dc3", metavar="N",
+                   help="nach jedem DC3 (bzw. DTR aus) noch N Zeichen weitersenden (Reserve des Druckerpuffers messen; "
+                        "ein echter Rechner stoppt nach 1-2 Zeichen)")
     p.add_argument("--dil", help="intern: zusaetzliche DIL-Bits (Kernraster, z. B. 0x4400000 = K6313 8N1)")
     p.add_argument("--rom", help="intern: EPROM-Satz (Katalogschluessel)")
     p.add_argument("--frist", type=float, default=300.0, help="Hoechstdauer in Sekunden (Maschinen- bzw. Wirtszeit)")

@@ -30,7 +30,9 @@ FAELLE = [
     ("k6316-v24", "dtr", "rfc2217", "ifss"),
     ("sd1157", "xon", "telnet", "ifss"),
     pytest.param("sd1157", "dtr", "rfc2217", "v24", marks=pytest.mark.xfail(
-        strict=True, reason="SD 1157 V.24 verschluckt etwa jede vierte Zeile ein Zeichen (offen, Merkposten drucker.md Nr. 40)")),
+        strict=True, reason="SD 1157 V.24: Gastverhalten des Abzugs - das DC3 bei vollem Puffer wird nie wieder zurueckgenommen "
+               "(mb dc3 bleibt), der Puffer laeuft ueber, etwa alle 4 Zeilen fehlt ein Zeichen "
+               "(Merkposten drucker.md Nr. 40b, Waechter Sd1157Fluss.V24SendetNurEinDc3...)")),
 ]
 
 

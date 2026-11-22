@@ -474,8 +474,10 @@ Das ist der knappste der vier Drucker, siehe *Tempo*.
 **SD 1157/264.** Über **IFSS** (Schalterblock IFSS) am A5120 mit SCPX (`SEPR` I, Drucker X3, Drucker **nach** dem Verbinden
 einschalten) und am K8915 (Drucker/IFSS1 X3): vollständig und fehlerfrei. Über **V.24** kommen an allen Rechnern alle
 Zeichen und alle Zeilen an (DTR mit RFC 2217 wie XON/XOFF mit Telnet, am PC 1715/1715W mit Brücke), aber **etwa alle vier
-Zeilen fehlt ein einzelnes Zeichen** im Druck. Das ist ein bekannter, noch offener Fehler der Nachbildung (V.24-Empfang des
-SD 1157), kein Fehler des Rechners. Die Firmware programmiert am V.24 7N1, am IFSS 8N1; DIL-Schalter hat der SD 1157 im
+Zeilen fehlt ein einzelnes Zeichen** im Druck. Das ist Verhalten der Original-Firmware, am Gerät ebenso: Am V.24 sendet
+der SD 1157 sein DC3 („voll“) nur ein einziges Mal und gibt danach mit jedem verarbeiteten Zeichen DC1. Ein Rechner, der
+sich daran hält, füllt den Puffer bis zum Überlauf, und das nächste Zeichen geht verloren (am IFSS tritt das nicht auf).
+Für fehlerfreie Ausdrucke deshalb **IFSS** wählen. Die Firmware programmiert am V.24 7N1, am IFSS 8N1; DIL-Schalter hat der SD 1157 im
 Emulator nicht.
 
 **Fazit für die Wahl:** Für die Rechner mit IFSS-Drucker (A5120 SCPX, K8915) den **SD 1157 (IFSS)** oder den **K6313 (IFSS)**;
