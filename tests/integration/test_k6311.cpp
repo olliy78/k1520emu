@@ -577,3 +577,95 @@ TEST(K6311Modul, IfssAbzugZeileUeber80SpaltenIstOperationsfehlerDc4UndDsrQuittie
     EXPECT_EQ(zu.fehler & 0x0F, 0) << "Fehlerhalbbyte nach der Antwort zurueckgesetzt";
     EXPECT_EQ(zu.baender, 9) << "6 Zeilen + Umbruchrest (3 Zeichen) + ENDE + ZWEI";
 }
+
+// ─── Fluss am IFSS bei einem echten Rechner (Merkposten drucker.md Nr. 43c) ────────────────────────────────────────────────
+// Zwei Emulatoren in einem Prozess (K8915/A5120 druckt `PIP LST:=` auf den k6311-ifss) schienen den Drucker nach einem DC3 zu "haengen".  Aufgeklaert:
+// (1) Der Drucker sendet bei Pufferablauf DC3 (frei < 12 von 160) und danach DC1 - ausser (3872H) & 0FH <> 0, dann DC4 (Nr. 43b).  SCPX wertet nur DC1/DC3
+// aus; DC4 ignoriert es, der Rechner bleibt fuer immer stehen.  Echtes Gastverhalten (Zeile > 80 Spalten, 0CA4H).
+// (2) Laeuft der Puffer ueber (ISR 04FAH setzt (3872H) Bit 0, "Uebertragungsfehler"), gilt dasselbe: DC4 statt DC1.  Das passiert, wenn nach dem DC3 mehr als die
+// Reserve von 12 Zeichen eintrifft - am Kabel unmoeglich, in einem Pruefstand aber, in dem die beiden Maschinenuhren auseinanderlaufen (Z80::run ueberschiesst je
+// Aufruf um einige Takte, +0,1 %: nach ~10 s 12 ms = 11 Zeichen Vorsprung des Senders).  KEIN Emulationsfehler des Druckers.
+namespace {
+/// Sender mit Flusssteuerung wie SCPX (nur DC1 gibt frei; `dc4_frei` = nur zum Gegenversuch) und `nach_dc3` Zeichen Verzug, bis er DC3 beachtet.
+struct Sender {
+    IfssRechner s;
+    bool dc4_frei;
+    int nach_dc3;
+    int seit_dc3 = 0;
+    bool gesehen_dc3 = false, gesehen_dc4 = false, gesehen_dc1_nach_dc3 = false;  // gilt je DC3
+    Sender(bool dc4, int verzug) : dc4_frei(dc4), nach_dc3(verzug) {}
+    void sieh()
+    {
+        uint8_t r[64];
+        size_t n;
+        while ((n = s.w->fernNimm(r, sizeof r)) > 0)
+            for (size_t i = 0; i < n; ++i) {
+                if (r[i] == 0x13) { gesehen_dc3 = true; gesehen_dc1_nach_dc3 = false; seit_dc3 = 0; s.halt = true; }
+                else if (r[i] == 0x14) { gesehen_dc4 = true; if (dc4_frei) s.halt = false; }
+                else if (r[i] == 0x11) { if (gesehen_dc3) gesehen_dc1_nach_dc3 = true; s.halt = false; }
+            }
+    }
+    /// Sendet; liefert false, wenn der Rechner stehenbleibt (angehalten und `max_warten` Takte lang keine Freigabe).
+    bool sende(const std::string& t, uint64_t max_warten = 300'000'000)
+    {
+        for (char ch : t) {
+            uint64_t gewartet = 0;
+            for (;;) {
+                sieh();
+                if (!s.halt || seit_dc3 < nach_dc3) break;
+                if (gewartet >= max_warten) return false;
+                s.l.fahre(100'000);
+                gewartet += 100'000;
+            }
+            const uint8_t b = static_cast<uint8_t>(ch);
+            s.w->fernGib(&b, 1);
+            if (s.halt) ++seit_dc3;
+            s.l.fahre(3000);
+        }
+        return true;
+    }
+    static std::string text(size_t zeilen, size_t laenge)
+    {
+        std::string t;
+        for (size_t z = 0; z < zeilen; ++z) t += std::string(laenge, static_cast<char>('a' + z % 20)) + "\r\n";
+        return t;
+    }
+};
+}  // namespace
+
+TEST(K6311Modul, IfssRechnerDerNurDc1BeachtetBleibtNachDc4EinerZeileUeber80SpaltenFuerImmerStehen)
+{
+    // Der K8915-Fall: Zeile 2 hat 84 Spalten (Operationsfehler 3/4), danach laeuft der Puffer ueber DC3 -> der Drucker meldet DC4 statt DC1 (Gastverhalten, Nr. 43b).
+    Sender r(false, 1);
+    EXPECT_FALSE(r.sende(Sender::text(1, 40) + std::string(84, 'x') + "\r\n" + Sender::text(12, 70))) << "bleibt stehen";
+    EXPECT_TRUE(r.gesehen_dc3);
+    EXPECT_TRUE(r.gesehen_dc4) << "DC4 statt DC1";
+    EXPECT_FALSE(r.gesehen_dc1_nach_dc3);
+    EXPECT_TRUE(r.s.halt);
+    EXPECT_EQ(r.s.l.wort(0x384C), r.s.l.wort(0x384E)) << "Puffer ist leer - der Drucker wartet auf die Abfrage ESC [ 5 n, nicht auf Daten";
+    EXPECT_EQ(r.s.l.m->memReadDebug(0x3872) & 0x08, 0x08) << "Operationsfehler";
+}
+
+TEST(K6311Modul, IfssPufferReserveVonZwoelfZeichenNachDc3ReichtEinSchnellerSenderLaeuftNichtUeber)
+{
+    // Gegenprobe zum Fall darunter: haelt der Rechner innerhalb weniger Zeichen an (SCPX: 1-6), gibt es nur DC3/DC1, nie DC4 und nie einen Fehler.
+    Sender r(false, 8);
+    EXPECT_TRUE(r.sende(Sender::text(24, 70)));
+    EXPECT_TRUE(r.gesehen_dc3);
+    EXPECT_TRUE(r.gesehen_dc1_nach_dc3);
+    EXPECT_FALSE(r.gesehen_dc4);
+    r.s.l.fahre(100'000'000);
+    r.sieh();
+    EXPECT_EQ(r.s.l.m->memReadDebug(0x3872) & 0x0F, 0) << "kein Uebertragungsfehler";
+}
+
+TEST(K6311Modul, IfssPufferLaeuftUeberWennNachDc3MehrAlsDieReserveEintrifftDannDc4StattDc1)
+{
+    // Der Pruefstand-Fall: 30 Zeichen nach dem DC3 (Uhrenvorsprung des Senders, in-flight) -> ISR 04FAH: Zeichen verloren, (3872H) Bit 0, DC4 statt DC1.
+    Sender r(false, 30);
+    EXPECT_FALSE(r.sende(Sender::text(24, 70)));
+    EXPECT_TRUE(r.gesehen_dc3);
+    EXPECT_TRUE(r.gesehen_dc4);
+    EXPECT_FALSE(r.gesehen_dc1_nach_dc3);
+    EXPECT_EQ(r.s.l.m->memReadDebug(0x3872) & 0x01, 0x01) << "Uebertragungsfehler 3/1 (Pufferueberlauf)";
+}
