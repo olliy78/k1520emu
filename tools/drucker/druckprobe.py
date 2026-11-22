@@ -68,6 +68,7 @@ class Ergebnis:
     dc3: int = 0
     dc4: int = 0
     dtr_gefallen: int = 0
+    antwort: bytes = b""                  # vom Drucker empfangen ausser DC1/DC3/DC4 (z. B. ESC [ 4 n)
     zeilen_soll: int = 0
     zeilen_gedruckt: Optional[int] = None
     bereit_am_ende: bool = False
@@ -152,8 +153,13 @@ class Leitung:
 class Sender:
     """Zeichen fuer Zeichen mit Flusssteuerung; die Uhr (Maschinen- oder Wirtszeit) gibt der Aufrufer."""
 
-    def __init__(self, daten: bytes, fluss: str, leitung: Leitung, erg: Ergebnis, protokoll, nach_sperre: int = 0):
+    def __init__(self, daten: bytes, fluss: str, leitung: Leitung, erg: Ergebnis, protokoll, nach_sperre: int = 0,
+                 dsr_bei_dc4: bool = False):
         self.daten, self.fluss, self.leitung, self.erg = daten, fluss, leitung, erg
+        #: Wie SCPX am A5120: nach DC4 sofort ``ESC [ 5 n`` (Geraetestatus) senden, ohne auf DC1 zu warten, und dann auf DC1 warten
+        #: (K6311-IFSS: die Antwort ``ESC [ 4 n`` quittiert den Fehler, Merkposten drucker.md Nr. 43).
+        self.dsr_bei_dc4 = dsr_bei_dc4
+        self.einschub = b""
         #: Zeichen, die der Rechner nach DC3 bzw. nach DTR aus noch sendet (traege Gegenstelle, gestauter Rueckweg);
         #: 0 = ein echter Rechner mit duenner Leitung.  Misst die Reserve des Druckerpuffers (Merkposten Nr. 40).
         self.nach_sperre = nach_sperre
@@ -172,6 +178,10 @@ class Sender:
             elif ch == DC4:
                 self.erg.dc4 += 1; self.xoff = True
                 self.protokoll(f"DC4 vom Drucker nach {self.pos} Zeichen (Fehlerzustand)")
+                if self.dsr_bei_dc4:
+                    self.einschub += b"\x1b[5n"
+            elif ch >= 0x20 or ch == 0x1B:
+                self.erg.antwort += bytes([ch])
         if self.fluss == "dtr":
             d = self.leitung.dsr()
             if self.dtr_vorher and not d:
@@ -182,11 +192,17 @@ class Sender:
             self.dtr_vorher = d
 
     def darf(self) -> bool:
+        if self.einschub:
+            return True
         if self.pos >= len(self.daten):
             return False
         return self.bereit() or self.rest > 0
 
     def sende_eins(self) -> None:
+        if self.einschub:                  # Statusabfrage nach DC4: geht an der Flusssteuerung vorbei
+            self.leitung.schreib(self.einschub[:1])
+            self.einschub = self.einschub[1:]
+            return
         if not self.bereit():
             self.rest -= 1                 # Nachlauf nach der Sperre
         self.leitung.schreib(self.daten[self.pos:self.pos + 1])
@@ -281,7 +297,7 @@ def intern(a, daten: bytes, protokoll) -> Ergebnis:
 
     # Verbinden, solange der Drucker hochlaeuft: so wie ein Rechner, der schon am Kabel haengt.
     leitung = Leitung("127.0.0.1", port, a.transport, a.baud)
-    sender = Sender(daten, a.fluss, leitung, erg, protokoll, a.nach_dc3)
+    sender = Sender(daten, a.fluss, leitung, erg, protokoll, a.nach_dc3, a.dsr_bei_dc4)
     zt = takt * 10 // a.baud                       # Takte je Zeichen auf der Leitung
     schritt = max(500, zt // 4)
     naechst, frist = 0, int(a.frist * takt)
@@ -292,7 +308,7 @@ def intern(a, daten: bytes, protokoll) -> Ergebnis:
             jetzt = emu.gelaufene_takte()
             sender.empfangen()
             st = emu.serial_status(idx)
-            if jetzt >= naechst and sender.darf() and sender.pos - st.bytes_empfangen <= 1:
+            if jetzt >= naechst and sender.darf() and (sender.einschub or sender.pos - st.bytes_empfangen <= 1):
                 sender.sende_eins()
                 naechst = jetzt + zt
             v = emu.printer_sheet_version()
@@ -325,7 +341,7 @@ def intern(a, daten: bytes, protokoll) -> Ergebnis:
         erg.fehler.append(f"nur {erg.gesendet} von {len(daten)} Zeichen gesendet (Drucker blieb belegt)")
     if erg.angenommen is not None and erg.angenommen < erg.gesendet:
         erg.fehler.append(f"Drucker nahm nur {erg.angenommen} von {erg.gesendet} Zeichen an")
-    if erg.dc4:
+    if erg.dc4 and not (a.dsr_bei_dc4 and erg.gesendet == len(daten) and erg.bereit_am_ende):
         erg.fehler.append(f"Drucker meldete {erg.dc4}x DC4 (Fehler)")
     if erg.zeilen_gedruckt is not None and erg.zeilen_gedruckt != erg.zeilen_soll:
         erg.fehler.append(f"{erg.zeilen_gedruckt} Zeilen gedruckt, erwartet {erg.zeilen_soll}")
@@ -403,6 +419,8 @@ def main(argv=None) -> int:
     p.add_argument("--nach-dc3", type=int, default=0, dest="nach_dc3", metavar="N",
                    help="nach jedem DC3 (bzw. DTR aus) noch N Zeichen weitersenden (Reserve des Druckerpuffers messen; "
                         "ein echter Rechner stoppt nach 1-2 Zeichen)")
+    p.add_argument("--dsr-bei-dc4", action="store_true", dest="dsr_bei_dc4",
+                   help="nach DC4 wie SCPX am A5120 mit ESC [ 5 n den Status abfragen und auf DC1 warten (K6311-IFSS)")
     p.add_argument("--dil", help="intern: zusaetzliche DIL-Bits (Kernraster, z. B. 0x4400000 = K6313 8N1)")
     p.add_argument("--rom", help="intern: EPROM-Satz (Katalogschluessel)")
     p.add_argument("--frist", type=float, default=300.0, help="Hoechstdauer in Sekunden (Maschinen- bzw. Wirtszeit)")
@@ -419,7 +437,7 @@ def main(argv=None) -> int:
     zeit = "Maschinenzeit" if a.typ else "Wirtszeit"
     print(f"gesendet {erg.gesendet}/{len(daten)}"
           + (f", angenommen {erg.angenommen}" if erg.angenommen is not None else "")
-          + f", DC1 {erg.dc1}, DC3 {erg.dc3}, DC4 {erg.dc4}"
+          + f", DC1 {erg.dc1}, DC3 {erg.dc3}, DC4 {erg.dc4}" + (f", Antwort {erg.antwort!r}" if erg.antwort else "")
           + (f", DTR gefallen {erg.dtr_gefallen}x" if a.fluss == "dtr" else "")
           + (f", Zeilen {erg.zeilen_gedruckt}/{erg.zeilen_soll}" if erg.zeilen_gedruckt is not None else "")
           + f", {erg.sekunden:.1f} s {zeit}")

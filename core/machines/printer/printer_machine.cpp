@@ -87,6 +87,9 @@ std::unique_ptr<DruckerSteuerung> neueSteuerung(const PrinterMachine::Config& cf
             K6313Ccb::Config c = cfg.k6313;
             c.alsK6311();   // dieselbe Karte, Hardware aus dem ROM erschlossen [?]
             c.ifss = cfg.typ == PrinterMachine::Config::Typ::K6311_Ifss;
+            // Abzug 13325212 (IFSS) schaltet je Papiereinheit 8 statt 4 Motorschritte (ROM 0F14H/0F8FH/1037H: LD (IX+13),08H gegen 04H im
+            // 12128062) bei gleichem Zeilenabstand (1/6", Seitenlaenge 144 halbe Zeilen = 12"): Papierschritt dieses Abzugs = 1/96" (Merkposten Nr. 43).
+            if (c.ifss) c.druck.pv_schritt_nenner = 2;
             return std::make_unique<K6313Ccb>(bus, c);
         }
     }

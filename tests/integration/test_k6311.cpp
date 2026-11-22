@@ -479,3 +479,101 @@ TEST(K6311Modul, IfssAbzugGreiftNieInDenLeerenFuenftenSockelDasDruckbildAendertS
     EXPECT_TRUE(std::count(a.first.begin(), a.first.end(), 1) > 100) << "es wurde gedruckt";
     EXPECT_EQ(a.first, b.first);
 }
+
+// ─── IFSS-Abzug 13325212: Papierschritt und Zeilenueberlauf (Merkposten drucker.md Nr. 43) ───────────────────────────────────────
+
+namespace {
+/// Rechner an der IFSS: sendet mit Flusssteuerung (DC3 haelt hoechstens ein Zeichen spaeter an, DC1/DC4 gibt frei) und sammelt, was der Drucker sendet.
+struct IfssRechner {
+    Lauf l;
+    k1520::serial::Wandler* w;
+    bool halt = false;
+    std::vector<uint8_t> rx;
+    IfssRechner() : l(ifssKonfig(), Typ::K6311_Ifss)
+    {
+        l.fahre(20'000'000);
+        w = &l.m->serialHub()->wandler(0);
+        w->anbinden();
+        l.fahre(1'000'000);
+    }
+    void holen()
+    {
+        uint8_t r[64];
+        size_t n;
+        while ((n = w->fernNimm(r, sizeof r)) > 0)
+            for (size_t i = 0; i < n; ++i) {
+                rx.push_back(r[i]);
+                if (r[i] == 0x13) halt = true;
+                else if (r[i] == 0x11 || r[i] == 0x14) halt = false;
+            }
+    }
+    void byte(uint8_t b, uint64_t takte = 3000)
+    {
+        for (int g = 0; halt && g < 4000; ++g) { l.fahre(100000); holen(); }
+        w->fernGib(&b, 1);
+        l.fahre(takte);
+        holen();
+    }
+    void text(const std::string& t) { for (char ch : t) byte(static_cast<uint8_t>(ch)); }
+    bool enthalt(const std::vector<uint8_t>& f) const { return std::search(rx.begin(), rx.end(), f.begin(), f.end()) != rx.end(); }
+};
+}  // namespace
+
+TEST(K6311Modul, IfssAbzugVorschubEinSechstelZollUndFormfeedZwoelfZollWieAmV24)
+{
+    // Der Abzug 13325212 schaltet je Papiereinheit 8 Motorschritte (12128062: 4) bei gleichem Zeilenabstand (386CH = 2 halbe Zeilen, Seitenlaenge 3869H =
+    // 144 halbe Zeilen = 12 Zoll): sein Papierschritt ist 1/96 Zoll (`pv_schritt_nenner` = 2).  Mit dem Schritt des V24-Abzugs (1/48) wurde jede Zeile
+    // doppelt so hoch geschaltet (Leerzeile zwischen allen Zeilen).  Beleg: ROM 0F14H/0F8FH/1037H (LD (IX+13),08H) gegen 1140H/11BCH/1264H (04H).
+    const auto r = k6311test::rom(K6311_ABZUG_DIR, "13325212");
+    IfssRechner s;
+    s.text("A\r\nB\r\nC\fD\r\n");
+    s.l.fahre(80'000'000);
+    const auto b = k6311test::baender(s.l.m->druck().blatt(0));
+    ASSERT_EQ(b.size(), 4u);
+    EXPECT_EQ(b[1].first - b[0].first, 24) << "1/6 Zoll = 24 Rasterzeilen (1/144 Zoll)";
+    EXPECT_EQ(b[2].first - b[1].first, 24);
+    EXPECT_EQ(b[3].first - b[0].first, 1728) << "Formfeed = naechster Seitenanfang, 12 Zoll nach A (C steht 2 Zeilen unter A)";
+    EXPECT_EQ(k6311test::vergleiche(s.l.m->druck().blatt(0), r, "A", b[0].first, b[0].second).fehler, "");
+}
+
+TEST(K6311Modul, IfssAbzugZeileUeber80SpaltenIstOperationsfehlerDc4UndDsrQuittiertIhn)
+{
+    // GASTVERHALTEN des Abzugs (am Geraet ebenso): der Zeilenspeicher fasst bei Pica 80 Spalten; das 81. Zeichen laeuft ueber (ROM 0D15H), die Firmware
+    // schaltet selbst auf die naechste Zeile weiter (0A71H, 0621H) und setzt den Operationsfehler 3/4 ((3872H) Bit 3, 0CA4H).  Bei DC3-Ablauf meldet sie dann
+    // DC4 statt DC1 (03E8H: Fehlerhalbbyte <> 0).  Handbuch 7.5.1/7.5.3: der Rechner fragt mit ESC [ 5 n (DSR), die Antwort ESC [ 4 n quittiert den Fehler
+    // ((3872H) &= F6H, 03B3H-03B8H), danach gibt die Firmware mit DC1 wieder frei und druckt weiter.
+    auto lauf = [](size_t laenge, bool dsr) {
+        IfssRechner s;
+        std::string t;
+        for (int z = 0; z < 6; ++z) t += std::string(z == 2 ? laenge : 40, 'a' + z) + "\r\n";
+        t += "ENDE\r\n";
+        s.text(t);
+        s.l.fahre(40'000'000);
+        s.holen();
+        struct Erg { bool dc4; bool antwort; bool frei; int baender; uint8_t fehler; } e{};
+        e.dc4 = s.enthalt({0x14});
+        e.fehler = s.l.m->memReadDebug(0x3872);
+        if (dsr) {
+            s.rx.clear();
+            for (char ch : std::string("\x1b[5n")) { s.byte(static_cast<uint8_t>(ch)); s.l.fahre(300000); s.holen(); }
+            s.l.fahre(5'000'000);
+            s.holen();
+            e.antwort = s.enthalt({0x1B, 0x5B, 0x34, 0x6E});
+            e.frei = s.enthalt({0x11});
+            s.text("ZWEI\r\n");
+            s.l.fahre(40'000'000);
+            e.fehler = s.l.m->memReadDebug(0x3872);
+        }
+        e.baender = static_cast<int>(k6311test::baender(s.l.m->druck().blatt(0)).size());
+        return e;
+    };
+    const auto ok = lauf(80, false);
+    EXPECT_FALSE(ok.dc4) << "80 Spalten passen";
+    EXPECT_EQ(ok.fehler & 0x08, 0);
+    const auto zu = lauf(83, true);
+    EXPECT_TRUE(zu.dc4) << "83 Spalten: Operationsfehler 3/4 -> DC4";
+    EXPECT_TRUE(zu.antwort) << "ESC [ 4 n";
+    EXPECT_TRUE(zu.frei) << "danach DC1";
+    EXPECT_EQ(zu.fehler & 0x0F, 0) << "Fehlerhalbbyte nach der Antwort zurueckgesetzt";
+    EXPECT_EQ(zu.baender, 9) << "6 Zeilen + Umbruchrest (3 Zeichen) + ENDE + ZWEI";
+}

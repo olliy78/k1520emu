@@ -49,7 +49,11 @@ public:
     int kopfX() const { return wagen_->position(); }                       ///< in Takten
     int kopfXPixel() const { return wagen_->position() * p_.x_je_takt; }   ///< in Blattpixeln
     /// Blattzeile der Nadel 1 bei der aktuellen Papierlage der Bahn.
-    int papierY(int bahn) const { return p_.rand_oben_y + papier(bahn).lage() * p_.pv_schritt_y; }
+    int papierY(int bahn) const
+    {
+        const int z = papier(bahn).lage() * p_.pv_schritt_y, n = p_.pv_schritt_nenner;
+        return p_.rand_oben_y + (z >= 0 ? z / n : -((-z + n - 1) / n));   // abrunden (Richtung minus unendlich), auch hinter Lage 0
+    }
     void blattLeeren();
 
 private:
