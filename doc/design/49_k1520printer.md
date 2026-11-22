@@ -482,3 +482,26 @@ Reihenfolge: nach dem laufenden `test-merge` (gemeinsames `build/`); danach erne
 **Stand WP9 (2026-11-14): fertig** — `data/drucker_roms.yaml` trägt die ROM-Daten als Intel-HEX (496 184 B, 19 Einträge, 5 per `daten_von`), erzeugt mit `tools/drucker_roms_bauen.py`; Kernleser `DruckerRomKatalog` (`core/machines/printer/`, Suchpfad Umgebung → `share/k1520emu` → `K1520_PRINTER_ROMS_DEFAULT` → `data/`), `rom=<Schlüssel|Alias>`,
 `romdatei=`/`rom_*.h` (außer ZG1)/`k6316_*.rom`/`rom_katalog.py`/ROM-Pfade in `app/paths.py`/Paketkopie der `.bin` entfallen, C-ABI `k1520_printer_rom_*`, Feld „EPROM“ aus der C-ABI, `yaml_lite` mit Blockskalar `|` (Ladezeit 3,1 ms), Wächter `DruckerRomKatalog.*` (unit), `py_drucker_rom_katalog`
 (u. a. Herkunft byteweise gegen die `.bin`, Kennung gegen den Namen, manipulierte Prüfsumme meldet Zeile und Eintrag), `YamlLite.Blockskalar_Literal`; alle Druckbild-Wächter unverändert grün.  Merkposten Nr. 38.
+
+## 13  K6311-Flusssteuerung und K6314 (Festlegung des Anwenders 2026-11-22, WP10/WP11)
+
+### 13.1  Befund
+
+* **K6311:** Das Handbuch liegt doch vor (`~/projects/robotron/Drucker/K6311_K6312_Manual.pdf`, Manual 69-260-0125, Oktober 1984; Texterkennung holprig).
+  Abschnitt 7.3 (V.24): Datenpuffer 160 B (K6312: 400 B), Protokolle **DTR / XON-XOFF / ETX-ACK** über DIL-Schalter (Block 2.x), ab Werk DTR (108 EIN nach dem
+  Einschalten, AUS bei fast vollem Puffer, EIN nach dem Leeren).  Der Emulator kennt am K6311 bisher keine DIL-Schalter und keine Flusssteuerung (Merkposten Nr. 34-37, 40:
+  „sendet nie DC1“ = Werksvorgabe DTR).  Weitere Quellen: PC-1715-Treiber `k6311.mac` (`~/projects/CPA/cpa_disk/cpa1715src/`, `~/projects/CPA_Workbench/src/pc_1715/`),
+  `V24K6311.COM` (KC-Club-Sammlung DISK121).  `doc/printer/README.md` („kein Handbuch“) ist zu berichtigen.
+* **K6314** (Breitversion des K6313, 136 Spalten, Programmnummern 4.xx/6.xx statt 3.xx/5.xx): ROM-Abzüge auf `https://robotron.webhop.net/docs/drucker/` (Hinweis des
+  Anwenders); Manual K6313/K6314 Teil 1-3 und Servicehandbuch liegen vor.  Unser K6313-Abzug `39246510` ist laut Kennung (4.65-3-92/10) bereits ein K6314-Programm [?].
+* **K6312** (Breitversion des K6311): kein Abzug vorhanden - nicht im Umfang, bis einer auftaucht.
+
+### 13.2  Arbeitspakete
+
+| AP | Inhalt | Agent |
+|---|---|---|
+| **WP10** | K6311: Abschnitt 7 des Handbuchs (V.24, IFSS, Schalter, Protokolle) aus dem PDF auswerten, gegen das ROM `12128062`/`13325212` prüfen (wo und wie liest die Firmware die Schalter, DTR/XON/ETX-ACK, Pufferschwellen), DIL-Schalter im Kern + Reiter *DIL-Schalter* (Werksvorgabe DTR), Wächter; danach Versuch an allen Rechner-Emulatoren und Handbuch-Tabelle wie beim K6313 | selbst (Opus), Teilstücke `cpp-coder` |
+| **WP11** | K6314: Abzüge von robotron.webhop.net holen (Herkunft + MD5 in `doc/EPROMS/K6314/README.md`, wie K6313/K6311), Kennungen/Programmzweige gegen die K6313-Abzüge vergleichen (`firmware_diff.md`), Unterschiede der Hardware aus Manual/Servicehandbuch (Wagenbreite, Spaltenzahl, Zeilenpuffer, DIL-Belegung) und aus dem ROM (Wagenendlage, Spaltengrenze) belegen; Umsetzung als Variante der Karte `K6313Ccb` (`Config::k6314`, breites Blatt im `Blattmodell`, eigener Typ in `typen.py`/C-ABI additiv, Katalogeinträge in `data/drucker_roms.yaml` über `tools/drucker_roms_bauen.py`), Orakel-Wächter (Selbsttest, 136-Spalten-Zeile, Zeilenumbruch), Handbuch/Merkposten.  Auch `39246510` einordnen. | **Sonnet 5.5**, eigenes Worktree |
+
+Reihenfolge: **WP10 vor WP11** - beide ändern die Karte `K6313Ccb` und `typen.py`; WP11 startet auf dem Stand nach WP10.  Regeln wie §7: Messung vor
+Behauptung, `[F]`/`[?]` kennzeichnen, keine Belegung ohne Beleg (Merkposten Nr. 35), je AP Doku + Test + Commit, `test-merge` am Ende.
