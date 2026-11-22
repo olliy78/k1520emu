@@ -520,11 +520,13 @@ im Kern dieselbe Karte mit anderem ROM läuft.
 
 **Oberfläche:** drei Auswahlfelder statt des einen Typfelds: *Grundgerät* → *Interface-Kassette* (nur die, die es für das Grundgerät gibt) →
 *Speicherkassette* (nur Abzüge, die zu Grundgerät UND Interface passen und im Emulator laufen; die Vorgabe je Kombination aus dem Katalog).
-Die bisherigen Typschlüssel (`k6313`, `k6313-ifss`, `sd1157`, …) werden zu Kombinationen und bleiben als Aliase für gespeicherte Konfigurationen lesbar.
+**Keine Rückwärtskompatibilität** (Anwender 2026-11-22: Entwicklungszweig, der Druckeremulator wurde nie ausgeliefert): die bisherigen
+Typschlüssel (`k6313`, `k6313-ifss`, `sd1157`, …), Konfigurationstext und Kern-Typnummern dürfen ersatzlos umgebaut werden; keine Aliase,
+kein Umzug alter `k1520printer.yaml` (unbekannter Inhalt → Vorgabe).
 
 | AP | Inhalt | Agent |
 |---|---|---|
-| **WP12** | Katalog `data/drucker_roms.yaml`: je Eintrag `grundgeraet`, `interface` (Liste), Speicherkassette (Platine/Größe/RAM) statt `typ`; Kern: Grundgerät + Interface als getrennte Konfiguration (`k1520_create_printer` additiv bzw. Konfigurationstext `geraet=`/`interface=`/`rom=`); `typen.py` nach Grundgerät gegliedert, Interface als Teil der Auswahl; GUI drei abhängige Auswahlfelder, Umzug alter Konfigurationen (`k1520printer.yaml`); Wächter (Katalogschema, Filterregel, Alias-Umzug, GUI); Handbuch. | nach WP11; Sonnet 5.5 |
+| **WP12** | Katalog `data/drucker_roms.yaml`: je Eintrag `grundgeraet`, `interface` (Liste), Speicherkassette (Platine/Größe/RAM) statt `typ`; Kern: Grundgerät + Interface als getrennte Konfiguration (`k1520_create_printer` frei umzubauen bzw. Konfigurationstext `geraet=`/`interface=`/`rom=`); `typen.py` nach Grundgerät gegliedert, Interface als Teil der Auswahl; GUI drei abhängige Auswahlfelder; Wächter (Katalogschema, Filterregel, GUI); Handbuch.  Alte Schlüssel/Typnummern ersatzlos. | nach WP11; Sonnet 5.5 |
 
 Reihenfolge: WP11 (K6314) zuerst, dann WP12 auf dessen Stand.  Offen [?]: SD 1157 (Schalterblock statt Kassette) und K6316 (Schnittstellenmodul
 mit eigenem ROM) passen in das Schema, sind aber anders gebaut – in WP12 so abbilden, dass die Oberfläche für sie dieselben drei Felder zeigt.
