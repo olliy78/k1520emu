@@ -109,7 +109,12 @@ public:
     //   nur Kanal B hinaus - der Host sah "Puffer voll" nie, ganze Zeilen gingen verloren (Ausdruck aus TP brach ab).
     //   RTS = Kanal A WR5 D1 (17-2, Halbduplex-Umschaltung 0777H).
     bool rts() const override { return v24_ && aktiv() && k_.sio_.channelA().rts(); }
-    bool dtr() const override { return v24_ && aktiv() && k_.sio_.channelA().dtr() && k_.sio_.channelB().dtr(); }
+    //   K6311 (WP10): nur Kanal A - DTR an (04CDH, Leerlauf 01C1H) / aus bei < 10 freien Plaetzen im 160-B-Ring (05A1H -> 05C7H) [F]; Kanal B
+    //   beschreibt das ROM 12128062 nie mit DTR, die UND-Verknuepfung des K6313 hielt die Leitung dort dauernd aus.
+    bool dtr() const override
+    {
+        return v24_ && aktiv() && k_.sio_.channelA().dtr() && (k_.cfg_.k6311 || k_.sio_.channelB().dtr());
+    }
     bool rtsHaeltEmpfang() const override { return false; }   // Empfangsbereitschaft = DTR bzw. DC1/DC3 (s. o.), RTS = Halbduplex
     void setzeEingaenge(bool cts, bool dsr, bool dcd) override
     {
@@ -173,7 +178,7 @@ NadeldruckParameter druckParameter(const K6313Ccb::Config& c)
 }  // namespace
 
 K6313Ccb::K6313Ccb(K1520Bus& bus, const Config& cfg)
-    : bus_(bus), cfg_(cfg), pe_(!cfg.papier_da), dil_(cfg.dil),
+    : bus_(bus), cfg_(cfg), pe_(!cfg.papier_da), dil_(cfg.dil), schalter_baud_(cfg.schalter_baud), schalter_format_(cfg.schalter_format),
       druck_(druckParameter(cfg), std::make_unique<SchrittWagen>(cfg.wagen), cfg.papier)
 {
     if (!cfg_.k6311 && cfg_.rom_extern.size() == ROM_ENDE_LANG) cfg_.lang = true;   // 16-KiB-Abzug: Speicherplan "lang"
@@ -358,6 +363,21 @@ void K6313Ccb::setDil(int paar, int n, bool ein)
     eingaengeSetzen();
 }
 
+void K6313Ccb::setDil6311(int i, bool ein)
+{
+    if (i < 0 || i >= DIL6311_ANZAHL) return;
+    uint8_t& b = i < 4 ? schalter_baud_ : schalter_format_;
+    const uint8_t m = static_cast<uint8_t>(1u << dil6311Bit(i));
+    b = ein ? static_cast<uint8_t>(b & ~m) : static_cast<uint8_t>(b | m);   // EIN = 0 [F: ROM 00AFH/00FAH]
+}
+
+bool K6313Ccb::dil6311(int i) const
+{
+    if (i < 0 || i >= DIL6311_ANZAHL) return false;
+    const uint8_t b = i < 4 ? schalter_baud_ : schalter_format_;
+    return !((b >> dil6311Bit(i)) & 1);
+}
+
 bool K6313Ccb::lampe(int nr) const
 {
     // K6311: Belegung von LON/ERR/Papierende unbekannt [?] -> nur Netz wird gemeldet
@@ -400,8 +420,8 @@ uint8_t K6313Ccb::ioRead(uint8_t port)
     else if (imBereich(port, P_PIO104)) r = pio104_.ioRead(chipPort(port - P_PIO104));
     // BCH-BFH: Centronics-PIO nicht bestueckt -> FFH (offener Bus).  K6311 (WP8e): BCH/BDH sind Schaltereingaenge [E: ROM 00AFH, 00FAH]; die
     // Firmware schreibt vorher Modus 3 / Maske FFH (alle Eingang) nach BEH/BFH [E: 009BH-00A1H], die Ausgabe ist damit ohne Wirkung.
-    else if (cfg_.k6311 && port == P_CENTRO)     r = cfg_.schalter_baud;
-    else if (cfg_.k6311 && port == P_CENTRO + 1) r = cfg_.schalter_format;
+    else if (cfg_.k6311 && port == P_CENTRO)     r = schalter_baud_;
+    else if (cfg_.k6311 && port == P_CENTRO + 1) r = schalter_format_;
     ketteNeu();
     return r;
 }

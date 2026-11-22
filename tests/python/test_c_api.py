@@ -470,7 +470,12 @@ def test_printer_sd1157_can_be_created_and_runs_its_rom():
         assert _lib.k1520_printer_lamp(h11, 3) == -1                                  # PE-Lampe: das ROM schreibt keine
         assert _lib.k1520_printer_key(h11, 21, 1) == 1 and _lib.k1520_printer_key(h11, 24, 1) == 1   # WP8f: Tasten ON LINE ... D105 A6
         assert _lib.k1520_printer_key(h11, 21, 0) == 1 and _lib.k1520_printer_key(h11, 25, 1) == 0
-        assert _lib.k1520_printer_switch_get(h11, 32) == -1 and _lib.k1520_printer_switch(h11, 32, 1) == 0   # keine DIL-Schalter
+        # WP10: DIL-Schalter S1.1..S1.4 = 32..35, S2.1..S2.8 = 36..43 (Manual K6311/K6312 Abschn. 7.3), 1 = EIN = Bit 0
+        assert _lib.k1520_printer_switch_get(h11, 44) == -1 and _lib.k1520_printer_switch(h11, 44, 1) == 0   # hinter S2.8 nichts
+        assert _lib.k1520_printer_switch_get(h11, 33) == 0           # schalter_baud BFH: S1.2 (Bit 7) = 1 = AUS
+        assert _lib.k1520_printer_switch_get(h11, 34) == 1           # S1.3 (Bit 6) = 0 = EIN -> 4800 Bd
+        assert _lib.k1520_printer_switch_get(h11, 42) == 0           # schalter_format 3FH: S2.7 (Bit 1) AUS
+        assert _lib.k1520_printer_switch(h11, 42, 1) == 1 and _lib.k1520_printer_switch_get(h11, 42) == 1
         assert _lib.k1520_printer_switch_get(h11, 3) == 1                             # Papier da (D104 A6 = 0)
         assert _lib.k1520_run(h11, 200_000) > 0
         for _ in range(100):                                                          # bis ON LINE (D105 A2): ~20 Mio. Takte
@@ -480,7 +485,10 @@ def test_printer_sd1157_can_be_created_and_runs_its_rom():
         assert _lib.k1520_printer_lamp(h11, 0) == 1 and _lib.k1520_printer_lamp(h11, 1) == 0   # ON LINE an, ERR aus
     finally:
         _lib.k1520_destroy(h11)
-    assert not _lib.k1520_create_printer(4, b"dil=0x3")                # K6313-Schluessel gilt nicht am K6311
+    h = _lib.k1520_create_printer(4, b"dil=0x430")                    # WP10: K6311-Schalter (S2.1, S2.2, S2.7 EIN)
+    assert h, _lib.k1520_last_init_error()
+    _lib.k1520_destroy(K1520Handle(h))
+    assert not _lib.k1520_create_printer(4, b"dil=x")                   # keine Zahl
     assert not _lib.k1520_create_printer(4, b"schalter_baud=300")      # > 255
     assert not _lib.k1520_create_printer(3, b"schalter_baud=1")        # nur am K6311
 

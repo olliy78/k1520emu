@@ -29,6 +29,9 @@ FAELLE = [
     ("k6316-v24", "xon", "rfc2217", "ifss"),
     ("k6316-v24", "dtr", "rfc2217", "ifss"),
     ("sd1157", "xon", "telnet", "ifss"),
+    ("k6311", "dtr", "rfc2217", "ifss"),    # WP10: Werkseinstellung DTR (S2.7 EIN)
+    ("k6311", "xon", "telnet", "ifss"),     # S2.7 AUS, S2.8 EIN
+    ("k6311-ifss", "xon", "telnet", "ifss"),
     pytest.param("sd1157", "dtr", "rfc2217", "v24", marks=pytest.mark.xfail(
         strict=True, reason="SD 1157 V.24: Gastverhalten des Abzugs - das DC3 bei vollem Puffer wird nie wieder zurueckgenommen "
                "(mb dc3 bleibt), der Puffer laeuft ueber, etwa alle 4 Zeilen fehlt ein Zeichen "

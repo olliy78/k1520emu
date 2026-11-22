@@ -451,6 +451,21 @@ K1520Handle k1520_create_printer(int typ, const char* konfig) {
                 g_init_error = "Drucker: " + key + " = " + val + " ist keine Zahl 0..255";
                 return nullptr;
             }
+        } else if (k6311 && key == "dil") {
+            // K6311: Maske der EIN-Schalter, Bit 0..3 = S1.1..S1.4, Bit 4..11 = S2.1..S2.8 (K6313Ccb::setDil6311); legt die zwoelf
+            // Schalterbits in BCH/BDH fest, die uebrigen Bits behalten ihren Wert
+            try {
+                const unsigned long m = std::stoul(val, nullptr, 0);
+                for (int i = 0; i < K6313Ccb::DIL6311_ANZAHL; ++i) {
+                    const int bit = K6313Ccb::dil6311Bit(i);
+                    uint8_t& b = i < 4 ? cfg.k6313.schalter_baud : cfg.k6313.schalter_format;
+                    const uint8_t mb = static_cast<uint8_t>(1u << bit);
+                    b = ((m >> i) & 1) ? static_cast<uint8_t>(b & ~mb) : static_cast<uint8_t>(b | mb);
+                }
+            } catch (const std::exception&) {
+                g_init_error = "Drucker: dil = " + val + " ist keine Zahl";
+                return nullptr;
+            }
         } else if (k6313 && !k6311 && key == "dil") {
             // Maske der geschlossenen DIL-Schalter, Bit 0 = 5-1, Bit 1 = 5-2, ... Bit 27 = 18-2 (K6313Ccb::dilIndex)
             try {
@@ -644,6 +659,10 @@ int k1520_printer_switch(K1520Handle h, int schalter, int wert) {
             st.setDil(5 + i / 2, 1 + i % 2, wert != 0);
             return 1;
         }
+        if (p->istK6311() && schalter >= K1520_PRINTER_SW_K6313_DIL_BASIS && schalter < K1520_PRINTER_SW_K6313_DIL_BASIS + K6313Ccb::DIL6311_ANZAHL) {
+            st.setDil6311(schalter - K1520_PRINTER_SW_K6313_DIL_BASIS, wert != 0);
+            return 1;
+        }
         if (schalter == K1520_PRINTER_SW_PAPIER) { st.setPapierDa(wert != 0); return 1; }   // K6311: D104 A6 [?]
         return 0;
     }
@@ -691,6 +710,8 @@ int k1520_printer_switch_get(K1520Handle h, int schalter) {
             const int i = schalter - K1520_PRINTER_SW_K6313_DIL_BASIS;
             return st.dil(5 + i / 2, 1 + i % 2) ? 1 : 0;
         }
+        if (p->istK6311() && schalter >= K1520_PRINTER_SW_K6313_DIL_BASIS && schalter < K1520_PRINTER_SW_K6313_DIL_BASIS + K6313Ccb::DIL6311_ANZAHL)
+            return st.dil6311(schalter - K1520_PRINTER_SW_K6313_DIL_BASIS) ? 1 : 0;
         return schalter == K1520_PRINTER_SW_PAPIER ? (st.papierDa() ? 1 : 0) : -1;
     }
     if (p->istK6316()) {

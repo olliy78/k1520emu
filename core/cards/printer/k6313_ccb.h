@@ -97,11 +97,15 @@ public:
         /// `schalter_baud`/`schalter_format` (Eingangs-PIO der V.24-Platte, Quelle der Bits unbekannt [?]); Wagen, Papiermotor, Nadeln, Tasten, Papierende und
         /// Lampen ON LINE/ERR sind nach Nr. 35 des Merkpostens belegt (die K6313-Belegung gilt dort nachweislich nicht); Bedienfeld siehe `setTaste`/`lampe`.
         bool k6311 = false;
-        /// BCH (nur K6311): Bit 5/6 waehlen den Teiler, Bit 7 = 0 verdoppelt ihn; FFH = 9600 Bd [E: ROM 00AFH-00CCH, Quelle der Bits [?]].
+        /// BCH (nur K6311) = DIL-Block S1 der V.24-Kassette (Manual K6311/K6312 Abschn. 7.3, Tabelle 1): S1.2/S1.3/S1.4 = Bit 7/6/5, EIN = 0
+        /// [F: ROM 00AFH-00CCH waehlt daraus den CTC-Teiler, alle acht Zeilen der Tabelle 1 stimmen; 011xxxxxB = externer Takt, x1-Modus 011DH].
+        /// S1.1 ist laut Handbuch unbelegt (hier Bit 4 [?]), Bit 3..0 = Option S3 [?].  FFH = alle AUS = 9600 Bd.
         uint8_t schalter_baud = 0xFF;
-        /// BDH (nur K6311): Bit 7 = 1: 7, 0: 8 Datenbits; Bit 6 = 1: Paritaet; Bit 5 = 1: ungerade; Bit 3 = 1: 1 Stopbit [E: ROM 00FAH-0161H].
-        /// Vorgabe 3FH = 8 Bit, keine Paritaet, 1 Stopbit (Annahme des Emulators [?], kein Auslieferungszustand).
-        uint8_t schalter_format = 0x3F;
+        /// BDH (nur K6311) = DIL-Block S2 (Manual Abschn. 7.3): S2.n = Bit (8 - n), EIN = 0 [F: ROM 00FAH-016BH]: S2.1 EIN = 8 Datenbits,
+        /// S2.2 EIN = ohne Paritaet, S2.3 EIN = gerade, S2.4/S2.5 = Stoppbits (Tabelle 2), S2.6 EIN = Halbduplex (RTS aus, WR5 Bit 1),
+        /// S2.7 EIN = DTR-Protokoll, sonst S2.8 EIN = XON/XOFF, AUS = ETX/ACK.  Vorgabe 3DH = Werkseinstellung DTR (Handbuch), dazu
+        /// 9600 Bd 8N1 (die Stellung der uebrigen Schalter ab Werk ist im Handbuch nicht lesbar [?]).
+        uint8_t schalter_format = 0x3D;
         uint8_t ram_fill = 0x00;
         int  wagen_start = 400;                    ///< Startlage des Wagens (Halbschritte)
         NadeldruckParameter druck;                 ///< Raster/Nadeln: Platzhalter der K6316-Werte [?], WP8d
@@ -208,6 +212,12 @@ public:
     void setPapierDa(bool da);
     bool papierDa() const { return !pe_; }
     void setDil(int paar, int n, bool ein);
+    /// K6311: DIL-Schalter i = 0..3 (S1.1..S1.4), 4..11 (S2.1..S2.8), true = EIN (BCH/BDH-Bit = 0); siehe Config::schalter_baud/_format.
+    static constexpr int DIL6311_ANZAHL = 12;
+    /// Bitlage des K6311-Schalters i in BCH (i < 4) bzw. BDH: S1.1 = Bit 4 [?: laut Handbuch unbelegt], S1.2..S1.4 = Bit 7..5, S2.n = Bit (8 - n).
+    static constexpr int dil6311Bit(int i) { return i < 4 ? (i == 0 ? 4 : 8 - i) : 11 - i; }
+    void setDil6311(int i, bool ein);
+    bool dil6311(int i) const;
     bool dil(int paar, int n) const { return paar >= 5 && paar <= 18 && n >= 1 && n <= 2 && ((dil_ >> dilIndex(paar, n)) & 1); }
     uint32_t dilMaske() const { return dil_; }
 
@@ -261,6 +271,8 @@ private:
     std::array<bool, 4> taste_{};
     bool pe_;
     uint32_t dil_;
+    uint8_t schalter_baud_;     ///< K6311: BCH (S1), zur Laufzeit stellbar
+    uint8_t schalter_format_;   ///< K6311: BDH (S2)
 
     Nadeldruckwerk druck_;
     uint16_t nadeln_aktiv_ = 0;

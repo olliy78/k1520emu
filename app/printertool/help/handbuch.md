@@ -261,9 +261,25 @@ druckt der Rest beim Wechsel nach OFF LINE.
 ### K6311
 
 Tasten: **ON/OFF LINE**, **TEST**, **PAPIER ▲**, **PAPIER ▼**, *Papier da*; Lampen *POW*,
-*ON LINE*, *ERR*. DIL-Schalter gibt es nicht; Baudrate und Datenformat belegt der Emulator mit
-Vorgaben (V.24: 9600 Bd, 8 Bit, keine Parität, ein Stoppbit; IFSS: 9600 Bd, 7 Bit, Parität
-ungerade, ein Stoppbit).
+*ON LINE*, *ERR*.
+
+**DIL-Schalter (nur V.24).** Die V.24-Kassette hat zwei Schalterblöcke, beschrieben im Manual K6311/K6312
+(Abschnitt 7.3); sie stehen unter *Einstellungen ▸ DIL-Schalter*:
+
+| Schalter | AUS | EIN |
+|---|---|---|
+| S1.2–S1.4 | Baudrate nach Tabelle 1 (alle AUS = 9600 Bd) | |
+| S2.1 | 7 Datenbits | 8 Datenbits |
+| S2.2 | mit Paritätsprüfung | ohne Paritätsprüfung |
+| S2.3 | ungerade Parität | gerade Parität |
+| S2.4/S2.5 | Stoppbits nach Tabelle 2 (S2.5 AUS = 1 Stoppbit) | |
+| S2.6 | Duplex (RTS EIN) | Halbduplex |
+| S2.7 | Protokoll nach S2.8 | **DTR-Protokoll** |
+| S2.8 | ETX/ACK-Protokoll | XON/XOFF-Protokoll |
+
+Vorgabe ist die Werkseinstellung **DTR** (S2.7 EIN), dazu 9600 Bd 8N1 (S2.1, S2.2 EIN). Der Puffer fasst 160 Zeichen; DTR
+geht bzw. DC3 kommt, wenn nur noch 10 Zeichen hineinpassen, DTR bzw. DC1 wieder bei leerem Puffer. Die IFSS-Kassette hat
+keine Schalter: fest 9600 Bd, 7 Bit, ungerade Parität, ein Stoppbit, XON/XOFF.
 
 | Bedienung | Wirkung |
 |-----------|---------|

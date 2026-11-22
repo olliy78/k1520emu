@@ -92,7 +92,7 @@ TEST(K6311Modul, BchBdhWerdenVomRomAlsBaudUndFormatSchalterAusgewertet)
     // Auswertung im ROM (00AFH-00CCH Baud, 00FAH-0161H Format) [E]; dass dort DIL-Schalter einer V.24-Platte liegen, ist [?].
     struct F { uint8_t bc, bd; uint32_t baud; uint8_t daten, par; };
     const F faelle[] = {
-        {0xFF, 0x3F, 9600, 8, 0},   // Vorgabe des Emulators
+        {0xFF, 0x3D, 9600, 8, 0},   // Vorgabe = Werkseinstellung DTR (WP10)
         {0xBF, 0x3F, 4800, 8, 0},   // Bit 5 = 1, Bit 6 = 0, Bit 7 = 1: Zeitkonstante 2
         {0x3F, 0x3F, 2400, 8, 0},   // Bit 7 = 0 verdoppelt: 4
         {0xDF, 0x3F, 1200, 8, 0},   // Bit 5 = 0, Bit 6 = 1: 8
@@ -112,6 +112,59 @@ TEST(K6311Modul, BchBdhWerdenVomRomAlsBaudUndFormatSchalterAusgewertet)
         EXPECT_EQ(fm.daten, f.daten) << std::hex << int(f.bd);
         EXPECT_EQ(fm.paritaet, f.par) << std::hex << int(f.bd);
     }
+}
+
+TEST(K6311Dil, SchalterS1UndS2LiegenWieImHandbuchAufBchUndBdh)
+{
+    // Manual K6311/K6312 Abschn. 7.3 (WP10): S1.2/S1.3/S1.4 = BCH Bit 7/6/5, S2.n = BDH Bit (8 - n), EIN = 0 [F: ROM 00AFH, 00FAH].
+    // Tabelle 1 des Handbuchs (Baud) und S2.1-S2.3 (Datenbits/Paritaet) gegen das, was die Firmware in die SIO schreibt.
+    struct F { int ein[3]; uint32_t baud; };   // S1.2, S1.3, S1.4 (1 = EIN)
+    const F tab1[] = {{{0, 0, 0}, 9600}, {{0, 1, 0}, 4800}, {{1, 1, 0}, 2400}, {{0, 0, 1}, 1200},
+                      {{1, 0, 1}, 600},  {{0, 1, 1}, 300},  {{1, 1, 1}, 150}};
+    for (const F& f : tab1) {
+        Lauf l;
+        for (int k = 0; k < 3; ++k) l.st().setDil6311(1 + k, f.ein[k] != 0);
+        l.m->powerOn();
+        l.fahre(3'000'000);
+        EXPECT_EQ(format(l).baud_nenn, f.baud) << f.ein[0] << f.ein[1] << f.ein[2];
+    }
+    Lauf l;                                    // Vorgabe: 9600 Bd 8N1, DTR
+    EXPECT_TRUE(l.st().dil6311(4));            // S2.1 EIN = 8 Datenbits
+    EXPECT_TRUE(l.st().dil6311(5));            // S2.2 EIN = ohne Paritaet
+    EXPECT_TRUE(l.st().dil6311(10));           // S2.7 EIN = DTR-Protokoll (Werkseinstellung laut Handbuch)
+    l.st().setDil6311(4, false);               // S2.1 AUS = 7 Bit
+    l.st().setDil6311(5, false);               // S2.2 AUS = mit Paritaet
+    l.m->powerOn();
+    l.fahre(3'000'000);
+    EXPECT_EQ(format(l).daten, 7);
+    EXPECT_EQ(format(l).paritaet, 1);          // S2.3 AUS = ungerade
+}
+
+TEST(K6311Dil, DtrProtokollNimmtDtrBeiFastVollemPufferZurueckUndGibtEsLeerWieder)
+{
+    // Werkseinstellung DTR (S2.7 EIN): DTR an im Leerlauf (01C1H -> 04CDH), aus bei < 10 freien Plaetzen im 160-B-Ring (05A1H -> 05C7H) [F].
+    // Die V.24-Leitung DTR ist am K6311 allein Kanal A (WR5 D7); die UND-Verknuepfung mit Kanal B gilt nur am K6313 (WP10).
+    Lauf l;
+    auto& w = l.m->serialHub()->wandler(1);
+    w.anbinden();
+    l.fahre(4'000'000);   // Anlauf samt Wagen-Synchronisation: DTR kommt nach ~2,5 Mio. Takten (Leerlaufschleife 01C1H)
+    auto& a = l.st().serialAnschluss(true);
+    ASSERT_TRUE(a.dtr()) << "bereit nach dem Anlauf";
+    bool gefallen = false;
+    std::string text;
+    for (int i = 0; i < 6; ++i) text += std::string(70, 'A' + i) + "\r\n";
+    size_t pos = 0;
+    for (int n = 0; n < 4000 && pos < text.size(); ++n) {
+        if (a.dtr() && w.fernFrei() > 0) {
+            const uint8_t b = static_cast<uint8_t>(text[pos++]);
+            w.fernGib(&b, 1);
+        }
+        l.fahre(1100);   // ~ eine Zeichenzeit bei 9600 Bd
+        gefallen = gefallen || !a.dtr();
+    }
+    EXPECT_TRUE(gefallen) << "DTR faellt, sobald der Puffer fast voll ist";
+    l.fahre(80'000'000);
+    EXPECT_TRUE(a.dtr()) << "nach dem Leeren wieder bereit";
 }
 
 TEST(K6311Modul, RomByte27F7WirdInDreiRamZellenKopiert)

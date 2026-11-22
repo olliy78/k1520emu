@@ -338,8 +338,43 @@ K6313_IFSS = Typbeschreibung(schluessel="k6313-ifss", titel="K6313 (IFSS)", kern
 
 # ── K6311 (WP8e/WP8f, Entwurf 49 §11): KEIN Schaltplan - Hardware nur aus dem ROM 12128062 erschlossen [?] ───────────────────────────
 # Die Karte ist die des K6313 (E/A 7CH-FBH), die Belegung der Bits aber eine andere (Merkposten drucker.md Nr. 34/35): vier Tasten (ON LINE an D104 A2,
-# drei weitere an D105 A4-A6), Lampen ON LINE (D105 A2) und ERR (D105 A3), Papierende-Sensor D104 A6; KEINE DIL-Schalter (Baud/Format kommen ueber BCH/BDH).
+# drei weitere an D105 A4-A6), Lampen ON LINE (D105 A2) und ERR (D105 A3), Papierende-Sensor D104 A6; DIL-Schalter S1/S2 der V.24-Kassette an BCH/BDH
+# (Manual K6311/K6312 Abschn. 7.3, WP10).
 # Das Druckbild stimmt Punkt fuer Punkt mit dem Zeichengenerator im ROM ueberein; die Zuordnung der Bits ist erschlossen.
+#: DIL-Schalter der V.24-Kassette des K6311 (Manual K6311/K6312, Okt. 1984, Abschn. 7.3, Tabellen 1 und 2): Kern-ID 32 + i, i = 0..3 S1.1..S1.4,
+#: 4..11 S2.1..S2.8.  Die Firmware liest S1 an BCH und S2 an BDH, EIN = 0 [F: ROM 12128062, 00AFH-00CCH und 00FAH-016BH].
+_K6311_DIL_ID = {f"S1.{n}": 31 + n for n in range(1, 5)} | {f"S2.{n}": 35 + n for n in range(1, 9)}
+_K6311_BELEG = "Manual K6311/K6312 Abschn. 7.3; ausgewertet im ROM 12128062 bei 00FAH-016BH (BDH) [F]."
+
+
+def _k6311_einzeln(nr: str, funktion: str, aus: str = "", an: str = "", tipp: str = _K6311_BELEG) -> DilSchalter:
+    return DilSchalter(nr, funktion, aus, an, _K6311_DIL_ID[nr], tipp)
+
+
+_K6311_DIL = (
+    _k6311_einzeln("S1.1", "unbelegt", tipp="Manual: unbelegt.  Im ROM nicht ausgewertet."),
+    DilGruppe("Baudrate", (("S1.2", 33), ("S1.3", 34), ("S1.4", 35)), (
+        ("9600 Baud", (_A, _A, _A)), ("4800 Baud", (_A, _E, _A)), ("2400 Baud", (_E, _E, _A)), ("1200 Baud", (_A, _A, _E)),
+        ("600 Baud", (_E, _A, _E)), ("300 Baud", (_A, _E, _E)), ("150 Baud", (_E, _E, _E)), ("extern (Takt 114/115)", (_E, _A, _A))),
+              tipp="Manual Tabelle 1; das ROM waehlt daraus den CTC-Teiler (00AFH-00CCH), externer Takt = x1-Takt der SIO (011DH) [F]."),
+    _k6311_einzeln("S2.1", "Datenbits", "7", "8"),
+    _k6311_einzeln("S2.2", "Parität", "mit Paritätsprüfung", "ohne Paritätsprüfung"),
+    _k6311_einzeln("S2.3", "Parität", "ungerade", "gerade"),
+    DilGruppe("Stoppbits", (("S2.4", 39), ("S2.5", 40)), (
+        ("1 Stoppbit", (_X, _A)), ("1,5 Stoppbits", (_A, _E)), ("2 Stoppbits", (_E, _E))),
+              tipp="Manual Tabelle 2 (S2.5 AUS = 1 Stoppbit, gleich wie S2.4 steht) [F: 010FH-0119H]."),
+    _k6311_einzeln("S2.6", "Betriebsart", "Duplex", "Halbduplex",
+                   "Manual: Duplex = Leitung 105 (RTS) EIN, Halbduplex = Uebertragungsrichtung ueber 105/106.  ROM: S2.6 AUS setzt RTS (WR5 Bit 1, 0161H) [F]."),
+    _k6311_einzeln("S2.7", "Protokoll", "Schalter S2.8 wirksam", "DTR-Protokoll",
+                   "Manual: ab Werk DTR (S2.7 EIN): Leitung 108 (DTR) EIN = bereit, AUS, wenn nur noch 10 Zeichen in den Puffer passen.  "
+                   "Fuer XON/XOFF S2.7 AUS und S2.8 EIN."),
+    _k6311_einzeln("S2.8", "Protokoll (bei S2.7 AUS)", "ETX/ACK", "XON/XOFF",
+                   "Manual: XON (DC1) nach dem Einschalten und bei leerem Puffer, XOFF (DC3), wenn nur noch 10 Zeichen in den Puffer passen."),
+)
+#: Werkseinstellung DTR (Manual: "Vom Hersteller wird DTR-Protokoll eingestellt"), dazu 9600 Bd 8N1 (S2.1, S2.2 EIN) wie die Rechner; die Stellung der
+#: uebrigen Schalter ab Werk ist im Handbuch nicht lesbar [?].  Gleich der Kernvorgabe BCH = FFH, BDH = 3DH.
+_K6311_DIL_VORGABE = (1 << 4) | (1 << 5) | (1 << 10)
+
 _K6311_BASIS = dict(
     tasten=(
         Taste("t1", "ON/OFF LINE", "Taste ON/OFF LINE (D104 A2, aktiv low): schaltet zwischen ON LINE und OFF LINE um (Lampe ON LINE).  "
@@ -367,7 +402,8 @@ _K6311_BASIS = dict(
                   "ueberein.  Nicht nachgebildet: Centronics, Summer; Fettdruck/Unterstreichen sind nicht gegen ein Orakel geprueft.",
 )
 K6311 = Typbeschreibung(schluessel="k6311", titel="K6311 (V.24) - Hardware erschlossen [?]", kern_maschine="k6311", schnittstelle_fest="v24",
-                        **_K6311_BASIS)
+                        **{**_K6311_BASIS, "dil_belegung": _K6311_DIL, "dil_basis": 32, "dil_anzahl": 12,
+                           "dil_vorgabe": _K6311_DIL_VORGABE})
 #: IFSS (WP8g): nur der Abzug 13325212 (8 KiB, Daten ueber SIO-Kanal B); Selbsttest/Text stimmen mit dem Zeichengenerator im ROM ueberein.
 K6311_IFSS = Typbeschreibung(schluessel="k6311-ifss", titel="K6311 (IFSS) - Hardware erschlossen [?]", kern_maschine="k6311-ifss",
                              schnittstelle_fest="ifss", **_K6311_BASIS)
@@ -421,8 +457,10 @@ def konfig_text(schnittstelle: str = "ifss", rom: str = "", beschreibung: Option
     ``rom`` ist Schluessel oder Alias eines Katalogeintrags des Typs (Kern: ``rom=``); leer = Vorgabe des Typs.
     Ein Komma im Wert trennt die Liste und ist nicht darstellbar (wird weggelassen)."""
     zusatz = f",rom={rom}" if rom and "," not in rom else ""
-    if beschreibung is not None and beschreibung.schluessel in ("k6311", "k6311-ifss"):
-        return zusatz[1:]   # nur rom=; BCH/BDH (schalter_baud/schalter_format) haben Vorgaben im Kern
+    if beschreibung is not None and beschreibung.schluessel == "k6311-ifss":
+        return zusatz[1:]   # nur rom=; der IFSS-Abzug 13325212 liest keine Schalter (fest 9600 Bd 7O1)
+    if beschreibung is not None and beschreibung.schluessel == "k6311":
+        return f"dil={int(dil) & ((1 << beschreibung.dil_anzahl) - 1)}{zusatz}"   # S1/S2 der V.24-Kassette
     if beschreibung is not None and beschreibung.schluessel in ("k6313", "k6313-ifss"):
         return f"dil={int(dil) & ((1 << beschreibung.dil_anzahl) - 1)}{zusatz}"
     if beschreibung is not None and beschreibung.betriebsart_id is not None:

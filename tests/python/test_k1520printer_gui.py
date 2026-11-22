@@ -556,8 +556,10 @@ def test_k6311_typwahl_zeigt_tasten_und_lampen_und_den_hinweis_erschlossen(fenst
     assert "PE" not in b._lampen            # das ROM schreibt keine PE-Lampe: nicht angezeigt statt geraten
     for n in ("t1", "t2", "t3", "t4", "papier"):
         assert b.knopf(n) is not None
-    assert not fenster.beschreibung.dil_belegung     # keine DIL-Schalter (Baud/Format ueber BCH/BDH)
-    assert not fenster.reiter.isTabVisible(fenster.reiter.indexOf(fenster.einst_dil))
+    # WP10: DIL-Schalter S1/S2 der V.24-Kassette (Manual Abschn. 7.3), Werkseinstellung DTR (S2.7 EIN), 9600 Bd 8N1
+    assert fenster.beschreibung.dil_belegung
+    assert fenster.reiter.isTabVisible(fenster.reiter.indexOf(fenster.einst_dil))
+    assert fenster.emu.printer_switch_get(42) == 1 and fenster.emu.printer_switch_get(43) == 0   # S2.7 EIN, S2.8 AUS
     assert "erschlossen" in b.hinweise.text() and "Punkt fuer Punkt" in b.hinweise.text()
     lauf(fenster, 3000, schritt=20000, aktualisieren_jeden=100)
     assert fenster.emu.printer_lamp(K.DRUCKER_LAMPE_POW) == 1

@@ -290,7 +290,8 @@ K1520_API K1520Handle k1520_create_mc80(int variante, const char* konfig);
  *                K6316: `betriebsart` (`aufwickeln` | `schneiden` | `endlos`), `dil` (Maske der geschlossenen
  *                DIL-Schalter, Bit 0 = S11 ... Bit 15 = S26).
  *                K6313: `dil` (Maske, Bit 0 = 5-1, Bit 1 = 5-2, ... Bit 27 = 18-2).
- *                K6311: `schalter_baud`, `schalter_format` (Bytes an BCH/BDH, 0..255).
+ *                K6311: `dil` (Maske der EIN-Schalter: Bit 0..3 = S1.1..S1.4, Bit 4..11 = S2.1..S2.8; Vorgabe = Werkseinstellung DTR,
+ *                9600 Bd 8N1) oder roh `schalter_baud`, `schalter_format` (Bytes an BCH/BDH, 0..255, EIN = Bit 0).
  *                Unbekannte Schluessel/Werte → NULL, Grund in k1520_last_init_error.
  * k1520_machine_type() = 7.  `k1520_create(K1520_MACHINE_PRINTER)` = SD 1157/264.
  */
@@ -332,6 +333,7 @@ K1520_API K1520Handle k1520_create_printer(int typ, const char* konfig);
 #define K1520_PRINTER_SW_BELEG_UNTEN  7   /* 1 = Papier vor der unteren Lichtschranke (FSU) */
 #define K1520_PRINTER_SW_DIL_BASIS    16  /* K6316: DIL-Schalter S11..S26 = 16..31, 1 = Ein (geschlossen) */
 /* nur K6313: DIL-Schalter 5-1, 5-2, 6-1 ... 18-2 = 32..59 (Index (paar-5)*2 + (n-1)), 1 = ON; ausserdem SW_PAPIER */
+/* nur K6311 (V.24-Kassette): S1.1..S1.4 = 32..35, S2.1..S2.8 = 36..43, 1 = EIN (Manual K6311/K6312 Abschn. 7.3) */
 #define K1520_PRINTER_SW_K6313_DIL_BASIS 32
 /* nur SD 1157 (Schalter am Geraet, die die Firmware liest): */
 #define K1520_PRINTER_SW_FORMULAR1    8   /* Formularlaenge Bahn 1 (BCH.5..4): 0 = 4", 1 = 6", 2 = 8", 3 = 12" */

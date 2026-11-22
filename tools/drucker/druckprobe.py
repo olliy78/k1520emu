@@ -55,7 +55,9 @@ DC1, DC3, DC4 = 0x11, 0x13, 0x14
 #: K6313: 17-1 ON = XON/XOFF (Bit (17-5)*2 = 24), sonst DTR.  K6316 V.24: S17 = XON/XOFF (Bit 6) und S18 = Vollduplex (Bit 7):
 #: ohne S18 wartet das V.24-ROM vor jedem DC1/DC3 nach gesetztem RTS auf eine CTS-Aenderung (Halbduplex, 1984H-1999H) - ein
 #: Rechner am Nullmodem antwortet darauf nicht, der Drucker bliebe stehen.
-XON_BIT = {"k6313": 1 << 24, "k6313-ifss": 1 << 24, "k6316-v24": (1 << 6) | (1 << 7), "k6316-ifss": 0}
+XON_BIT = {"k6313": 1 << 24, "k6313-ifss": 1 << 24, "k6316-v24": (1 << 6) | (1 << 7), "k6316-ifss": 0, "k6311": 1 << 11}
+#: Bits, die das DTR-Protokoll zusaetzlich SETZT (und XON/XOFF loescht): K6311 S2.7 EIN = DTR, AUS = S2.8 entscheidet (Manual Abschn. 7.3).
+DTR_BIT = {"k6311": 1 << 10}
 
 
 @dataclass
@@ -259,8 +261,8 @@ def intern(a, daten: bytes, protokoll) -> Ergebnis:
     if a.fluss == "dtr" and a.transport != "rfc2217":
         raise SystemExit("DTR braucht --transport rfc2217 (Telnet uebertraegt keine Leitungen)")
     dil = b.dil_vorgabe
-    xbit = XON_BIT.get(a.typ, 0)
-    dil = (dil | xbit) if a.fluss == "xon" else (dil & ~xbit)
+    xbit, dbit = XON_BIT.get(a.typ, 0), DTR_BIT.get(a.typ, 0)
+    dil = ((dil | xbit) & ~dbit) if a.fluss == "xon" else ((dil & ~xbit) | dbit)
     if a.dil:
         dil |= int(a.dil, 0)
     emu = K.K1520Emulator(machine=b.kern_maschine,
