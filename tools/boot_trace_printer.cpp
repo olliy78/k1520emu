@@ -64,15 +64,15 @@ const char* portName(uint8_t p, int fam = 0) {   // fam: 0 SD 1157, 1 K6316, 2 K
 
 }  // namespace
 
-int bootTraceSd1157(const K8915TraceOpts& o, const prnlst::Listing& prn, int k6316)
+int bootTraceSd1157(const K8915TraceOpts& o, const prnlst::Listing& prn, const std::string& geraet, const std::string& interface)
 {
+    using T = PrinterMachine::Config::Typ;
     PrinterMachine::Config cfg;
-    const bool k13 = k6316 >= 3;   // gleiche Karte K6313Ccb: 3 = K6313 (WP8c), 4 = K6311 (WP8e, Hardware erschlossen [?]), 5/6 = IFSS-Fassungen (WP8g)
-    if (k6316 == 5) cfg.typ = PrinterMachine::Config::Typ::K6313_Ifss;
-    else if (k6316 == 6) cfg.typ = PrinterMachine::Config::Typ::K6311_Ifss;
-    else if (k6316 == 4) cfg.typ = PrinterMachine::Config::Typ::K6311_V24;
-    else if (k6316 == 3) cfg.typ = PrinterMachine::Config::Typ::K6313_V24;
-    else if (k6316) cfg.typ = k6316 == 2 ? PrinterMachine::Config::Typ::K6316_V24 : PrinterMachine::Config::Typ::K6316_Ifss;
+    std::string fehler;
+    if (!PrinterMachine::typAus(geraet, interface, cfg.typ, fehler)) { fprintf(stderr, "FEHLER: %s\n", fehler.c_str()); return 2; }
+    if (cfg.typ == T::Sd1157_264 && interface == "v24") cfg.sd1157.schnittstelle = Sd1157Steuerung::Config::Schnittstelle::V24;
+    const bool k13 = geraet == "k6313" || geraet == "k6314" || geraet == "k6311";   // gleiche Karte K6313Ccb (WP8c/e/g, WP11)
+    const bool k6316 = geraet == "k6316";
     if (!o.rom_path.empty()) {   // --rom <Datei>: ROM-Satz statt des eingebetteten (K6313/K6316)
         std::vector<uint8_t> d;
         if (FILE* f = fopen(o.rom_path.c_str(), "rb")) {
@@ -82,11 +82,11 @@ int bootTraceSd1157(const K8915TraceOpts& o, const prnlst::Listing& prn, int k63
         if (d.empty()) { fprintf(stderr, "FEHLER: --rom '%s' nicht lesbar\n", o.rom_path.c_str()); return 2; }
         (k13 ? cfg.k6313.rom_extern : k6316 ? cfg.k6316.rom_extern : cfg.sd1157.rom_extern) = std::move(d);
     }
-    if ((k6316 == 3 || k6316 == 5) && o.dil >= 0) cfg.k6313.dil = static_cast<uint32_t>(o.dil);
+    if ((geraet == "k6313" || geraet == "k6314") && o.dil >= 0) cfg.k6313.dil = static_cast<uint32_t>(o.dil);
     PrinterMachine m(cfg);
     // Je Geraet eine Steuerung: `sd` (SD 1157), `k6` (K6316) bzw. `k3` (K6313); gemeinsam sind CPU, Druckwerk und SIO-Mitschrift.
-    Sd1157Steuerung* sd = k6316 ? nullptr : &m.sd1157();
-    K6316Steuerung*  k6 = (k6316 == 1 || k6316 == 2) ? &m.k6316() : nullptr;
+    Sd1157Steuerung* sd = (k6316 || k13) ? nullptr : &m.sd1157();
+    K6316Steuerung*  k6 = k6316 ? &m.k6316() : nullptr;
     K6313Ccb*        k3 = k13 ? &m.k6313() : nullptr;
     auto sioAus = [&](int kanal) -> const std::string& { return sd ? sd->sioAusgabe(kanal) : k3 ? k3->sioAusgabe(kanal) : k6->sioAusgabe(kanal); };
     auto lampeOn = [&]() { return sd ? sd->lampeOnline() : k3 ? k3->lampe(1) : k6->lampe(5); };
@@ -359,10 +359,10 @@ int bootTraceSd1157(const K8915TraceOpts& o, const prnlst::Listing& prn, int k63
     }
     if (o.json) {
         fprintf(stderr,
-            "{\"machine\":\"%s\",\"stall\":%s,\"cycles\":%llu,\"final_pc\":\"0x%04X\","
+            "{\"machine\":\"%s\",\"interface\":\"%s\",\"stall\":%s,\"cycles\":%llu,\"final_pc\":\"0x%04X\","
             "\"online_lampe\":%s,\"fehler_lampe\":%s,\"wagen\":%d,\"lauf\":%s,"
             "\"instr\":%llu,\"events\":%ld,\"ints\":%ld,",
-            k6316 == 6 ? "k6311-ifss" : k6316 == 5 ? "k6313-ifss" : k6316 == 4 ? "k6311" : k6316 == 3 ? "k6313" : k6316 ? (k6316 == 2 ? "k6316-v24" : "k6316") : "sd1157", stillstand ? "true" : "false", (unsigned long long)cycles, m.cpuPC(),
+            geraet.c_str(), interface.c_str(), stillstand ? "true" : "false", (unsigned long long)cycles, m.cpuPC(),
             lampeOn() ? "true" : "false", lampeErr() ? "true" : "false",
             druck.wagen().position(), druck.wagen().laeuft() ? "true" : "false",
             (unsigned long long)instr, ev_total, ints);

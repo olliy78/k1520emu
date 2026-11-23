@@ -1,0 +1,8 @@
+# k1520dbg mit Drucker = Grundgeraet + Interface-Kassette (WP12): --machine k6311 --interface ifss legt den K6311 mit IFSS-Kassette an.
+tool:    k1520dbg
+run:     --machine k6311 --interface ifss
+stdin:
+  quit
+timeout: 60
+exit:    0
+expect:  Maschine K6311 (IFSS)

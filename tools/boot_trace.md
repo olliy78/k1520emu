@@ -454,3 +454,9 @@ eines Treibers `--watchio 0xE0,0xE4`.
   Terminal auf der Leitung XB5 gesendet hat (beginnt mit dem 00H des Starts).  `-c` = Grenze in Z8-Takten
   (Vorgabe 2 s = 7 372 800), `--json` mit `meldung`, `keys_typed`, `sent`, `row0`.  Exit 0 = Meldung da, alle
   Tasten getippt.  Wächter `bt_p8000_terminal`, `bt_p8000_konsole_original`.
+
+## Drucker (`--machine sd1157|k6316|k6313|k6314|k6311 --interface v24|ifss`)
+
+Drucker = Grundgerät + Interface-Kassette (Entwurf 49 §14, WP12).  `--interface` (Vorgabe `v24`) wählt die Kassette, beim SD 1157
+den Schalterblock; `--rom <Datei>` ersetzt den Abzug, `--dil` setzt beim K6313/K6314 die DIL-Maske.  Der Lauf endet an der
+Leerlaufschleife der Firmware (Exit 0); `--json` nennt `"machine"` und `"interface"`.  Wächter: `cli_bt_drucker_*`, `cli_dbg_drucker_*`.

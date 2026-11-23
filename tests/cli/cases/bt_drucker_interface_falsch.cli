@@ -1,0 +1,6 @@
+# Eine Interface-Kassette, die es nicht gibt, weist boot_trace mit Exit 2 ab (WP12).
+tool:    boot_trace
+run:     --quiet --machine k6313 --interface centronics
+timeout: 30
+exit:    2
+expect:  --interface: v24 oder ifss
