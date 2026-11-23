@@ -64,14 +64,24 @@ class KartenArt:
 
 
 #: IDE-Karte GIDE: Basis = Hochnibble-Jumper, belegt Basis+4 .. Basis+0FH.
-GIDE = KartenArt("gide", "GIDE", 0x10, "GIDE", 4, 12)
+#: Hervorgehoben: D0H = Basis der Gemeinschafts-Software und des Urladers UL4, 90H = Vorauswahl am PRG 710
+#: (dort liegt der EPROMmer auf D0H..D4H).
+GIDE = KartenArt("gide", "GIDE", 0x10, "GIDE", 4, 12, {0xD0: "GIDE", 0x90: "PRG 710"})
 #: GUN-USB: vier Tore; GUN fest 84H, sonst frei (Vielfache von 4).
 USB = KartenArt("usb", "USB", 4, "GUN-USB", 0, 4, {0x84: "GUN"})
 #: KCNet-Netzkarte: vier Tore; K1520-Netzkarte per Jumper C0H oder 28H, GUN fest 88H.
 NETZ = KartenArt("net", "Netz", 4, "KCNet", 0, 4,
                  {0xC0: "K1520-Netzkarte", 0x28: "K1520-Netzkarte", 0x88: "GUN"})
 
+#: SOUND-Karte K1520 (AY + CTC): acht Tore ab Basis (Vielfache von 8).  Steht NICHT in :data:`ARTEN`
+#: (das sind die Karten der Gruppe „Erweiterungskarten"; die SOUND-Karte hat auch der MC80), wird aber
+#: in der Konfliktpruefung mitgerechnet (:data:`ALLE`).
+#: Hervorgehoben: 38H = Standard der Karte und aller Programme, E0H = PC 1715 (SOUND.INI des USB-Players),
+#: E8H = NANOS unter EPOS 3.x.
+SOUND = KartenArt("sound", "SOUND", 8, "SOUND-K1520", 0, 8, {0x38: "SOUND-K1520", 0xE0: "PC 1715", 0xE8: "NANOS"})
+
 ARTEN = {a.schluessel: a for a in (GIDE, USB, NETZ)}
+ALLE = {**ARTEN, SOUND.schluessel: SOUND}
 
 #: Der Besitzer-Abfrager: Port -> Name des Geraets am Bus (``""`` = frei), z. B. ``emulator.io_owner``.
 Besitzer = Callable[[int], str]
@@ -98,10 +108,10 @@ def konflikt_mit_anderen(art: KartenArt, basis: int, andere: Optional[Dict[str, 
     """
     mine = set(art.tore(basis))
     for schl, b in (andere or {}).items():
-        if schl == art.schluessel or schl not in ARTEN:
+        if schl == art.schluessel or schl not in ALLE:
             continue
-        if mine & set(ARTEN[schl].tore(b)):
-            return ARTEN[schl].titel
+        if mine & set(ALLE[schl].tore(b)):
+            return ALLE[schl].titel
     return ""
 
 
