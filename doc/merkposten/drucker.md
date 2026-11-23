@@ -360,4 +360,11 @@ Stand 2026-11-15 (WP3/WP2b, WP4 Anschluss, Textdruck/Fluss/ROM-Reparatur, WP2a/W
     (Vorgabe `v24`; die alten Namen `k6313-ifss`, `k6316-v24` … sind ersatzlos entfallen, `PrinterMachine::typAus` entscheidet; der K6314 ist jetzt auch dort
     erreichbar).  Nr. 14/28 nennen noch die alten Namen - gemeint ist jeweils Grundgerät + `--interface`.  Wächter `cli_bt_drucker_geraet_interface`,
     `cli_bt_drucker_interface_falsch`, `cli_dbg_drucker_geraet_interface`.
+47. **Gemischtes Tempo Rechner : Drucker (2026-11-23, Prüfstand mit zwei Emulatoren, exakte Taktführung, 2-ms-Teilschritte wie `app/emulationstakt.py`, Echtzeitbremse).**
+    Drucker schneller (Rechner 1×, Drucker 10×): K6313 IFSS (K8915) und V.24 (PRG 710, DTR), K6316 V.24 (XON), SD 1157 IFSS (K8915), K6311 V.24 (DTR) **vollständig**,
+    nach DC3 höchstens 1-13 Zeichen; auch der SD 1157, der bei gleichem Tempo nur in Echtzeit fehlerfrei ist (Nr. 42) - dessen DC3 wirkt in Rechnerzeit zehnmal schneller.
+    Rechner schneller (10× : 1×): **alle** verlieren massiv (nach DC3 1 600-2 700 Zeichen, nur 8-24 von 59-69 Zeilen): der Wandler des Rechners taktet in dessen
+    Maschinenzeit und flutet den Empfangsrückstau des Druckers, bevor dessen „Halt“ in Wirtszeit ankommt.  Handbuch *Tempo*: Drucker mindestens so schnell wie der
+    Rechner.  Prüfstandfalle: das Tempo erst NACH dem Eintippen des Befehls erhöhen, sonst wiederholt die emulierte Tastatur jede Taste (K8915: „PPPPPIIIII...“).
+    Damit ist auch Nr. 42 „SD 1157 über 1×“ beantwortet, soweit nötig: mit schnellerem Drucker geht es.
 

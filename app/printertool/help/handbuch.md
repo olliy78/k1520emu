@@ -90,11 +90,18 @@ DIL-Schalter, Schnittstellen und das Blatt bleiben.
   EPROM-Sätze, die in diesem Grundgerät **und** an dieser Interface-Kassette laufen; die Vorgabe
   ist markiert. Darunter stehen Hinweis, Güte, Programmstand, Zeichensatz und der Aufbau der
   Kassette (Platine, Zusatz-RAM). Ein Wechsel startet den Drucker neu.
-* **Tempo.** Rechengeschwindigkeit gegenüber dem echten Drucker (Echtzeit, 2 ×, 5 ×, 10 ×, unbegrenzt). Wer über die
-  Schnittstelle druckt, stellt am Rechner-Emulator **dasselbe Tempo** ein. Solange eine Schnittstelle verbunden ist, rechnen
+* **Tempo.** Rechengeschwindigkeit gegenüber dem echten Drucker (Echtzeit, 2 ×, 5 ×, 10 ×, unbegrenzt). Beim Drucken über die
+  Schnittstelle gilt: **der Drucker mindestens so schnell wie der Rechner.** Solange eine Schnittstelle verbunden ist, rechnen
   beide Programme in Scheiben von höchstens 2 ms Maschinenzeit, damit das „Halt“ des Druckers (DC3 bzw. DTR) rechtzeitig
-  beim Rechner ankommt. Erprobt: **K6313 und K6316 drucken bis 10 × fehlerfrei**, der **SD 1157 nur in Echtzeit** (schon bei
-  2 × fehlten einzelne Zeichen: er nimmt nach seinem DC3 kaum etwas nach). *Unbegrenzt* ist zum Drucken nicht geeignet.
+  beim Rechner ankommt. Erprobt am 23.11.2026:
+
+  | Rechner : Drucker | Ergebnis |
+  |---|---|
+  | gleich, bis 10 × | K6313, K6314, K6316 und K6311 fehlerfrei; **SD 1157 nur bei Echtzeit** (schon bei 2 × fehlten einzelne Zeichen) |
+  | Drucker schneller (z. B. 1 × : 10 ×) | **alle fehlerfrei**, auch der SD 1157 – so lassen sich lange Dokumente schneller drucken |
+  | Rechner schneller (z. B. 10 × : 1 ×) | **nicht verwendbar**: der Rechner sendet in der Zeit, bis das „Halt“ ankommt, tausende Zeichen; ganze Seiten fehlen |
+
+  *Unbegrenzt* ist zum Drucken nicht geeignet.
 * **Seitenlänge.** 4, 6, 8 oder 12 Zoll: so wird das Blatt für PDF und Druck in Seiten
   geteilt (im Bild als gestrichelte Linie). Der Formularvorschub der Firmware fährt dagegen
   fest 12 Zoll.
