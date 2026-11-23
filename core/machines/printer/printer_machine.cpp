@@ -17,6 +17,8 @@ const char* PrinterMachine::typName(Config::Typ t)
         case Config::Typ::K6311_V24:  return "K6311 (V.24)";
         case Config::Typ::K6313_Ifss: return "K6313 (IFSS)";
         case Config::Typ::K6311_Ifss: return "K6311 (IFSS)";
+        case Config::Typ::K6314_V24:  return "K6314 (V.24)";
+        case Config::Typ::K6314_Ifss: return "K6314 (IFSS)";
     }
     return "Drucker ?";
 }
@@ -31,6 +33,8 @@ const char* PrinterMachine::katalogTyp(Config::Typ t)
         case Config::Typ::K6311_V24:  return "k6311";
         case Config::Typ::K6313_Ifss: return "k6313-ifss";
         case Config::Typ::K6311_Ifss: return "k6311-ifss";
+        case Config::Typ::K6314_V24:  return "k6314";
+        case Config::Typ::K6314_Ifss: return "k6314-ifss";
     }
     return "";
 }
@@ -80,6 +84,13 @@ std::unique_ptr<DruckerSteuerung> neueSteuerung(const PrinterMachine::Config& cf
         case PrinterMachine::Config::Typ::K6313_Ifss: {
             K6313Ccb::Config c = cfg.k6313;
             c.ifss = true;   // IFSS-Kassette (WP8g); das ROM waehlt der Aufrufer
+            return std::make_unique<K6313Ccb>(bus, c);
+        }
+        case PrinterMachine::Config::Typ::K6314_V24:
+        case PrinterMachine::Config::Typ::K6314_Ifss: {
+            K6313Ccb::Config c = cfg.k6313;
+            c.alsK6314();   // dieselbe Platine, breiterer Wagenweg und breiteres Blatt (WP11)
+            c.ifss = cfg.typ == PrinterMachine::Config::Typ::K6314_Ifss;
             return std::make_unique<K6313Ccb>(bus, c);
         }
         case PrinterMachine::Config::Typ::K6311_V24:

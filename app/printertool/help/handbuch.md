@@ -9,7 +9,7 @@ entsteht **Punkt für Punkt**, so wie der Nadelkopf die Punkte setzt. Ein Rechne
 (A5120, K8915, PRG 710, PC 1715, P8000, MC80) oder ein beliebiges Terminalprogramm schickt dem
 Drucker seine Zeichen über eine serielle Leitung (Telnet oder RFC 2217).
 
-Nachgebildet sind **SD 1157/264**, **K6316**, **K6313** und **K6311**, jeweils mit den
+Nachgebildet sind **SD 1157/264**, **K6316**, **K6313**, **K6314** (Breitversion des K6313) und **K6311**, jeweils mit den
 Original-EPROMs, die im Katalog stehen.
 
 Wo was steht:
@@ -54,7 +54,7 @@ eintippen, mit Eingabe bestätigen. Die Zeile wird gedruckt, sobald ein Zeilenen
   Der **Druckkopf** ist als rotes Band über den neun Nadeln zu sehen und als Dreieck auf der
   Schiene am unteren Rand; seine Lage gibt die x-Position des Wagens an (Statuszeile: Zoll und
   Spalte bei 10 Zeichen je Zoll).
-* **Rechts oben: die Einstellungen** mit den Reitern *Drucker*, *DIL-Schalter* (nur K6313 und
+* **Rechts oben: die Einstellungen** mit den Reitern *Drucker*, *DIL-Schalter* (nur K6313, K6314 und
   K6316) und *Schnittstellen*.
 * **Rechts unten: das Bedienfeld** mit Netzschalter, Lampen, Tasten und Schaltern des Druckers.
   Es wird aus dem gewählten Typ gebaut und sieht je Gerät anders aus.
@@ -112,6 +112,8 @@ nicht gedruckt, liegt es am Drucker. Derselbe Monitor steht im Rechner-Emulator.
 | K6316 (V.24) | V.24 | ein Satz (5 EPROMs) | wie IFSS |
 | K6313 (V.24) | V.24 | 7 Sätze, darunter zwei 16-KiB-Fassungen | druckt; Hardware aus der Firmware erschlossen |
 | K6313 (IFSS) | IFSS (Stromschleife) | 5 Sätze, darunter zwei 16-KiB-Fassungen | Text und Selbsttest wie am V.24; Kassette ohne Plan |
+| K6314 (V.24) | V.24 | 10 Sätze (Vorgabe 4.35-3-80/09, EPSON), darunter ein 16-KiB-Satz | Breitversion des K6313: 136 Zeichen je Zeile; Selbsttest und Text gegen den Zeichengenerator belegt |
+| K6314 (IFSS) | IFSS (Stromschleife) | 10 Sätze | wie am V.24; Kassette ohne Plan |
 | K6311 (V.24) | V.24 | 2 Sätze | druckt; Hardware nur aus dem ROM erschlossen [?] |
 | K6311 (IFSS) | IFSS | 1 Satz (nur 8 KiB) | Text und Selbsttest; Hardware erschlossen [?] |
 
@@ -203,7 +205,7 @@ dort, wo man dafür eine Taste beim Einschalten halten muss, was mit der Maus ni
 |-----|----------------------|
 | SD 1157 | ONLINE aus, Neustart, nach der Grundstellung TEST tippen (der Drucker bleibt danach offline) |
 | K6316 | S5 halten, Neustart, S5 loslassen, sobald der Ausdruck beginnt |
-| K6313 | LF ▲ halten, Neustart, loslassen, sobald der Ausdruck beginnt (Selbsttest mit Kennungszeile) |
+| K6313, K6314 | LF ▲ halten, Neustart, loslassen, sobald der Ausdruck beginnt (Selbsttest mit Kennungszeile) |
 | K6311 | OFF LINE schalten (falls online), dann TEST tippen |
 
 Alle übrigen Tasten bedient man im Bedienfeld; ob der Drucker online ist, zeigt dessen Lampe.
@@ -257,6 +259,19 @@ Normalweg und startet nicht (Vorgabe: 5-2 EIN, 13-2 EIN = EPSON-Steuercodes).
 
 Der Hexdump arbeitet im EPSON-Satz erst bei vollem Druckpuffer (32 Byte je Zeile); beim ISO-Satz
 druckt der Rest beim Wechsel nach OFF LINE.
+
+### K6314
+
+Das K6314 ist die **Breitversion des K6313**: dieselbe Steuerplatine, dieselben Tasten, Lampen und
+DIL-Schalter (siehe K6313), aber **136 statt 80 Zeichen je Zeile** in Pica (Elite 163, komprimiert
+233; K6313: 80, 96, 132) und Papier bis 410 mm. Der Selbsttest druckt entsprechend 136 Zeichen je
+Zeile. Eine längere Zeile bricht die Firmware nach 136 Zeichen um. **Ausnahme Hexdump** (FF + LF ▲
+beim Netz-Ein): wie am K6313 acht Zoll Zeilenbreite, 32 Byte je Zeile.
+
+Wagenweg und Blattbreite (16,25 Zoll) sind **Annahmen** — keine Quelle nennt sie; die verringerte
+Papieraustrittsgeschwindigkeit (ON/OFF LINE beim Netz-Ein) ist nicht nachgebildet. Mehrere Abzüge der
+Sammlung laufen nicht oder noch nicht (siehe `doc/EPROMS/K6314/README.md`), sie stehen deshalb nicht im
+Katalog.
 
 ### K6311
 
@@ -360,7 +375,7 @@ Halbduplex: vor jedem DC1/DC3 setzt sie RTS und wartet, bis die Gegenstelle mit 
 Ein Rechner am Nullmodem tut das nicht, und der Drucker bleibt nach dem ersten vollen Puffer
 stehen.
 
-**Zeilen über 80 Zeichen** bricht der K6313 um; der K6316 meldet sie als Fehler (DC4) und hält
+**Zeilen über 80 Zeichen** (K6314: über 136) bricht der K6313 um; der K6316 meldet sie als Fehler (DC4) und hält
 an — das ist Verhalten der Original-Firmware.
 
 **Prüfen ohne Rechner-Emulator:** `tools/drucker/druckprobe.py` schickt eine bekannte Datei (40

@@ -83,7 +83,7 @@ KOPF = """\
 # (Einmalwerkzeug); danach darf man sie mit einem Texteditor aendern - die Zeilenpruefsumme jeder HEX-Zeile ist die Pruefung.
 #
 # schluessel      eindeutig im ganzen Katalog (technischer Name, a-z 0-9 _ . -)
-# typ             sd1157 | k6316-ifss | k6316-v24 | k6313 | k6313-ifss | k6311 | k6311-ifss (= Typschluessel der Oberflaeche)
+# typ             sd1157 | k6316-ifss | k6316-v24 | k6313 | k6313-ifss | k6311 | k6311-ifss | k6314 | k6314-ifss (= Typschluessel der Oberflaeche)
 # titel, pgm      Anzeige / Etikett-Programmstand
 # schnittstellen  Liste aus ifss, v24
 # guete           ok | unvollstaendig | defekt | unbekannt
@@ -133,11 +133,74 @@ def bauen(meta_text: str) -> str:
     return "\n".join(out) + "\n"
 
 
+#: K6314 (WP11, Entwurf 49 §13): Eintraege, die zu einem bestehenden Katalog HINZUKOMMEN (--k6314-anhaengen).  (Datei unter doc/EPROMS/K6314, Schluessel, Etikett,
+#: Zeichensatz, Hinweis); je Eintrag ein V.24-Satz (typ k6314) und ein IFSS-Satz (typ k6314-ifss, daten_von).  Nur Abzuege, die im Emulator laufen
+#: (tests/integration/test_k6314.cpp); die Vorgabe ist die EPSON-Fassung 4.35-3-80/09 (Gegenstueck zum K6313-Vorgabeabzug 3.35-3-80/13).
+K6314_EINTRAEGE = [
+    ("43538009", "4.35-3-80/09 V24/CL/CEN EPS INT.", "im ROM (EPSON, international)", True,
+     "Vorgabe.  Breitversion (136 Zeichen je Zeile in Pica); EPSON-Fassung, 6862 Byte Unterschied zu 4.35-3-80/08.  Fuenf EPROMs zu 2 KiB, Platine 05-260-6305-7."),
+    ("43538008", "4.35-3-80/08 HCD 132 V24/CL/CEN INT.", "im ROM (international)", False,
+     "Selbsttest und Text Punkt fuer Punkt gegen das ROM geprueft.  Zeilenbreite 136 Zeichen (Etikett 'HCD 132' = Hard-Copy-Geraet, Breitversion)."),
+    ("43538007", "4.35-3-80/07 HCD 132 V24/CL/CEN INT.", "im ROM (international)", False, "5 Byte Unterschied zu 4.35-3-80/08; Selbsttest geprueft."),
+    ("43538006", "4.35-3-80/06 HCD 132 V24/CL/CEN INT.", "im ROM (international)", False, "3 Byte Unterschied zu 4.35-3-80/07; Selbsttest geprueft."),
+    ("43538508", "4.35-3-85/08 V24/CL/CEN EPS INT./1715", "im ROM (EPSON, international/1715)", False, "Zusatz 1715 wie 3.35-3-85/13; Selbsttest und Text geprueft."),
+    ("43530806", "4.35-3-08/06 HCD 132 V24/CL/CEN US ASCII/KYR 0", "im ROM (US ASCII/Kyrillisch)", False, "Selbsttest und Text geprueft."),
+    ("63538500", "6.35-3-85/00 V24/CL/CEN EPS INT./1715 (neue Platine)", "im ROM (EPSON, international/1715)", False,
+     "Neue Platine: wie 5.35-3-85/00 (K6313) schlaegt die Firmware beim Anlauf zweimal an, die erste Zeile traegt Fremdpunkte (Merkposten Nr. 37 (d), /PC-Polaritaet nicht nachgebildet); ab der zweiten Zeile stimmt der Selbsttest Punkt fuer Punkt."),
+    ("40835008", "4.08-3-50/08 ISO V24/IFSS/IFSP, inkl. Pruefprogramme", "im ROM (ISO)", False,
+     "16 KiB (ein 27128), Speicherplan lang (RAM F000H).  Selbsttest und Text geprueft; Pruefprogramme ab 2800H nicht gefahren; der IFSP-Weg fehlt im Kern."),
+    ("4b834000", "4.B8-3-40/00 V24/CL/IFSP ISO US ASCII", "im ROM (ISO, US ASCII)", False,
+     "ISO-Fassung; Selbsttest und Text geprueft.  Block 1800H-1FFFH zu 54 % Null (wie 3.B8-3-40/00 des K6313) [?]; der IFSP-Weg fehlt im Kern."),
+    ("4b834001", "4.B8-3-40/01 V24/CL/IFSP ISO US ASCII", "im ROM (ISO, US ASCII)", False, "ISO-Fassung; Selbsttest und Text geprueft; der IFSP-Weg fehlt im Kern."),
+]
+
+
+def k6314_text(vorhandene: str) -> str:
+    """YAML-Text der K6314-Eintraege (V.24 mit Daten, IFSS mit `daten_von`); leer, wenn `k6314-` schon im Katalog steht."""
+    if "typ: k6314" in vorhandene:
+        return ""
+    out = ["  # K6314 (WP11): Breitversion des K6313, dieselbe Karte; Abzuege aus doc/EPROMS/K6314 (README dort, firmware_diff.md §9)."]
+    for datei, titel, zs, vorgabe, hinweis in K6314_EINTRAEGE:
+        roh = (EPROMS / "K6314" / f"{datei}.bin").read_bytes()
+        pgm = titel.split()[0]
+        kenn = roh[len(roh) - 8:].decode("ascii")
+        for typ, schnitt in (("k6314", "v24"), ("k6314-ifss", "ifss")):
+            schluessel = f"{typ}-{datei}"
+            out.append(f"  - schluessel: {schluessel}")
+            out.append(f"    typ: {typ}")
+            out.append(f"    titel: {q(titel)}")
+            out.append(f"    pgm: {q(f'{pgm}, Kennung {kenn}')}")
+            out.append(f"    schnittstellen: [{schnitt}]")
+            out.append(f"    zeichensatz: {q(zs)}")
+            out.append("    guete: ok")
+            out.append(f"    vorgabe: {'true' if vorgabe else 'false'}")
+            out.append("    aliases: []")
+            out.append(f"    groesse: {len(roh)}")
+            zusatz = "  Stromschleife (CL) laut Etikett; die Daten laufen wie am V.24 ueber SIO-Kanal A (Merkposten Nr. 36)." if typ == "k6314-ifss" else ""
+            out.append(f"    hinweis: {q(('Vorgabe.  ' if vorgabe else '') + hinweis.replace('Vorgabe.  ', '') + zusatz)}")
+            if typ == "k6314":
+                out.append(f"    herkunft: [K6314/{datei}.bin]")
+                out.append("    daten: |")
+                out.extend("      " + z for z in intel_hex(roh).split("\n"))
+            else:
+                out.append(f"    daten_von: k6314-{datei}")
+    return "\n".join(out) + "\n"
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--meta", help="alte Katalogfassung mit `datei:`")
+    ap.add_argument("--k6314-anhaengen", action="store_true",
+                    help="WP11: die K6314-Eintraege an die vorhandene --ausgabe-Datei anhaengen (nur, wenn noch keine da sind)")
     ap.add_argument("--ausgabe", default=str(ROOT / "data" / "drucker_roms.yaml"))
     a = ap.parse_args()
+    if a.k6314_anhaengen:
+        ziel = Path(a.ausgabe)
+        text = ziel.read_text(encoding="utf-8")
+        neu = k6314_text(text)
+        if neu:
+            ziel.write_text(text + neu, encoding="utf-8")
+        return 0
     if not a.meta:
         ap.error("--meta fehlt")
     text = Path(a.meta).read_text(encoding="utf-8")

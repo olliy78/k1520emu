@@ -15,7 +15,7 @@ unter `mikroprogramme/`), geholt 2026-11-13; Forum [robotrontechnik.de, Thread 6
 * `PS`: Programmstand.
 * **Die Firmware trägt dieselbe Kennung als ASCII-Text am ROM-Ende, in der Reihenfolge `F ZS x nn PS`** (`38033513` bei `27F8H` für `3.35-3-80/13`;
   bei 16 KiB bei `3FF8H`) `[E]` — damit lässt sich jedes Etikett prüfen.  **Befund:** `36539211` (Etikett 3.65-3-92/11) trägt die Kennung
-  `39246510` = **4.65-3-92/10** (K6314-Programm); der Abzug ist also nicht das, was Datei und Liste sagen.  Alle übrigen Abzüge stimmen mit dem Dateinamen überein.
+  `39246510` = **4.65-3-92/10** (K6314-Programm); der Abzug ist also nicht das, was Datei und Liste sagen.  Alle übrigen Abzüge stimmen mit dem Dateinamen überein.  **Geklärt (WP11, 2026-11-22):** `39246510` = 4.65-3-92/10 ist das **K6314**-Programm (Zeilenbreite 136/233); `36539211` und `46539210` (im K6314-Satz) sind vertauscht, siehe `doc/EPROMS/K6314/README.md`, `doc/printer/k6313/firmware_diff.md` §9.
 
 Platinen laut Liste: `05-260-6111-0 B/L0a` bzw. `BIMAR 6312` = 10-KiB-Platine (5 × 2716), `05-260-6311-2 B/L0` / `SDM 80-5` = 16-KiB-Speichermodul (27128),
 `1.92.606240.3 B/L0a` = neue Platine (32 KiB, 27256).
@@ -61,7 +61,7 @@ Alle 14 Abzüge beginnen mit `DD 21 24 38 31 …` (10 KiB, `LD IX,3824H`, `LD SP
 
 ## Offen
 
-* `43530809` (Liste: nicht hier) und die K6314-/K6316-/K6319-/Präsident-Abzüge sind nicht geholt.
+* Die K6314-Abzüge sind seit WP11 geholt (`doc/EPROMS/K6314/`); K6316-/K6319-/Präsident-Abzüge der Liste sind nicht geholt.
 * Bedeutung der Kürzel EPS, IBM, SCH, ISO, KYR, HCD, CL, INT. ist nur aus Liste/Handbuch erschlossen (EPS = EPSON-Steuercodes, CL = Current Loop `[?]`).
 * **16 KiB (WP8h):** Speicherplan *lang* (ROM 0000H-3FFFH, RAM F000H); aufgenommen `30835007`, `30835207` (Selbsttest/Text V.24/IFSS Punkt fuer Punkt, Zellen 12 Byte ab 2C90H); `36539211`/`5c53a001` anderes Programmgeschlecht (nicht aufgenommen), `37239503` nur Centronics.  `53538500`: Fremdpunkte in der ersten Zeile (Merkposten Nr. 37 (d)).
 * **IFSS (WP8g):** alle K6313-Abzüge fahren die Daten über SIO-Kanal A; „CL“ im Etikett = Stromschleife hinter derselben Firmware (kein eigener Zweig, keine eigene Kennung).  Über IFSS gegen den Zeichengenerator geprüft: `33538013`, `33538513`, `33830803`.  `53538500`: siehe oben.

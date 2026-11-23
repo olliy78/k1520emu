@@ -511,6 +511,13 @@ Kanal A (die K6313-UND-Verknuepfung mit Kanal B hielt es dauernd aus).  K6311 IF
 ist Gastverhalten (Operationsfehler 3/4, `ESC [ 5 n` quittiert).  Rechnerversuche an allen Maschinen, Handbuch „Den K6311 anschliessen“; Merkposten Nr. 43 (a-d).
 Zum Pruefstand mit zwei Emulatoren in einem Prozess (Nr. 43c/d): exakte Taktfuehrung je Emulator, die offene Monitorzeile mit ausgeben.  Danach WP11 (K6314).
 
+**Stand WP11 (2026-11-22): fertig.**  K6314 = **dieselbe Steuerplatine** wie das K6313 (E/A, Speicherplan, Bit-Belegung unveraendert, 12 Abzuege laufen auf `K6313Ccb`); der Unterschied ist die
+Zeilenlaenge 136/163/233 statt 80/96/132 Zeichen (Tabelle im ROM, `firmware_diff.md` §9) und die Mechanik.  21 Abzuege geholt (`doc/EPROMS/K6314/`), 10 im Katalog (V.24 `k6314` + IFSS
+`k6314-ifss`, Vorgabe `43538009` = EPSON-Gegenstueck zu `33538013`); Variante `K6313Ccb::Config::k6314`/`alsK6314()` (Wagenweg 2800 Halbschritte, Blatt 16,25 Zoll, beides `[?]`), C-ABI Typ 7/8,
+Typ `k6314`/`k6314-ifss` in `typen.py`.  Wächter `K6314.*` (Orakel: Selbsttest 136 Zeichen je Zeile, Text 136 ohne Umbruch, 137. Zeichen = neue Zeile, Hexdump acht Zoll), `DruckerRomKatalog.*`,
+`py_drucker_rom_katalog`, `py_k1520printer_gui`, `py_c_api`.  **Einordnung `39246510`:** die Datei `36539211` (K6313-Satz) ist das K6314-Programm 4.65-3-92/10, `46539210` (K6314-Satz) das K6313-Programm
+3.65-3-92/11 - **vertauscht**.  Offen `[?]`: Wagenweg/Blattrand, verringerte Papieraustrittsgeschwindigkeit, die 16-KiB-Abzuege 4.46/4.65/6.15 (anderes Programmgeschlecht), 32-KiB-Abzuege, neue-Platine-/PC-Polaritaet.  Merkposten Nr. 44.
+
 ## 14  Drucker = Grundgerät + Interface-Kassette + Speicherkassette (Festlegung des Anwenders 2026-11-22, WP12)
 
 Ein Drucker besteht aus **drei Teilen**: dem **Grundgerät** (SD 1157/264, K6316, K6313, K6314, K6311, K6312, …), der **Interface-Kassette**

@@ -97,6 +97,10 @@ public:
         /// `schalter_baud`/`schalter_format` (Eingangs-PIO der V.24-Platte, Quelle der Bits unbekannt [?]); Wagen, Papiermotor, Nadeln, Tasten, Papierende und
         /// Lampen ON LINE/ERR sind nach Nr. 35 des Merkpostens belegt (die K6313-Belegung gilt dort nachweislich nicht); Bedienfeld siehe `setTaste`/`lampe`.
         bool k6311 = false;
+        /// K6314 (WP11): Breitversion des K6313, **dieselbe Steuerplatine** (E/A, Speicherplan, Bitbelegung unveraendert - [F] 12 ROM-Abzuege 4.35/4.B8 laufen
+        /// auf der K6313-Karte); die Firmware traegt 136/163/233 statt 80/96/132 Zeichen je Zeile (ROM 4.35-3-80/08 ab 1274H).  Wirkt nur auf die
+        /// Mechanik: breiterer Wagenweg und breiteres Blatt (Manual: Papier bis 410 mm), siehe @ref alsK6314.
+        bool k6314 = false;
         /// BCH (nur K6311) = DIL-Block S1 der V.24-Kassette (Manual K6311/K6312 Abschn. 7.3, Tabelle 1): S1.2/S1.3/S1.4 = Bit 7/6/5, EIN = 0
         /// [F: ROM 00AFH-00CCH waehlt daraus den CTC-Teiler, alle acht Zeilen der Tabelle 1 stimmen; 011xxxxxB = externer Takt, x1-Modus 011DH].
         /// S1.1 ist laut Handbuch unbelegt (hier Bit 4 [?]), Bit 3..0 = Option S3 [?].  FFH = alle AUS = 9600 Bd.
@@ -136,6 +140,16 @@ public:
             // Formularmotor: die Phasenfolge, die der Selbsttest beim Vorwaerts-Zeilenvorschub ausgibt, laeuft auf steigender Phasennummer
             // [?: Richtung nur aus dem Verhalten (Test druckt Zeile um Zeile nach unten), kein Plan] -> umgekehrt = Papier vorwaerts
             papier.phasen_umgekehrt = true;
+        }
+        /// K6314 (WP11): Breitversion.  136 Pica-Zeichen = 1632 Spalten = 2176 Positionseinheiten (Raster wie K6313: 160 Einheiten je Zoll, 13,6 Zoll) ab der
+        /// Startlage 400 -> rechter Anschlag und Blatt muessen dahinter liegen.  Papier: Traktor max. 410 mm = 16,1 Zoll (Manual Teil 1, Datenblatt) [M];
+        /// Wagenweg (2800 Halbschritte = 17,5 Zoll) und der linke Rand des Blatts (Blattnull = Wagennull) sind angenommen [?] - das K6313-Modell nimmt
+        /// 1800 bzw. 14 Zoll an, ebenfalls ohne Beleg.
+        void alsK6314()
+        {
+            k6314 = true;
+            wagen.pos_max = 2800;
+            druck.blatt_breite = 2600;   // 16,25 Zoll
         }
         /// K6311 (WP8f): Mechanik-Parameter des K6311.  Die Firmware taktet Wagenschritte (F5H-Zeitgeber, 3640 Takte je Schritt bei Lauf) und
         /// Druckspalten (EC-Zeitgeber, 2742 Takte je Spalte bei Pica) getrennt; 12 Spalten = ein Pica-Zeichen (1/10 Zoll) ergeben 9,04 Schritte [F: Trace],

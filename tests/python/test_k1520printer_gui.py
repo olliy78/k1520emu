@@ -224,6 +224,7 @@ def test_typauswahl_sperrt_alle_unfertigen_typen(fenster, monkeypatch):
     assert items["sd1157"].isEnabled() and items["k6316-ifss"].isEnabled() and items["k6316-v24"].isEnabled()
     assert items["k6313"].isEnabled() and items["k6311"].isEnabled()
     assert items["k6313-ifss"].isEnabled() and items["k6311-ifss"].isEnabled()
+    assert items["k6314"].isEnabled() and items["k6314-ifss"].isEnabled()
     gesperrt = {"sd1157-267", "sd1152-257"}
     assert gesperrt <= set(items)
     for s in gesperrt:
@@ -621,7 +622,7 @@ def test_k6313_typwahl_baut_bedienfeld_und_dil_matrix(fenster, monkeypatch):
     assert fenster.emu.printer_lamp(K.DRUCKER_LAMPE_POW) == 1
 
 
-@pytest.mark.parametrize("schluessel, abzuege", [("k6313-ifss", 5), ("k6311-ifss", 1)])
+@pytest.mark.parametrize("schluessel, abzuege", [("k6313-ifss", 5), ("k6311-ifss", 1), ("k6314-ifss", 10)])
 def test_ifss_typen_laufen_an_und_haben_ihre_abzuege(fenster, monkeypatch, schluessel, abzuege):
     # WP8g: IFSS-Fassungen von K6313/K6311 (Kern-Typ 5/6); die Kassette steckt fest, die Schnittstelle folgt dem Typ
     e = fenster.einst_drucker
@@ -634,6 +635,24 @@ def test_ifss_typen_laufen_an_und_haben_ihre_abzuege(fenster, monkeypatch, schlu
     lauf(fenster, 3000, schritt=20000, aktualisieren_jeden=100)
     assert fenster.emu.printer_lamp(K.DRUCKER_LAMPE_POW) == 1
     assert fenster.emu.printer_lamp(K.DRUCKER_LAMPE_ONLINE) == 1 and fenster.emu.printer_lamp(K.DRUCKER_LAMPE_FEHLER) == 0
+
+
+def test_k6314_typwahl_wie_k6313_mit_breitem_blatt(fenster, monkeypatch):
+    # WP11: Breitversion des K6313 (Kern-Typ 7); gleiche Tasten, Lampen und DIL-Matrix, Vorgabe-ROM 4.35-3-80/09, breiteres Blatt
+    e = fenster.einst_drucker
+    monkeypatch.setattr(QMessageBox, "question", staticmethod(lambda *a, **k: QMessageBox.Yes))
+    e.typ.setCurrentIndex(e.typ.findData("k6314"))
+    fenster.takt.stop()
+    assert fenster.beschreibung.schluessel == "k6314" and fenster.emu.machine == "k6314"
+    assert fenster._schnittstelle_aktiv() == "v24"
+    assert e.rom.count() == 10
+    for n in ("t1", "t2", "t3", "t4", "papier"):
+        assert fenster.bedienfeld.knopf(n) is not None
+    for n in ("5-1", "13-2", "18-2"):
+        assert fenster.einst_dil.box(n) is not None
+    lauf(fenster, 3000, schritt=20000, aktualisieren_jeden=100)
+    assert fenster.emu.printer_lamp(K.DRUCKER_LAMPE_ONLINE) == 1 and fenster.emu.printer_lamp(K.DRUCKER_LAMPE_FEHLER) == 0
+    assert "136" in fenster.beschreibung.stand_hinweis
 
 
 def test_k6316_selbsttest_druckt_ueber_die_taste_s5(fenster, monkeypatch):

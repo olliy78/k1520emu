@@ -335,6 +335,22 @@ K6313_IFSS = Typbeschreibung(schluessel="k6313-ifss", titel="K6313 (IFSS)", kern
                                 "dil_hinweis": "14-2 bis 18-2 sind nach der Tabelle der V.24-Kassette beschriftet; fuer die "
                                                "IFSS-Kassette liegt keine Tabelle vor [?]."})
 
+# ── K6314 (WP11): Breitversion des K6313 - dieselbe Steuerplatine, 136 statt 80 Spalten (Pica), Papier bis 410 mm ───────────────────
+# Beleg: Manual K6313/K6314 Teil 2 (Datenblatt: 10 Z/Z = 80 bzw. 136, 17 Z/Z = 132 bzw. 233 Zeichen/Zeile), ROM 4.35-3-80/08 ab 1274H (Zeilenbreiten-Tabelle
+# 136/163/233 gegen 80/96/132 im K6313, doc/printer/k6313/firmware_diff.md §9).  DIL-Schalter wie K6313.
+_K6314_BASIS = {**_K6313_BASIS, "stand_hinweis": _K6313_BASIS["stand_hinweis"].replace(
+    "Hardware aus der Firmware erschlossen (Fassung kurz, V.24-Kassette)",
+    "Breitversion des K6313 (136 Zeichen je Zeile in Pica, Papier bis 410 mm; Wagenweg und Blattbreite [?] angenommen).  Hardware aus der Firmware "
+    "erschlossen (Fassung kurz, V.24-Kassette)")}
+K6314 = Typbeschreibung(schluessel="k6314", titel="K6314 (V.24)", kern_maschine="k6314", schnittstelle_fest="v24", **_K6314_BASIS)
+K6314_IFSS = Typbeschreibung(schluessel="k6314-ifss", titel="K6314 (IFSS)", kern_maschine="k6314-ifss", schnittstelle_fest="ifss",
+                             **{**_K6314_BASIS, "stand_hinweis": _K6314_BASIS["stand_hinweis"].replace(
+                                 "V.24-Kassette", "IFSS-Kassette (Stromschleife, ohne Plan [?])"),
+                                "dil_hinweis": "14-2 bis 18-2 sind nach der Tabelle der V.24-Kassette beschriftet; fuer die "
+                                               "IFSS-Kassette liegt keine Tabelle vor [?]."})
+
+
+
 
 # ── K6311 (WP8e/WP8f, Entwurf 49 §11): KEIN Schaltplan - Hardware nur aus dem ROM 12128062 erschlossen [?] ───────────────────────────
 # Die Karte ist die des K6313 (E/A 7CH-FBH), die Belegung der Bits aber eine andere (Merkposten drucker.md Nr. 34/35): vier Tasten (ON LINE an D104 A2,
@@ -410,7 +426,7 @@ K6311_IFSS = Typbeschreibung(schluessel="k6311-ifss", titel="K6311 (IFSS) - Hard
 
 
 #: Die waehlbaren Typen (in der Reihenfolge des Auswahlfelds).
-TYPEN = (SD1157_264, K6316_IFSS, K6316_V24, K6313, K6313_IFSS, K6311, K6311_IFSS)
+TYPEN = (SD1157_264, K6316_IFSS, K6316_V24, K6313, K6313_IFSS, K6314, K6314_IFSS, K6311, K6311_IFSS)
 
 #: Typen, die der Entwurf kennt, der Kern aber noch nicht faehrt: (Schluessel, Anzeige, Begruendung).
 GESPERRT = (
@@ -461,7 +477,7 @@ def konfig_text(schnittstelle: str = "ifss", rom: str = "", beschreibung: Option
         return zusatz[1:]   # nur rom=; der IFSS-Abzug 13325212 liest keine Schalter (fest 9600 Bd 7O1)
     if beschreibung is not None and beschreibung.schluessel == "k6311":
         return f"dil={int(dil) & ((1 << beschreibung.dil_anzahl) - 1)}{zusatz}"   # S1/S2 der V.24-Kassette
-    if beschreibung is not None and beschreibung.schluessel in ("k6313", "k6313-ifss"):
+    if beschreibung is not None and beschreibung.schluessel in ("k6313", "k6313-ifss", "k6314", "k6314-ifss"):
         return f"dil={int(dil) & ((1 << beschreibung.dil_anzahl) - 1)}{zusatz}"
     if beschreibung is not None and beschreibung.betriebsart_id is not None:
         betriebsart = betriebsart if betriebsart in ("aufwickeln", "schneiden", "endlos") else "endlos"

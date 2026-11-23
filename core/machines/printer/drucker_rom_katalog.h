@@ -24,7 +24,7 @@ namespace yaml { class Node; }
 
 struct DruckerRomEintrag {
     std::string schluessel;
-    std::string typ;          ///< sd1157 | k6316-ifss | k6316-v24 | k6313 | k6313-ifss | k6311 | k6311-ifss
+    std::string typ;          ///< sd1157 | k6316-ifss | k6316-v24 | k6313 | k6313-ifss | k6311 | k6311-ifss | k6314 | k6314-ifss
     std::string titel, pgm;
     std::vector<std::string> schnittstellen;   ///< "ifss" | "v24"
     std::string zeichensatz;

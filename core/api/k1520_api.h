@@ -280,6 +280,8 @@ K1520_API K1520Handle k1520_create_mc80(int variante, const char* konfig);
  *                Tasten 21..24 (ON LINE, D105 A4, A5, A6), Papier-Schalter, Lampen ON LINE/ERR/POW (PE = -1, keine DIL-Schalter), BCH/BDH = Schaltereingaenge.
  *                5 = K6313 (IFSS-Kassette, WP8g), 6 = K6311 (IFSS, WP8g): wie 3/4, aber der IFSS-Anschluss der SIO ist wirksam (ohne Steuerleitungen), V.24 ohne
  *                Funktion; das ROM waehlt `rom` (K6311-IFSS: 13325212, 8192 Bytes = vier Chips, die Karte fuellt mit FFH auf).
+ *                7 = K6314 (V.24), 8 = K6314 (IFSS) (WP11): Breitversion des K6313 (136 statt 80 Zeichen je Zeile in Pica), dieselbe Karte und dieselben
+ *                Schluessel wie 3/5; breiterer Wagenweg und breiteres Blatt, ROM aus dem Katalog (Typ `k6314`/`k6314-ifss`).
  *                Alles andere → NULL mit Grund.
  * @param konfig  Schluessel=Wert-Liste, durch Komma getrennt (NULL/"" = Vorgabe); Schluessel
  *                Alle Typen: `rom` = Schluessel oder Alias eines Eintrags des ROM-Katalogs `data/drucker_roms.yaml` fuer genau diesen Typ
@@ -408,7 +410,7 @@ K1520_API const char* k1520_printer_rom_error(void);
 /** Felder fuer k1520_printer_rom_info. */
 enum {
     K1520_PROM_SCHLUESSEL = 0,    /**< technischer Name, eindeutig */
-    K1520_PROM_TYP = 1,           /**< sd1157 | k6316-ifss | k6316-v24 | k6313 | k6311 | k6313-ifss | k6311-ifss */
+    K1520_PROM_TYP = 1,           /**< sd1157 | k6316-ifss | k6316-v24 | k6313 | k6311 | k6313-ifss | k6311-ifss | k6314 | k6314-ifss */
     K1520_PROM_TITEL = 2,
     K1520_PROM_PGM = 3,           /**< Etikett/Programmstand */
     K1520_PROM_SCHNITTSTELLEN = 4,/**< "ifss,v24" (kommagetrennt) */

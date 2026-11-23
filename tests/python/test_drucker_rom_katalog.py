@@ -20,7 +20,7 @@ from app.printertool import typen
 
 KATALOG = PROJECT_ROOT / "data" / "drucker_roms.yaml"
 EPROMS = PROJECT_ROOT / "doc" / "EPROMS"
-TYPEN = ("sd1157", "k6316-ifss", "k6316-v24", "k6313", "k6311", "k6313-ifss", "k6311-ifss")
+TYPEN = ("sd1157", "k6316-ifss", "k6316-v24", "k6313", "k6311", "k6313-ifss", "k6311-ifss", "k6314", "k6314-ifss")
 #: C-ABI-Typnummer je Katalogtyp (k1520_create_printer)
 TYP_NR = {t: i for i, t in enumerate(TYPEN)}
 
@@ -95,7 +95,7 @@ def test_DruckerRomKatalog_genau_eine_Vorgabe_je_Typ_und_Schluessel_eindeutig(ro
 def test_DruckerRomKatalog_daten_von_loest_auf_und_Datei_ist_eine(roh):
     eig = {e["schluessel"]: e for e in roh["eintraege"] if "daten" in e}
     ifss = [e for e in roh["eintraege"] if "daten_von" in e]
-    assert len(ifss) == 5
+    assert len(ifss) == 15   # K6313: 5, K6314: 10 (WP11)
     for e in ifss:
         assert e["daten_von"] in eig and "daten" not in e and e["groesse"] == eig[e["daten_von"]]["groesse"]
     assert not any("md5" in e or "datei" in e for e in roh["eintraege"]), "weder MD5 noch Dateipfad im Katalog"
@@ -114,10 +114,10 @@ def test_DruckerRomKatalog_Herkunft_jeder_Eintrag_byteweise_gleich_den_Abzuegen(
         assert _hex(e["daten"]) == soll, e["schluessel"]
         assert len(soll) == e["groesse"]
         n += 1
-    assert n == len(eig) - 5
+    assert n == len(eig) - sum(1 for e in roh["eintraege"] if "daten_von" in e)
 
 
-@pytest.mark.parametrize("typ", ["k6313", "k6311", "k6313-ifss", "k6311-ifss"])
+@pytest.mark.parametrize("typ", ["k6313", "k6311", "k6313-ifss", "k6311-ifss", "k6314", "k6314-ifss"])
 def test_DruckerRomKatalog_Kennung_im_ROM_stimmt_mit_dem_Namen(roh, typ):
     # Dateiname x nn F ZS PS; die Firmware traegt F ZS x nn PS als ASCII am Ende des 10-/16-KiB-Abzugs (27F8H/3FF8H, 13325212: 1FF8H)
     eig = {e["schluessel"]: e for e in roh["eintraege"]}
@@ -127,8 +127,10 @@ def test_DruckerRomKatalog_Kennung_im_ROM_stimmt_mit_dem_Namen(roh, typ):
         quelle = eig[e.get("daten_von", e["schluessel"])]["herkunft"][0]
         n = Path(quelle).stem.split("_")[0]
         daten = _hex(eig[e.get("daten_von", e["schluessel"])]["daten"])
-        assert daten[len(daten) - 8:].decode("ascii") == n[3] + n[4:6] + n[0] + n[1:3] + n[6:8], e["schluessel"]
+        assert daten[len(daten) - 8:].decode("ascii").lower() == n[3] + n[4:6] + n[0] + n[1:3] + n[6:8], e["schluessel"]   # Hex-Ziffern gross im ROM, klein im Dateinamen
         assert e["guete"] == "ok" and len(daten) in (8192, 10240, 16384)
+        if typ.startswith("k6314"):
+            assert n[0] in "46", "K6314: Programmnummer 4.xx (alte) bzw. 6.xx (neue Platine)"
 
 
 # ── Kern: rom=<Schluessel|Alias> ─────────────────────────────────────────────
@@ -222,3 +224,10 @@ def test_DruckerRomKatalog_describe_nennt_den_Weg_des_Katalogs():
     text = paths.describe()
     assert "Drucker-ROMs:" in text and "drucker_roms.yaml" in text
     assert not hasattr(paths, "printer_eproms_dir") and not hasattr(paths, "ENV_PRINTER_EPROMS")
+
+
+def test_DruckerRomKatalog_K6314_hat_je_Typ_genau_eine_Vorgabe_und_den_EPSON_Abzug_4_35_80_09(roh):
+    for typ in ("k6314", "k6314-ifss"):
+        vorgaben = [e for e in roh["eintraege"] if e["typ"] == typ and e["vorgabe"]]
+        assert len(vorgaben) == 1 and vorgaben[0]["schluessel"] == f"{typ}-43538009", typ
+        assert sum(1 for e in roh["eintraege"] if e["typ"] == typ) == 10

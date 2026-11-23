@@ -398,15 +398,17 @@ K1520Handle k1520_create_printer(int typ, const char* konfig) {
         case 4: cfg.typ = PrinterMachine::Config::Typ::K6311_V24; break;
         case 5: cfg.typ = PrinterMachine::Config::Typ::K6313_Ifss; break;
         case 6: cfg.typ = PrinterMachine::Config::Typ::K6311_Ifss; break;
+        case 7: cfg.typ = PrinterMachine::Config::Typ::K6314_V24; break;
+        case 8: cfg.typ = PrinterMachine::Config::Typ::K6314_Ifss; break;
         default:
             g_init_error = "Unbekannter Druckertyp " + std::to_string(typ) +
-                           " (0 = SD 1157/264, 1 = K6316 IFSS, 2 = K6316 V.24, 3 = K6313 V.24, 4 = K6311 V.24, 5 = K6313 IFSS, 6 = K6311 IFSS)";
+                           " (0 = SD 1157/264, 1 = K6316 IFSS, 2 = K6316 V.24, 3 = K6313 V.24, 4 = K6311 V.24, 5 = K6313 IFSS, 6 = K6311 IFSS, 7 = K6314 V.24, 8 = K6314 IFSS)";
             return nullptr;
     }
     // Schluessel=Wert-Liste wie beim MC80.  SD 1157: `schnittstelle`, `rom`.  K6316: `betriebsart`, `dil`
     // (das Schnittstellenmodul folgt dem Typ).  `rom=<Schluessel|Alias>` fuer alle Typen aus dem ROM-Katalog.
     const bool k6311 = typ == 4 || typ == 6;          // K6311 (WP8e, Hardware nur aus dem ROM erschlossen [?]): `schalter_baud`, `schalter_format`, `rom`
-    const bool k6313 = typ == 3 || typ == 5 || k6311;  // K6313 (WP8c): Schluessel `dil` (28 Schalter), `rom`; der K6311 nutzt dieselbe Karte
+    const bool k6313 = typ == 3 || typ == 5 || typ == 7 || typ == 8 || k6311;  // K6313 (WP8c): Schluessel `dil` (28 Schalter), `rom`; der K6311 nutzt dieselbe Karte
     const bool k6316 = typ == 1 || typ == 2;
     const std::string text = konfig ? konfig : "";
     std::string romWahl;

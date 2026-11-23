@@ -153,7 +153,7 @@ bool hexLesen(const std::string& text, int ersteZeile, std::vector<uint8_t>& out
 
 const std::vector<std::string>& DruckerRomKatalog::typen()
 {
-    static const std::vector<std::string> t = {"sd1157", "k6316-ifss", "k6316-v24", "k6313", "k6311", "k6313-ifss", "k6311-ifss"};
+    static const std::vector<std::string> t = {"sd1157", "k6316-ifss", "k6316-v24", "k6313", "k6311", "k6313-ifss", "k6311-ifss", "k6314", "k6314-ifss"};
     return t;
 }
 
@@ -161,7 +161,7 @@ std::vector<size_t> DruckerRomKatalog::erlaubteGroessen(const std::string& typ)
 {
     if (typ == "sd1157") return {10624};                               // 0000H-297FH
     if (typ == "k6316-ifss" || typ == "k6316-v24") return {10240};     // fuenf Chips zu 2 KiB
-    if (typ == "k6313" || typ == "k6313-ifss") return {10240, 16384};  // kurz / lang (ein 27128)
+    if (typ == "k6313" || typ == "k6313-ifss" || typ == "k6314" || typ == "k6314-ifss") return {10240, 16384};  // kurz / lang (ein 27128)
     if (typ == "k6311" || typ == "k6311-ifss") return {10240, 8192};   // fuenf oder vier Chips (Rest FFH)
     return {};
 }

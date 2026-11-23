@@ -485,6 +485,21 @@ def test_printer_sd1157_can_be_created_and_runs_its_rom():
         assert _lib.k1520_printer_lamp(h11, 0) == 1 and _lib.k1520_printer_lamp(h11, 1) == 0   # ON LINE an, ERR aus
     finally:
         _lib.k1520_destroy(h11)
+    for typ14 in (7, 8):                                        # K6314 (WP11): Breitversion des K6313, dieselben Schluessel wie Typ 3/5
+        h14 = _lib.k1520_create_printer(typ14, b"dil=0x3,rom=k6314-43538008" if typ14 == 7 else b"rom=k6314-ifss-43538008")
+        assert h14, _lib.k1520_last_init_error()
+        try:
+            h14 = K1520Handle(h14)
+            assert _lib.k1520_machine_type(h14) == 7
+            assert _lib.k1520_printer_lamp(h14, 5) == 1               # POW
+            assert _lib.k1520_printer_key(h14, 21, 1) == 1            # Tasten wie am K6313
+            assert _lib.k1520_run(h14, 200_000) > 0
+        finally:
+            _lib.k1520_destroy(h14)
+    assert not _lib.k1520_create_printer(7, b"rom=k6313-33538013")    # ROM eines anderen Typs
+    assert not _lib.k1520_create_printer(9, None)                      # nach 8 kommt kein Typ mehr
+    assert "K6314" in _lib.k1520_last_init_error().decode()
+
     h = _lib.k1520_create_printer(4, b"dil=0x430")                    # WP10: K6311-Schalter (S2.1, S2.2, S2.7 EIN)
     assert h, _lib.k1520_last_init_error()
     _lib.k1520_destroy(K1520Handle(h))

@@ -35,7 +35,7 @@ class PrinterMachine : public K1520Machine {
 public:
     struct Config {
         /// Druckertyp; bei `K6316_*` bestimmt der Typ das Schnittstellenmodul (und damit den Firmwaresatz).
-        enum class Typ { Sd1157_264, K6316_Ifss, K6316_V24, K6313_V24, K6311_V24, K6313_Ifss, K6311_Ifss };
+        enum class Typ { Sd1157_264, K6316_Ifss, K6316_V24, K6313_V24, K6311_V24, K6313_Ifss, K6311_Ifss, K6314_V24, K6314_Ifss };
         Typ typ = Typ::Sd1157_264;
         /// Aufbau des SD 1157 (DIP-Schalter, Interface-Wahl, Ruhelage der Tasten).
         Sd1157Steuerung::Config sd1157;
@@ -43,7 +43,7 @@ public:
         K6316Steuerung::Config k6316;
         /// Aufbau des K6313 (WP8c; Fassung "kurz", Kassette V.24): DIL-Schalter, ROM, Mechanik.  Auch fuer `K6311_V24` (WP8e; `k6311` wird
         /// vom Typ gesetzt, Hardware nur aus dem ROM erschlossen [?]).
-        K6313Ccb::Config k6313;
+        K6313Ccb::Config k6313;   ///< auch fuer `K6314_*` (WP11; `k6314` wird vom Typ gesetzt)
     };
 
     static constexpr uint32_t CPU_HZ = Sd1157Steuerung::CPU_HZ;   // gleicher Takt am K6316 (static_assert in der .cpp)
@@ -53,7 +53,7 @@ public:
     ~PrinterMachine() override;
 
     static const char* typName(Config::Typ t);
-    /// Typschluessel im ROM-Katalog (`data/drucker_roms.yaml`): sd1157 | k6316-ifss | k6316-v24 | k6313 | k6311 | k6313-ifss | k6311-ifss.
+    /// Typschluessel im ROM-Katalog (`data/drucker_roms.yaml`): sd1157 | k6316-ifss | k6316-v24 | k6313 | k6311 | k6313-ifss | k6311-ifss | k6314 | k6314-ifss.
     static const char* katalogTyp(Config::Typ t);
 
     // ─── Lebenslauf ──────────────────────────────────────────────────────────

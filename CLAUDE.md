@@ -753,7 +753,7 @@ Plan: `doc/design/31_mc80.md`.
 ## Druckeremulator `k1520printer` (Zweig `feature/issue-28-k1520printer`, WP0-WP9 erledigt, Stand 2026-11-14)
 
 Hardware-Emulator der Nadeldrucker mit **Original-Firmware** (kein Textfilter, das Blatt entsteht Punkt fuer Punkt): **SD 1157/264**, **K6316** (IFSS/V.24), **K6313** (V.24/IFSS, auch die
-16-KiB-Fassungen) und **K6311** (V.24/IFSS, Hardware nur aus dem ROM erschlossen [?]).  Gesperrt: SD 1157/267 (zweite Bahn), SD 1152/257 Typenrad; Centronics/IFSP nicht umgesetzt.
+16-KiB-Fassungen), **K6314** (V.24/IFSS, Breitversion des K6313 auf derselben Karte, 136 Spalten, WP11: `K6313Ccb::Config::k6314`, Merkposten Nr. 44) und **K6311** (V.24/IFSS, Hardware nur aus dem ROM erschlossen [?]).  Gesperrt: SD 1157/267 (zweite Bahn), SD 1152/257 Typenrad; Centronics/IFSP nicht umgesetzt.
 Kern `core/machines/printer/` + `core/cards/printer/` + `core/peripherals/druckwerk/` (C-ABI `k1520_printer_*`), Oberflaeche **`app/printertool/`** (`bash run_k1520printer.sh`, eigenes Fenster
 statt `main_window.py`, `k1520printer.yaml`, Kurzhandbuch `app/printertool/help/handbuch.md`), Blatt-Widget, Bedienfeld aus `typen.py`, PDF/System-Druck, Telnet/RFC 2217 ueber den
 vorhandenen Schnittstellen-Reiter.  **ROM-Katalog = EINE Datei `data/drucker_roms.yaml`** (Metadaten + Intel-HEX, vom KERN gelesen, `rom=<Schluessel|Alias>`, Suchpfad
