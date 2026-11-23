@@ -119,7 +119,10 @@ TEST(K6314, TypUndKartenparameter)
     EXPECT_GE(l.st().config().wagen.pos_max, 400 + 2176) << "der Wagenweg reicht fuer 136 Pica-Zeichen (2176 Einheiten ab der Startlage)";
     EXPECT_GE(l.m->druck().blatt(0).breite(), (400 + 2176) * 3) << "das Blatt ist breit genug";
     EXPECT_EQ(std::string(PrinterMachine::typName(Typ::K6314_V24)), "K6314 (V.24)");
-    EXPECT_EQ(std::string(PrinterMachine::katalogTyp(Typ::K6314_Ifss)), "k6314-ifss");
+    PrinterMachine::Config c14i;
+    c14i.typ = Typ::K6314_Ifss;
+    EXPECT_EQ(std::string(PrinterMachine::katalogGeraet(Typ::K6314_Ifss)), "k6314");
+    EXPECT_EQ(std::string(PrinterMachine::katalogInterface(c14i)), "ifss");
     // der K6313 bleibt wie er war
     PrinterMachine::Config c;
     c.k6313.rom_extern = rom(K6313_ABZUG_DIR, "33538013");

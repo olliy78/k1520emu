@@ -1,31 +1,37 @@
-# Katalog der EPROM-Saetze der Nadeldrucker (Entwurf 49 §12, WP9, Merkposten drucker.md Nr. 38).
+# Katalog der EPROM-Saetze der Nadeldrucker (Entwurf 49 §12/§14, WP9/WP12, Merkposten drucker.md Nr. 38/45).
 # EINE Datei: Metadaten UND ROM-Daten (Intel-HEX).  Gelesen vom Kern (core/machines/printer/drucker_rom_katalog.*);
 # Suchpfad: Umgebung K1520_PRINTER_ROMS -> <Modul>/../share/k1520emu/ -> data/.  Erzeugt mit tools/drucker_roms_bauen.py
 # (Einmalwerkzeug); danach darf man sie mit einem Texteditor aendern - die Zeilenpruefsumme jeder HEX-Zeile ist die Pruefung.
 #
+# Ein Drucker besteht aus DREI Teilen: Grundgeraet + Interface-Kassette + Speicherkassette.  Ein Eintrag ist ein EPROM-Satz
+# (= der Inhalt einer Speicherkassette) und sagt, in welchem Grundgeraet und an welchen Interface-Kassetten er laeuft.
+#
 # schluessel      eindeutig im ganzen Katalog (technischer Name, a-z 0-9 _ . -)
-# typ             sd1157 | k6316-ifss | k6316-v24 | k6313 | k6313-ifss | k6311 | k6311-ifss | k6314 | k6314-ifss (= Typschluessel der Oberflaeche)
+# grundgeraet     sd1157 | k6316 | k6313 | k6314 | k6311   (K6312 gibt es nicht: kein Abzug)
+# interfaces      Liste der Interface-Kassetten, an denen der Abzug LAEUFT (gemessen, nicht nach dem Etikett): v24 | ifss.
+#                 Beim SD 1157 ist das Interface der Schalterblock, beim K6316 das Schnittstellenmodul.
 # titel, pgm      Anzeige / Etikett-Programmstand
-# schnittstellen  Liste aus ifss, v24
+# speicherkassette  { bezeichnung, platine, ram }: Aufbau der Speicherkassette (EPROM-Satz + Zusatz-RAM); leer = nicht belegt
+# zeichensatz     Anzeige
 # guete           ok | unvollstaendig | defekt | unbekannt
-# vorgabe         genau ein Eintrag je typ ist die Vorgabe
-# aliases         alte Schluessel (Konfigurationen, rom=repariert); nie entfernen
-# groesse         Bytes der Daten (der Leser vergleicht; SD 1157: 10624 = 0000H-297FH; K6316/K6313/K6311 kurz: 10240; K6313/K6314 lang: 16384; K6311: auch 8192)
+# vorgabe         Liste der Interfaces, fuer die dieser Eintrag die Vorgabe ist; genau EIN Eintrag je (grundgeraet, interface)
+# groesse         Bytes der Daten (der Leser vergleicht; SD 1157: 10624 = 0000H-297FH; K6316/K6313/K6314/K6311 kurz: 10240;
+#                 lang: 16384; K6311: auch 8192)
 # daten           Intel-HEX, 16 Byte je Zeile, Adresse ab 0000H, Endsatz :00000001FF
 # herkunft        Abzuege unter doc/EPROMS (relativ; bei mehreren lueckenlos hintereinander) - nur Beleg, KEINE Laufzeitquelle;
 #                 ein Waechter vergleicht die Daten byteweise damit (nur im Quellbaum)
-# daten_von       statt `daten`: Schluessel des Eintrags, dessen Daten dieser mitbenutzt (IFSS-Varianten)
-version: 1
+# daten_von       statt `daten`: Schluessel des Eintrags, dessen Daten dieser mitbenutzt (nur wo Daten wirklich geteilt werden)
+version: 2
 eintraege:
   - schluessel: sd1157-repariert
-    typ: sd1157
+    grundgeraet: sd1157
+    interfaces: [v24, ifss]
     titel: "repariert"
     pgm: "JDE 1.00 / 24.04.1986, Byte 0D34H = 0BH"
-    schnittstellen: [ifss, v24]
+    speicherkassette: { bezeichnung: "EPROM-Satz im Grundgeraet (0000H-297FH)", platine: "", ram: "" }
     zeichensatz: "ZG1 (eingebettet, 1157zg.rom)"
     guete: ok
-    vorgabe: true
-    aliases: [repariert]
+    vorgabe: [v24, ifss]
     groesse: 10624
     hinweis: "Der Original-Abzug leert den Eingabepuffer nie (Byte 0D34H); diese Fassung ist nur dort um ein Byte geändert.  Mit ihr arbeitet der Drucker an der Schnittstelle zuverlässig."
     herkunft: [SD1157/1157_repariert.rom]
@@ -696,14 +702,14 @@ eintraege:
       :10297000F7D3F518DF214D2CBE20B1E1C9DDCB0C1A
       :00000001FF
   - schluessel: sd1157-original
-    typ: sd1157
+    grundgeraet: sd1157
+    interfaces: [v24, ifss]
     titel: "Original-Abzug"
     pgm: "JDE 1.00 / 24.04.1986"
-    schnittstellen: [ifss, v24]
+    speicherkassette: { bezeichnung: "EPROM-Satz im Grundgeraet (0000H-297FH)", platine: "", ram: "" }
     zeichensatz: "ZG1 (eingebettet, 1157zg.rom)"
     guete: ok
-    vorgabe: false
-    aliases: [original]
+    vorgabe: []
     groesse: 10624
     hinweis: "Der unveränderte EPROM-Abzug.  Der Selbsttest läuft; über die Schnittstelle bleibt der Eingabepuffer nach dem ersten Zeichen voll (vermutlich ein Lesefehler des Abzugs)."
     herkunft: [SD1157/1157.rom]
@@ -1374,14 +1380,14 @@ eintraege:
       :10297000F7D3F518DF214D2CBE20B1E1C9DDCB0C1A
       :00000001FF
   - schluessel: k6316-ifss
-    typ: k6316-ifss
+    grundgeraet: k6316
+    interfaces: [ifss]
     titel: "K6316 IFSS-Satz (I1-I5)"
     pgm: "tiffe.de, Satz I1-I5"
-    schnittstellen: [ifss]
+    speicherkassette: { bezeichnung: "5 x 2 KiB EPROM (Satz im Schnittstellenmodul)", platine: "", ram: "" }
     zeichensatz: "im ROM"
     guete: ok
-    vorgabe: true
-    aliases: []
+    vorgabe: [ifss]
     groesse: 10240
     hinweis: "Fünf EPROMs zu 2 KiB (ifss/I1.BIN bis I5.BIN) lückenlos hintereinander, 0000H-27FFH."
     herkunft: [K6316/ifss/I1.BIN, K6316/ifss/I2.BIN, K6316/ifss/I3.BIN, K6316/ifss/I4.BIN, K6316/ifss/I5.BIN]
@@ -2028,14 +2034,14 @@ eintraege:
       :1027F000FF7FFF7FFF7FFF7F313934363133303643
       :00000001FF
   - schluessel: k6316-v24
-    typ: k6316-v24
+    grundgeraet: k6316
+    interfaces: [v24]
     titel: "K6316 V.24-Satz (V1-V5)"
     pgm: "tiffe.de, Satz V1-V5"
-    schnittstellen: [v24]
+    speicherkassette: { bezeichnung: "5 x 2 KiB EPROM (Satz im Schnittstellenmodul)", platine: "", ram: "" }
     zeichensatz: "im ROM"
     guete: ok
-    vorgabe: true
-    aliases: []
+    vorgabe: [v24]
     groesse: 10240
     hinweis: "Fünf EPROMs zu 2 KiB (v24/V1.BIN bis V5.BIN) lückenlos hintereinander, 0000H-27FFH."
     herkunft: [K6316/v24/V1.BIN, K6316/v24/V2.BIN, K6316/v24/V3.BIN, K6316/v24/V4.BIN, K6316/v24/V5.BIN]
@@ -2681,19 +2687,19 @@ eintraege:
       :1027E000FFFFFFFF01FFFFFFFFFF7DFF7D93EFFF77
       :1027F000FF7FFF7FFF7FFF7F31353236333130354A
       :00000001FF
-  # K6313 (Entwurf 49 §11, WP8c): Fassung "kurz" (10 KiB, ROM 0000H-27FFH, RAM 3800H), Kassette V.24.  Dateien: doc/EPROMS/K6313/README.md.
-  # Geprueft ist nur 33538013 (Grundstellung, WP8c); die anderen vier laufen auf demselben Speicherplan, sind aber nicht einzeln gefahren.
+  # K6313 (Entwurf 49 §11, WP8c): Fassung "kurz" (10 KiB, ROM 0000H-27FFH, RAM 3800H), Kassetten V.24 und IFSS (IFSS: Merkposten Nr. 36, ohne Plan der Kassette).  Dateien: doc/EPROMS/K6313/README.md.
+  # Die Abzuege laufen auf demselben Speicherplan, sind aber nicht einzeln gefahren.
   - schluessel: k6313-33538013
-    typ: k6313
+    grundgeraet: k6313
+    interfaces: [v24, ifss]
     titel: "3.35-3-80/13 V24/CL/CEN EPS INT."
     pgm: "3.35-3-80/13, Kennung 38033513"
-    schnittstellen: [v24]
+    speicherkassette: { bezeichnung: "10 KiB (5 x 2 KiB EPROM)", platine: "05-260-6111-0 / BIMAR 6312", ram: "1 KiB ab 3000H und 1 KiB ab 3800H" }
     zeichensatz: "im ROM (EPSON, international)"
     guete: ok
-    vorgabe: true
-    aliases: []
+    vorgabe: [v24, ifss]
     groesse: 10240
-    hinweis: "Vorgabe.  Fuenf EPROMs zu 2 KiB.  V.24-Kassette; die IFSS-Kassette steht unter dem Typ K6313 (IFSS).  Centronics ist nicht nachgebildet."
+    hinweis: "Fuenf EPROMs zu 2 KiB. V.24-Kassette und IFSS-Kassette.  Centronics ist nicht nachgebildet.  IFSS: Stromschleife (CL) laut Etikett; der Abzug hat keinen eigenen IFSS-Zweig, die Daten laufen wie am V.24 ueber SIO-Kanal A, /CTS und /DCD liegen fest aktiv [?]. Text ueber IFSS druckt Punkt fuer Punkt wie das Zeichengenerator-Orakel."
     herkunft: [K6313/33538013.bin]
     daten: |
       :10000000DD21243831003C3E38ED47DD360000214B
@@ -3338,16 +3344,16 @@ eintraege:
       :1027F000FFFFFFFFFFFF0000333830333335313345
       :00000001FF
   - schluessel: k6313-33538513
-    typ: k6313
+    grundgeraet: k6313
+    interfaces: [v24, ifss]
     titel: "3.35-3-85/13 V24/CL/CEN EPS INT./1715"
     pgm: "3.35-3-85/13, Kennung 38533513"
-    schnittstellen: [v24]
+    speicherkassette: { bezeichnung: "10 KiB (5 x 2 KiB EPROM)", platine: "05-260-6111-0 / BIMAR 6312", ram: "1 KiB ab 3000H und 1 KiB ab 3800H" }
     zeichensatz: "im ROM (EPSON, international/1715)"
     guete: ok
-    vorgabe: false
-    aliases: []
+    vorgabe: []
     groesse: 10240
-    hinweis: "113 Byte Unterschied zu 33538013.  V.24 nicht einzeln geprueft; Druckbild ueber IFSS gegen das ROM geprueft."
+    hinweis: "113 Byte Unterschied zu 33538013.  V.24 nicht einzeln geprueft; Druckbild ueber IFSS gegen das ROM geprueft.  IFSS: Text ueber IFSS gegen das ROM geprueft."
     herkunft: [K6313/33538513.bin]
     daten: |
       :10000000DD21243831003C3E38ED47DD360000214B
@@ -3992,14 +3998,14 @@ eintraege:
       :1027F000FFFFFFFFFFFF0000333835333335313340
       :00000001FF
   - schluessel: k6313-33538028
-    typ: k6313
+    grundgeraet: k6313
+    interfaces: [v24]
     titel: "3.35-3-80/28 HCD 80 V24/CEN INT."
     pgm: "3.35-3-80/28, Kennung 38033528"
-    schnittstellen: [v24]
+    speicherkassette: { bezeichnung: "10 KiB (5 x 2 KiB EPROM)", platine: "05-260-6111-0 / BIMAR 6312", ram: "1 KiB ab 3000H und 1 KiB ab 3800H" }
     zeichensatz: "im ROM (HCD 80)"
     guete: ok
-    vorgabe: false
-    aliases: []
+    vorgabe: []
     groesse: 10240
     hinweis: "Anderer Programmzweig (7009 Byte Unterschied).  Nicht einzeln geprueft."
     herkunft: [K6313/33538028.bin]
@@ -4646,16 +4652,16 @@ eintraege:
       :1027F000FFFFFFFFFFFF000033383033333532383F
       :00000001FF
   - schluessel: k6313-33830803
-    typ: k6313
+    grundgeraet: k6313
+    interfaces: [v24, ifss]
     titel: "3.38-3-08/03 HCD 80 V24/CL/IFSP US ASCII/KYR"
     pgm: "3.38-3-08/03, Kennung 30833803"
-    schnittstellen: [v24]
+    speicherkassette: { bezeichnung: "10 KiB (5 x 2 KiB EPROM)", platine: "05-260-6111-0 / BIMAR 6312", ram: "1 KiB ab 3000H und 1 KiB ab 3800H" }
     zeichensatz: "im ROM (US ASCII/Kyrillisch)"
     guete: ok
-    vorgabe: false
-    aliases: []
+    vorgabe: []
     groesse: 10240
-    hinweis: "IFSP-Fassung: der Parallelweg (IFSP) fehlt im Kern; V.24 und IFSS (Stromschleife) laufen ueber SIO-Kanal A.  Zeichentabelle bei 2134H; Druckbild ueber IFSS gegen das ROM geprueft."
+    hinweis: "IFSP-Fassung: der Parallelweg (IFSP) fehlt im Kern; V.24 und IFSS (Stromschleife) laufen ueber SIO-Kanal A.  Zeichentabelle bei 2134H; Druckbild ueber IFSS gegen das ROM geprueft.  IFSS: Zeichentabelle bei 2134H; Text ueber IFSS gegen das ROM geprueft."
     herkunft: [K6313/33830803.bin]
     daten: |
       :10000000DD21243831003C3E38ED47DD360000214B
@@ -5300,14 +5306,14 @@ eintraege:
       :1027F000D7EFD7ABFFEFFFFF333038333338303309
       :00000001FF
   - schluessel: k6313-53538500
-    typ: k6313
+    grundgeraet: k6313
+    interfaces: [v24]
     titel: "5.35-3-85/00 V24/CL/CEN EPS INT./1715 (neue Platine)"
     pgm: "5.35-3-85/00, Kennung 38553500"
-    schnittstellen: [v24]
+    speicherkassette: { bezeichnung: "10 KiB (5 x 2 KiB EPROM)", platine: "05-260-6305-7", ram: "1 KiB ab 3000H und 1 KiB ab 3800H" }
     zeichensatz: "im ROM (EPSON, international/1715)"
     guete: ok
-    vorgabe: false
-    aliases: []
+    vorgabe: []
     groesse: 10240
     hinweis: "Neue Platine, 10-KiB-Zuschnitt.  Alle Zeichen drucken Punkt fuer Punkt wie am alten Abzug ab der zweiten Zeile; die erste Zeile nach dem Netz-Ein traegt Fremdpunkte (die Firmware schlaegt beim Anlauf zweimal an, die Nadelfreigabe /PC ist nicht nachgebildet; die Polaritaet von /PC ist an der neuen Platine umgekehrt) [?]."
     herkunft: [K6313/53538500.bin]
@@ -5956,16 +5962,16 @@ eintraege:
   # 16-KiB-Fassung "lang" (WP8h, Merkposten Nr. 37): ROM 0000H-3FFFH, RAM F000H-F7FFH, Stapel F800H; die Karte erkennt sie an der Dateilaenge (16384).
   # Nur Abzuege mit SIO-Weg (V.24/IFSS) und gepruefter Druckbild; reine Centronics-Abzuege (37239503) und 36539211/5c53a001 (anderes Programmgeschlecht, siehe README) fehlen.
   - schluessel: k6313-30835007
-    typ: k6313
+    grundgeraet: k6313
+    interfaces: [v24, ifss]
     titel: "3.08-3-50/07 V24/CL/IFSP ISO LAT/KYR (16 KiB, mit Pruefprogrammen)"
     pgm: "3.08-3-50/07, Kennung 35030807 (gedruckt als 30835007)"
-    schnittstellen: [v24]
+    speicherkassette: { bezeichnung: "16 KiB (ein 27128)", platine: "SDM 80-5 (10-260-6316-x)", ram: "2 KiB ab F000H" }
     zeichensatz: "im ROM (ISO, Latein/Kyrillisch; Zellen 12 Byte ab 2C90H + 12 * Code)"
     guete: ok
-    vorgabe: false
-    aliases: []
+    vorgabe: []
     groesse: 16384
-    hinweis: "ISO-Befehlssatz (ESC [ ... m), Speicherplan lang (ein 27128, RAM F000H).  Selbsttest und Text ueber V.24 stimmen Punkt fuer Punkt mit dem Zeichengenerator im ROM ueberein; die Pruefprogramme ab 2800H sind nicht gefahren.  Der Parallelweg (IFSP) fehlt im Kern."
+    hinweis: "ISO-Befehlssatz (ESC [ ... m), Speicherplan lang (ein 27128, RAM F000H).  Selbsttest und Text ueber V.24 stimmen Punkt fuer Punkt mit dem Zeichengenerator im ROM ueberein; die Pruefprogramme ab 2800H sind nicht gefahren.  Der Parallelweg (IFSP) fehlt im Kern.  IFSS: Text ueber IFSS (SIO-Kanal A, ohne Steuerleitungen) stimmen Punkt fuer Punkt mit dem Zeichengenerator im ROM ueberein; die Pruefprogramme ab 2800H sind nicht gefahren."
     herkunft: [K6313/30835007.bin]
     daten: |
       :10000000DD2124F03100F83EF0ED47DD360000211F
@@ -6994,16 +7000,16 @@ eintraege:
       :103FF000EFFDEBF7EFDFBF7F33353033303830374D
       :00000001FF
   - schluessel: k6313-30835207
-    typ: k6313
+    grundgeraet: k6313
+    interfaces: [v24, ifss]
     titel: "3.08-3-52/07 V24/CL/IFSP ISO GERMAN DE/US ASCII (16 KiB)"
     pgm: "3.08-3-52/07, Kennung 35230807 (gedruckt als 30835207)"
-    schnittstellen: [v24]
+    speicherkassette: { bezeichnung: "16 KiB (ein 27128)", platine: "SDM 80-5 (10-260-6316-x)", ram: "2 KiB ab F000H" }
     zeichensatz: "im ROM (ISO, deutsch + US ASCII)"
     guete: ok
-    vorgabe: false
-    aliases: []
+    vorgabe: []
     groesse: 16384
-    hinweis: "Die Liste nennt \"nur 10k beschrieben\"; die Messung widerspricht (Daten bis 3FFFH, Kennung stimmt), und der Abzug druckt Selbsttest und Text ueber V.24 Punkt fuer Punkt wie 30835007.  Speicherplan lang."
+    hinweis: "Die Liste nennt \"nur 10k beschrieben\"; die Messung widerspricht (Daten bis 3FFFH, Kennung stimmt), und der Abzug druckt Selbsttest und Text ueber V.24 Punkt fuer Punkt wie 30835007.  Speicherplan lang.  IFSS: Die Liste nennt \"nur 10k beschrieben\"; die Messung widerspricht (Daten bis 3FFFH, Kennung stimmt), und der Abzug druckt Text ueber IFSS (SIO-Kanal A, ohne Steuerleitungen) Punkt fuer Punkt wie 30835007."
     herkunft: [K6313/30835207.bin]
     daten: |
       :10000000DD2124F03100F83EF0ED47DD360000211F
@@ -8031,81 +8037,19 @@ eintraege:
       :103FE000FFFFFDFFFDFFFB77FF5FAFFFFFBFFF7F21
       :103FF000FF3FDFFFDFFFBFFF33353233303830376D
       :00000001FF
-  # IFSS-Kassette (WP8g, Merkposten Nr. 36): dieselben Abzuege wie am V.24 (Stromschleife-Etikett "CL"), Daten ueber SIO-Kanal A ohne Steuerleitungen.
-  # Es gibt keinen Plan der Kassette; nur Abzuege, deren Druckbild ueber IFSS gegen das ROM geprueft ist.
-  - schluessel: k6313-ifss-33538013
-    typ: k6313-ifss
-    titel: "3.35-3-80/13 V24/CL/CEN EPS INT."
-    pgm: "3.35-3-80/13, Kennung 38033513"
-    schnittstellen: [ifss]
-    zeichensatz: "im ROM (EPSON, international)"
-    guete: ok
-    vorgabe: true
-    aliases: []
-    groesse: 10240
-    hinweis: "Vorgabe.  Stromschleife (CL) laut Etikett; der Abzug hat keinen eigenen IFSS-Zweig, die Daten laufen wie am V.24 ueber SIO-Kanal A, /CTS und /DCD liegen fest aktiv [?].  Text ueber IFSS druckt Punkt fuer Punkt wie das Zeichengenerator-Orakel."
-    daten_von: k6313-33538013
-  - schluessel: k6313-ifss-33538513
-    typ: k6313-ifss
-    titel: "3.35-3-85/13 V24/CL/CEN EPS INT./1715"
-    pgm: "3.35-3-85/13, Kennung 38533513"
-    schnittstellen: [ifss]
-    zeichensatz: "im ROM (EPSON, international/1715)"
-    guete: ok
-    vorgabe: false
-    aliases: []
-    groesse: 10240
-    hinweis: "113 Byte Unterschied zu 33538013.  Text ueber IFSS gegen das ROM geprueft."
-    daten_von: k6313-33538513
-  - schluessel: k6313-ifss-33830803
-    typ: k6313-ifss
-    titel: "3.38-3-08/03 HCD 80 V24/CL/IFSP US ASCII/KYR"
-    pgm: "3.38-3-08/03, Kennung 30833803"
-    schnittstellen: [ifss]
-    zeichensatz: "im ROM (US ASCII/Kyrillisch)"
-    guete: ok
-    vorgabe: false
-    aliases: []
-    groesse: 10240
-    hinweis: "IFSP-Fassung: der Parallelweg (IFSP) fehlt im Kern.  Zeichentabelle bei 2134H; Text ueber IFSS gegen das ROM geprueft."
-    daten_von: k6313-33830803
-  - schluessel: k6313-ifss-30835007
-    typ: k6313-ifss
-    titel: "3.08-3-50/07 V24/CL/IFSP ISO LAT/KYR (16 KiB, mit Pruefprogrammen)"
-    pgm: "3.08-3-50/07, Kennung 35030807 (gedruckt als 30835007)"
-    schnittstellen: [ifss]
-    zeichensatz: "im ROM (ISO, Latein/Kyrillisch; Zellen 12 Byte ab 2C90H + 12 * Code)"
-    guete: ok
-    vorgabe: false
-    aliases: []
-    groesse: 16384
-    hinweis: "ISO-Befehlssatz (ESC [ ... m), Speicherplan lang (ein 27128, RAM F000H).  Text ueber IFSS (SIO-Kanal A, ohne Steuerleitungen) stimmen Punkt fuer Punkt mit dem Zeichengenerator im ROM ueberein; die Pruefprogramme ab 2800H sind nicht gefahren.  Der Parallelweg (IFSP) fehlt im Kern."
-    daten_von: k6313-30835007
-  - schluessel: k6313-ifss-30835207
-    typ: k6313-ifss
-    titel: "3.08-3-52/07 V24/CL/IFSP ISO GERMAN DE/US ASCII (16 KiB)"
-    pgm: "3.08-3-52/07, Kennung 35230807 (gedruckt als 30835207)"
-    schnittstellen: [ifss]
-    zeichensatz: "im ROM (ISO, deutsch + US ASCII)"
-    guete: ok
-    vorgabe: false
-    aliases: []
-    groesse: 16384
-    hinweis: "Die Liste nennt \"nur 10k beschrieben\"; die Messung widerspricht (Daten bis 3FFFH, Kennung stimmt), und der Abzug druckt Text ueber IFSS (SIO-Kanal A, ohne Steuerleitungen) Punkt fuer Punkt wie 30835007.  Speicherplan lang."
-    daten_von: k6313-30835207
   # K6311 (Entwurf 49 §11, WP8e): KEIN Schaltplan, die Hardware ist nur aus dem ROM erschlossen [?].  Fassung "kurz" (10 KiB) auf der Karte des K6313.
-  # Nicht aufgenommen: 12228062 (Centronics: Datenpfad ueber BCH-BFH nicht nachgebildet), 13120012 (8 KiB V.24, nicht gefahren).  13325212 (8 KiB, IFSS) steht unter k6311-ifss.
+  # Nicht aufgenommen: 12228062 (Centronics: Datenpfad ueber BCH-BFH nicht nachgebildet), 13120012 (8 KiB V.24, nicht gefahren).  13325212 (8 KiB, IFSS) steht unten als k6311-13325212.
   - schluessel: k6311-12128062
-    typ: k6311
+    grundgeraet: k6311
+    interfaces: [v24]
     titel: "1.21-2-80/62 HCD 80 F ISO-G V24 (Etikett GERMAN, druckt ASCII)"
     pgm: "1.21-2-80/62, Kennung 28012162"
-    schnittstellen: [v24]
+    speicherkassette: { bezeichnung: "10 KiB (5 x 2 KiB EPROM)", platine: "05-260-6111-0 / BIMAR 6312", ram: "1 KiB ab 3000H und 1 KiB ab 3800H" }
     zeichensatz: "US ASCII (Byte 27F7H = 20H waehlt die Tabelle 2220H; die Etikettenliste nennt GERMAN - das Druckbild widerspricht)"
     guete: ok
-    vorgabe: true
-    aliases: []
+    vorgabe: [v24]
     groesse: 10240
-    hinweis: "Vorgabe.  Hardware des K6311 nur aus dem ROM erschlossen [?]: Selbsttest und Text ueber V.24 drucken und stimmen Punkt fuer Punkt mit dem Zeichengenerator im ROM ueberein."
+    hinweis: "Hardware des K6311 nur aus dem ROM erschlossen [?]: Selbsttest und Text ueber V.24 drucken und stimmen Punkt fuer Punkt mit dem Zeichengenerator im ROM ueberein."
     herkunft: [K6311/12128062.bin]
     daten: |
       :10000000DD21243831FE3B3E38ED47DD360000214E
@@ -8750,14 +8694,14 @@ eintraege:
       :1027F0000000000000000020323830313231363223
       :00000001FF
   - schluessel: k6311-12128062_1
-    typ: k6311
+    grundgeraet: k6311
+    interfaces: [v24]
     titel: "1.21-2-80/62 HCD 80 F ISO-G V24 (Etikett UK ASCII, druckt deutschen Satz mit Pfund)"
     pgm: "1.21-2-80/62, Etikett ...803, Kennung 28012162"
-    schnittstellen: [v24]
+    speicherkassette: { bezeichnung: "10 KiB (5 x 2 KiB EPROM)", platine: "05-260-6111-0 / BIMAR 6312", ram: "1 KiB ab 3000H und 1 KiB ab 3800H" }
     zeichensatz: "Byte 27F7H = 30H waehlt die Tabelle 2230H: # = Pfund, @ = Paragraph, [ \\ ] = Ae Oe Ue, { | } ~ = ae oe ue ss (die Etikettenliste nennt UK ASCII)"
     guete: ok
-    vorgabe: false
-    aliases: []
+    vorgabe: []
     groesse: 10240
     hinweis: "Ein Byte Unterschied zum Abzug 12128062 (27F7H: 20H gegen 30H).  Hardware nur erschlossen [?]; das Druckbild mit dem Zeichensatz dieser Tabelle ist gegen das ROM geprueft."
     herkunft: [K6311/12128062_1.bin]
@@ -9403,18 +9347,18 @@ eintraege:
       :1027E000FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF9
       :1027F0000000000000000030323830313231363213
       :00000001FF
-  # K6311 IFSS (WP8g): der einzige IFSS-Abzug ist 13325212 (nur 4 x 2 KiB = 8 KiB; die Karte fuellt den fuenften Sockel mit FFH auf [?], der Abzug liest dort nie).
-  - schluessel: k6311-ifss-13325212
-    typ: k6311-ifss
+  # K6311 an der IFSS-Kassette (WP8g): der einzige IFSS-Abzug ist 13325212 (nur 4 x 2 KiB = 8 KiB; die Karte fuellt den fuenften Sockel mit FFH auf [?], der Abzug liest dort nie).
+  - schluessel: k6311-13325212
+    grundgeraet: k6311
+    interfaces: [ifss]
     titel: "1.33-2-52/12 HCD 132 T ISO IFSS GERMAN (nur 8 KiB)"
     pgm: "1.33-2-52/12, Kennung 25213312 (Etikett 2.33-2-00/12, vermutlich neu programmiert)"
-    schnittstellen: [ifss]
+    speicherkassette: { bezeichnung: "8 KiB (4 x 2 KiB EPROM)", platine: "05-260-6111-0 / BIMAR 6312", ram: "" }
     zeichensatz: "im ROM; Zeichenzellen ab 1D00H (nationale Ersatztabelle nicht ausgewertet)"
     guete: ok
-    vorgabe: true
-    aliases: []
+    vorgabe: [ifss]
     groesse: 8192
-    hinweis: "Vorgabe.  Hardware des K6311 nur aus dem ROM erschlossen [?].  Daten ueber SIO-Kanal B (WR4 = 45H: 7 Bit, Paritaet ungerade, 9600 Bd fest), ohne Steuerleitungen.  Text ueber IFSS druckt Punkt fuer Punkt wie das Zeichengenerator-Orakel; nationale Zeichen und Selbsttest sind nicht geprueft."
+    hinweis: "Hardware des K6311 nur aus dem ROM erschlossen [?].  Daten ueber SIO-Kanal B (WR4 = 45H: 7 Bit, Paritaet ungerade, 9600 Bd fest), ohne Steuerleitungen.  Text ueber IFSS druckt Punkt fuer Punkt wie das Zeichengenerator-Orakel; nationale Zeichen und Selbsttest sind nicht geprueft."
     herkunft: [K6311/13325212.bin]
     daten: |
       :10000000DD21243831003C3E38ED47DD360000214B
@@ -9932,16 +9876,16 @@ eintraege:
       :00000001FF
   # K6314 (WP11): Breitversion des K6313, dieselbe Karte; Abzuege aus doc/EPROMS/K6314 (README dort, firmware_diff.md §9).
   - schluessel: k6314-43538009
-    typ: k6314
+    grundgeraet: k6314
+    interfaces: [v24, ifss]
     titel: "4.35-3-80/09 V24/CL/CEN EPS INT."
     pgm: "4.35-3-80/09, Kennung 38043509"
-    schnittstellen: [v24]
+    speicherkassette: { bezeichnung: "10 KiB (5 x 2 KiB EPROM)", platine: "05-260-6305-7", ram: "1 KiB ab 3000H und 1 KiB ab 3800H" }
     zeichensatz: "im ROM (EPSON, international)"
     guete: ok
-    vorgabe: true
-    aliases: []
+    vorgabe: [v24, ifss]
     groesse: 10240
-    hinweis: "Vorgabe.  Breitversion (136 Zeichen je Zeile in Pica); EPSON-Fassung, 6862 Byte Unterschied zu 4.35-3-80/08.  Fuenf EPROMs zu 2 KiB, Platine 05-260-6305-7."
+    hinweis: "Breitversion (136 Zeichen je Zeile in Pica); EPSON-Fassung, 6862 Byte Unterschied zu 4.35-3-80/08.  Fuenf EPROMs zu 2 KiB, Platine 05-260-6305-7.  IFSS: Stromschleife (CL) laut Etikett; die Daten laufen wie am V.24 ueber SIO-Kanal A (Merkposten Nr."
     herkunft: [K6314/43538009.bin]
     daten: |
       :10000000DD21243831003C3E38ED47DD360000214B
@@ -10585,29 +10529,17 @@ eintraege:
       :1027E000FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF9
       :1027F000FFFFFFFFFFFF000033383034333530393F
       :00000001FF
-  - schluessel: k6314-ifss-43538009
-    typ: k6314-ifss
-    titel: "4.35-3-80/09 V24/CL/CEN EPS INT."
-    pgm: "4.35-3-80/09, Kennung 38043509"
-    schnittstellen: [ifss]
-    zeichensatz: "im ROM (EPSON, international)"
-    guete: ok
-    vorgabe: true
-    aliases: []
-    groesse: 10240
-    hinweis: "Vorgabe.  Breitversion (136 Zeichen je Zeile in Pica); EPSON-Fassung, 6862 Byte Unterschied zu 4.35-3-80/08.  Fuenf EPROMs zu 2 KiB, Platine 05-260-6305-7.  Stromschleife (CL) laut Etikett; die Daten laufen wie am V.24 ueber SIO-Kanal A (Merkposten Nr. 36)."
-    daten_von: k6314-43538009
   - schluessel: k6314-43538008
-    typ: k6314
+    grundgeraet: k6314
+    interfaces: [v24, ifss]
     titel: "4.35-3-80/08 HCD 132 V24/CL/CEN INT."
     pgm: "4.35-3-80/08, Kennung 38043508"
-    schnittstellen: [v24]
+    speicherkassette: { bezeichnung: "10 KiB (5 x 2 KiB EPROM)", platine: "05-260-6111-0 / BIMAR 6312", ram: "1 KiB ab 3000H und 1 KiB ab 3800H" }
     zeichensatz: "im ROM (international)"
     guete: ok
-    vorgabe: false
-    aliases: []
+    vorgabe: []
     groesse: 10240
-    hinweis: "Selbsttest und Text Punkt fuer Punkt gegen das ROM geprueft.  Zeilenbreite 136 Zeichen (Etikett 'HCD 132' = Hard-Copy-Geraet, Breitversion)."
+    hinweis: "Selbsttest und Text Punkt fuer Punkt gegen das ROM geprueft.  Zeilenbreite 136 Zeichen (Etikett 'HCD 132' = Hard-Copy-Geraet, Breitversion).  IFSS: Stromschleife (CL) laut Etikett; die Daten laufen wie am V.24 ueber SIO-Kanal A (Merkposten Nr."
     herkunft: [K6314/43538008.bin]
     daten: |
       :10000000DD21243831003C3E38ED47DD360000214B
@@ -11251,29 +11183,17 @@ eintraege:
       :1027E000FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF9
       :1027F000FFFFFFFFFFFF0000333830343335303840
       :00000001FF
-  - schluessel: k6314-ifss-43538008
-    typ: k6314-ifss
-    titel: "4.35-3-80/08 HCD 132 V24/CL/CEN INT."
-    pgm: "4.35-3-80/08, Kennung 38043508"
-    schnittstellen: [ifss]
-    zeichensatz: "im ROM (international)"
-    guete: ok
-    vorgabe: false
-    aliases: []
-    groesse: 10240
-    hinweis: "Selbsttest und Text Punkt fuer Punkt gegen das ROM geprueft.  Zeilenbreite 136 Zeichen (Etikett 'HCD 132' = Hard-Copy-Geraet, Breitversion).  Stromschleife (CL) laut Etikett; die Daten laufen wie am V.24 ueber SIO-Kanal A (Merkposten Nr. 36)."
-    daten_von: k6314-43538008
   - schluessel: k6314-43538007
-    typ: k6314
+    grundgeraet: k6314
+    interfaces: [v24, ifss]
     titel: "4.35-3-80/07 HCD 132 V24/CL/CEN INT."
     pgm: "4.35-3-80/07, Kennung 38043507"
-    schnittstellen: [v24]
+    speicherkassette: { bezeichnung: "10 KiB (5 x 2 KiB EPROM)", platine: "05-260-6111-0 / BIMAR 6312", ram: "1 KiB ab 3000H und 1 KiB ab 3800H" }
     zeichensatz: "im ROM (international)"
     guete: ok
-    vorgabe: false
-    aliases: []
+    vorgabe: []
     groesse: 10240
-    hinweis: "5 Byte Unterschied zu 4.35-3-80/08; Selbsttest geprueft."
+    hinweis: "5 Byte Unterschied zu 4.35-3-80/08; Selbsttest geprueft.  IFSS: Stromschleife (CL) laut Etikett; die Daten laufen wie am V.24 ueber SIO-Kanal A (Merkposten Nr."
     herkunft: [K6314/43538007.bin]
     daten: |
       :10000000DD21243831003C3E38ED47DD360000214B
@@ -11917,29 +11837,17 @@ eintraege:
       :1027E000FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF9
       :1027F000FFFFFFFFFFFF0000333830343335303741
       :00000001FF
-  - schluessel: k6314-ifss-43538007
-    typ: k6314-ifss
-    titel: "4.35-3-80/07 HCD 132 V24/CL/CEN INT."
-    pgm: "4.35-3-80/07, Kennung 38043507"
-    schnittstellen: [ifss]
-    zeichensatz: "im ROM (international)"
-    guete: ok
-    vorgabe: false
-    aliases: []
-    groesse: 10240
-    hinweis: "5 Byte Unterschied zu 4.35-3-80/08; Selbsttest geprueft.  Stromschleife (CL) laut Etikett; die Daten laufen wie am V.24 ueber SIO-Kanal A (Merkposten Nr. 36)."
-    daten_von: k6314-43538007
   - schluessel: k6314-43538006
-    typ: k6314
+    grundgeraet: k6314
+    interfaces: [v24, ifss]
     titel: "4.35-3-80/06 HCD 132 V24/CL/CEN INT."
     pgm: "4.35-3-80/06, Kennung 38043506"
-    schnittstellen: [v24]
+    speicherkassette: { bezeichnung: "10 KiB (5 x 2 KiB EPROM)", platine: "05-260-6111-0 / BIMAR 6312", ram: "1 KiB ab 3000H und 1 KiB ab 3800H" }
     zeichensatz: "im ROM (international)"
     guete: ok
-    vorgabe: false
-    aliases: []
+    vorgabe: []
     groesse: 10240
-    hinweis: "3 Byte Unterschied zu 4.35-3-80/07; Selbsttest geprueft."
+    hinweis: "3 Byte Unterschied zu 4.35-3-80/07; Selbsttest geprueft.  IFSS: Stromschleife (CL) laut Etikett; die Daten laufen wie am V.24 ueber SIO-Kanal A (Merkposten Nr."
     herkunft: [K6314/43538006.bin]
     daten: |
       :10000000DD21243831003C3E38ED47DD360000214B
@@ -12583,29 +12491,17 @@ eintraege:
       :1027E000FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF9
       :1027F000FFFFFFFFFFFF0000333830343335303642
       :00000001FF
-  - schluessel: k6314-ifss-43538006
-    typ: k6314-ifss
-    titel: "4.35-3-80/06 HCD 132 V24/CL/CEN INT."
-    pgm: "4.35-3-80/06, Kennung 38043506"
-    schnittstellen: [ifss]
-    zeichensatz: "im ROM (international)"
-    guete: ok
-    vorgabe: false
-    aliases: []
-    groesse: 10240
-    hinweis: "3 Byte Unterschied zu 4.35-3-80/07; Selbsttest geprueft.  Stromschleife (CL) laut Etikett; die Daten laufen wie am V.24 ueber SIO-Kanal A (Merkposten Nr. 36)."
-    daten_von: k6314-43538006
   - schluessel: k6314-43538508
-    typ: k6314
+    grundgeraet: k6314
+    interfaces: [v24, ifss]
     titel: "4.35-3-85/08 V24/CL/CEN EPS INT./1715"
     pgm: "4.35-3-85/08, Kennung 38543508"
-    schnittstellen: [v24]
+    speicherkassette: { bezeichnung: "10 KiB (5 x 2 KiB EPROM)", platine: "05-260-6111-0 / BIMAR 6312", ram: "1 KiB ab 3000H und 1 KiB ab 3800H" }
     zeichensatz: "im ROM (EPSON, international/1715)"
     guete: ok
-    vorgabe: false
-    aliases: []
+    vorgabe: []
     groesse: 10240
-    hinweis: "Zusatz 1715 wie 3.35-3-85/13; Selbsttest und Text geprueft."
+    hinweis: "Zusatz 1715 wie 3.35-3-85/13; Selbsttest und Text geprueft.  IFSS: Stromschleife (CL) laut Etikett; die Daten laufen wie am V.24 ueber SIO-Kanal A (Merkposten Nr."
     herkunft: [K6314/43538508.bin]
     daten: |
       :10000000DD21243831003C3E38ED47DD360000214B
@@ -13249,29 +13145,17 @@ eintraege:
       :1027E000FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF9
       :1027F000FFFFFFFFFFFF000033383534333530383B
       :00000001FF
-  - schluessel: k6314-ifss-43538508
-    typ: k6314-ifss
-    titel: "4.35-3-85/08 V24/CL/CEN EPS INT./1715"
-    pgm: "4.35-3-85/08, Kennung 38543508"
-    schnittstellen: [ifss]
-    zeichensatz: "im ROM (EPSON, international/1715)"
-    guete: ok
-    vorgabe: false
-    aliases: []
-    groesse: 10240
-    hinweis: "Zusatz 1715 wie 3.35-3-85/13; Selbsttest und Text geprueft.  Stromschleife (CL) laut Etikett; die Daten laufen wie am V.24 ueber SIO-Kanal A (Merkposten Nr. 36)."
-    daten_von: k6314-43538508
   - schluessel: k6314-43530806
-    typ: k6314
+    grundgeraet: k6314
+    interfaces: [v24, ifss]
     titel: "4.35-3-08/06 HCD 132 V24/CL/CEN US ASCII/KYR 0"
     pgm: "4.35-3-08/06, Kennung 30843506"
-    schnittstellen: [v24]
+    speicherkassette: { bezeichnung: "10 KiB (5 x 2 KiB EPROM)", platine: "05-260-6111-0 / BIMAR 6312", ram: "1 KiB ab 3000H und 1 KiB ab 3800H" }
     zeichensatz: "im ROM (US ASCII/Kyrillisch)"
     guete: ok
-    vorgabe: false
-    aliases: []
+    vorgabe: []
     groesse: 10240
-    hinweis: "Selbsttest und Text geprueft."
+    hinweis: "Selbsttest und Text geprueft.  IFSS: Stromschleife (CL) laut Etikett; die Daten laufen wie am V.24 ueber SIO-Kanal A (Merkposten Nr."
     herkunft: [K6314/43530806.bin]
     daten: |
       :10000000DD21243831003C3E38ED47DD360000214B
@@ -13915,29 +13799,17 @@ eintraege:
       :1027E000FFFFFFFFFF7DBBC7FFFFFFFFFFEFFFAB5B
       :1027F000D7EFD7ABFFEFFFFF333038343335303608
       :00000001FF
-  - schluessel: k6314-ifss-43530806
-    typ: k6314-ifss
-    titel: "4.35-3-08/06 HCD 132 V24/CL/CEN US ASCII/KYR 0"
-    pgm: "4.35-3-08/06, Kennung 30843506"
-    schnittstellen: [ifss]
-    zeichensatz: "im ROM (US ASCII/Kyrillisch)"
-    guete: ok
-    vorgabe: false
-    aliases: []
-    groesse: 10240
-    hinweis: "Selbsttest und Text geprueft.  Stromschleife (CL) laut Etikett; die Daten laufen wie am V.24 ueber SIO-Kanal A (Merkposten Nr. 36)."
-    daten_von: k6314-43530806
   - schluessel: k6314-63538500
-    typ: k6314
+    grundgeraet: k6314
+    interfaces: [v24, ifss]
     titel: "6.35-3-85/00 V24/CL/CEN EPS INT./1715 (neue Platine)"
     pgm: "6.35-3-85/00, Kennung 38563500"
-    schnittstellen: [v24]
+    speicherkassette: { bezeichnung: "10 KiB (5 x 2 KiB EPROM)", platine: "05-260-6305-7", ram: "1 KiB ab 3000H und 1 KiB ab 3800H" }
     zeichensatz: "im ROM (EPSON, international/1715)"
     guete: ok
-    vorgabe: false
-    aliases: []
+    vorgabe: []
     groesse: 10240
-    hinweis: "Neue Platine: wie 5.35-3-85/00 (K6313) schlaegt die Firmware beim Anlauf zweimal an, die erste Zeile traegt Fremdpunkte (Merkposten Nr. 37 (d), /PC-Polaritaet nicht nachgebildet); ab der zweiten Zeile stimmt der Selbsttest Punkt fuer Punkt."
+    hinweis: "Neue Platine: wie 5.35-3-85/00 (K6313) schlaegt die Firmware beim Anlauf zweimal an, die erste Zeile traegt Fremdpunkte (Merkposten Nr. 37 (d), /PC-Polaritaet nicht nachgebildet); ab der zweiten Zeile stimmt der Selbsttest Punkt fuer Punkt.  IFSS: Stromschleife (CL) laut Etikett; die Daten laufen wie am V.24 ueber SIO-Kanal A (Merkposten Nr."
     herkunft: [K6314/63538500.bin]
     daten: |
       :10000000DD21243831003C3E38ED47DD360000214B
@@ -14581,29 +14453,17 @@ eintraege:
       :1027E000FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF9
       :1027F000FFFFFFFFFFFF0000333835363335303041
       :00000001FF
-  - schluessel: k6314-ifss-63538500
-    typ: k6314-ifss
-    titel: "6.35-3-85/00 V24/CL/CEN EPS INT./1715 (neue Platine)"
-    pgm: "6.35-3-85/00, Kennung 38563500"
-    schnittstellen: [ifss]
-    zeichensatz: "im ROM (EPSON, international/1715)"
-    guete: ok
-    vorgabe: false
-    aliases: []
-    groesse: 10240
-    hinweis: "Neue Platine: wie 5.35-3-85/00 (K6313) schlaegt die Firmware beim Anlauf zweimal an, die erste Zeile traegt Fremdpunkte (Merkposten Nr. 37 (d), /PC-Polaritaet nicht nachgebildet); ab der zweiten Zeile stimmt der Selbsttest Punkt fuer Punkt.  Stromschleife (CL) laut Etikett; die Daten laufen wie am V.24 ueber SIO-Kanal A (Merkposten Nr. 36)."
-    daten_von: k6314-63538500
   - schluessel: k6314-40835008
-    typ: k6314
+    grundgeraet: k6314
+    interfaces: [v24, ifss]
     titel: "4.08-3-50/08 ISO V24/IFSS/IFSP, inkl. Pruefprogramme"
     pgm: "4.08-3-50/08, Kennung 35040808"
-    schnittstellen: [v24]
+    speicherkassette: { bezeichnung: "16 KiB (ein 27128)", platine: "SDM 80-5 (10-260-6316-x)", ram: "2 KiB ab F000H" }
     zeichensatz: "im ROM (ISO)"
     guete: ok
-    vorgabe: false
-    aliases: []
+    vorgabe: []
     groesse: 16384
-    hinweis: "16 KiB (ein 27128), Speicherplan lang (RAM F000H).  Selbsttest und Text geprueft; Pruefprogramme ab 2800H nicht gefahren; der IFSP-Weg fehlt im Kern."
+    hinweis: "16 KiB (ein 27128), Speicherplan lang (RAM F000H).  Selbsttest und Text geprueft; Pruefprogramme ab 2800H nicht gefahren; der IFSP-Weg fehlt im Kern.  IFSS: Stromschleife (CL) laut Etikett; die Daten laufen wie am V.24 ueber SIO-Kanal A (Merkposten Nr."
     herkunft: [K6314/40835008.bin]
     daten: |
       :10000000DD2124F03100F83EF0ED47DD360000211F
@@ -15631,29 +15491,17 @@ eintraege:
       :103FE000FFFDF3ED9F71EF9D72ED9F7FFFDFAF7FD0
       :103FF000EFFDEBF7EFDFBF7F33353034303830384B
       :00000001FF
-  - schluessel: k6314-ifss-40835008
-    typ: k6314-ifss
-    titel: "4.08-3-50/08 ISO V24/IFSS/IFSP, inkl. Pruefprogramme"
-    pgm: "4.08-3-50/08, Kennung 35040808"
-    schnittstellen: [ifss]
-    zeichensatz: "im ROM (ISO)"
-    guete: ok
-    vorgabe: false
-    aliases: []
-    groesse: 16384
-    hinweis: "16 KiB (ein 27128), Speicherplan lang (RAM F000H).  Selbsttest und Text geprueft; Pruefprogramme ab 2800H nicht gefahren; der IFSP-Weg fehlt im Kern.  Stromschleife (CL) laut Etikett; die Daten laufen wie am V.24 ueber SIO-Kanal A (Merkposten Nr. 36)."
-    daten_von: k6314-40835008
   - schluessel: k6314-4b834000
-    typ: k6314
+    grundgeraet: k6314
+    interfaces: [v24, ifss]
     titel: "4.B8-3-40/00 V24/CL/IFSP ISO US ASCII"
     pgm: "4.B8-3-40/00, Kennung 3404B800"
-    schnittstellen: [v24]
+    speicherkassette: { bezeichnung: "10 KiB (5 x 2 KiB EPROM)", platine: "05-260-6111-0 / BIMAR 6312", ram: "1 KiB ab 3000H und 1 KiB ab 3800H" }
     zeichensatz: "im ROM (ISO, US ASCII)"
     guete: ok
-    vorgabe: false
-    aliases: []
+    vorgabe: []
     groesse: 10240
-    hinweis: "ISO-Fassung; Selbsttest und Text geprueft.  Block 1800H-1FFFH zu 54 % Null (wie 3.B8-3-40/00 des K6313) [?]; der IFSP-Weg fehlt im Kern."
+    hinweis: "ISO-Fassung; Selbsttest und Text geprueft.  Block 1800H-1FFFH zu 54 % Null (wie 3.B8-3-40/00 des K6313) [?]; der IFSP-Weg fehlt im Kern.  IFSS: Stromschleife (CL) laut Etikett; die Daten laufen wie am V.24 ueber SIO-Kanal A (Merkposten Nr."
     herkunft: [K6314/4b834000.bin]
     daten: |
       :10000000DD21243831003C3E38ED47DD360000214B
@@ -16297,29 +16145,17 @@ eintraege:
       :1027E000FFFF7FFF7FFF7FFF7FFF7FFFF3EDDFB9FD
       :1027F000F76DDF3BF76F9F003334303442383030B1
       :00000001FF
-  - schluessel: k6314-ifss-4b834000
-    typ: k6314-ifss
-    titel: "4.B8-3-40/00 V24/CL/IFSP ISO US ASCII"
-    pgm: "4.B8-3-40/00, Kennung 3404B800"
-    schnittstellen: [ifss]
-    zeichensatz: "im ROM (ISO, US ASCII)"
-    guete: ok
-    vorgabe: false
-    aliases: []
-    groesse: 10240
-    hinweis: "ISO-Fassung; Selbsttest und Text geprueft.  Block 1800H-1FFFH zu 54 % Null (wie 3.B8-3-40/00 des K6313) [?]; der IFSP-Weg fehlt im Kern.  Stromschleife (CL) laut Etikett; die Daten laufen wie am V.24 ueber SIO-Kanal A (Merkposten Nr. 36)."
-    daten_von: k6314-4b834000
   - schluessel: k6314-4b834001
-    typ: k6314
+    grundgeraet: k6314
+    interfaces: [v24, ifss]
     titel: "4.B8-3-40/01 V24/CL/IFSP ISO US ASCII"
     pgm: "4.B8-3-40/01, Kennung 3404B801"
-    schnittstellen: [v24]
+    speicherkassette: { bezeichnung: "10 KiB (5 x 2 KiB EPROM)", platine: "05-260-6111-0 / BIMAR 6312", ram: "1 KiB ab 3000H und 1 KiB ab 3800H" }
     zeichensatz: "im ROM (ISO, US ASCII)"
     guete: ok
-    vorgabe: false
-    aliases: []
+    vorgabe: []
     groesse: 10240
-    hinweis: "ISO-Fassung; Selbsttest und Text geprueft; der IFSP-Weg fehlt im Kern."
+    hinweis: "ISO-Fassung; Selbsttest und Text geprueft; der IFSP-Weg fehlt im Kern.  IFSS: Stromschleife (CL) laut Etikett; die Daten laufen wie am V.24 ueber SIO-Kanal A (Merkposten Nr."
     herkunft: [K6314/4b834001.bin]
     daten: |
       :10000000DD21243831003C3E38ED47DD360000214B
@@ -16963,15 +16799,3 @@ eintraege:
       :1027E000FFFF7FFF7FFF7FFF7FFF7FFFF3EDDFB9FD
       :1027F000F76DDF3BF76F9F003334303442383031B0
       :00000001FF
-  - schluessel: k6314-ifss-4b834001
-    typ: k6314-ifss
-    titel: "4.B8-3-40/01 V24/CL/IFSP ISO US ASCII"
-    pgm: "4.B8-3-40/01, Kennung 3404B801"
-    schnittstellen: [ifss]
-    zeichensatz: "im ROM (ISO, US ASCII)"
-    guete: ok
-    vorgabe: false
-    aliases: []
-    groesse: 10240
-    hinweis: "ISO-Fassung; Selbsttest und Text geprueft; der IFSP-Weg fehlt im Kern.  Stromschleife (CL) laut Etikett; die Daten laufen wie am V.24 ueber SIO-Kanal A (Merkposten Nr. 36)."
-    daten_von: k6314-4b834001

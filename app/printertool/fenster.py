@@ -13,8 +13,8 @@ unberuehrt.
 **Der Kern rechnet im EIGENEN Faden** (`app/emulationstakt.py`); alle Kernaufrufe laufen ueber
 die Kernsperre der Bindung.  Die Oberflaeche zieht Blatt, Kopf und Lampen im Bildtakt nach.
 
-**Neuanlage.**  Druckertyp, ROM-Fassung und Schnittstellenwahl sind Eigenschaften der Maschine, die
-beim Anlegen feststehen (`k1520_create_printer`-Konfigurationstext): ihr Wechsel legt den
+**Neuanlage.**  Grundgeraet, Interface-Kassette und Speicherkassette (ROM) sind Eigenschaften der Maschine, die
+beim Anlegen feststehen (`k1520_create_printer(geraet, interface, konfig)`): ihr Wechsel legt den
 Drucker neu an, nach Rueckfrage.  Das Blatt liegt im Kern; es geht dabei verloren (die Rueckfrage
 sagt es und bietet vorher PDF an).  Ein "Blatt bleibt" waere nur mit einer C-ABI-Funktion zum
 Einspielen von Zeilen moeglich - Abweichung von Entwurf 49 §4.5, dort nachgezogen.
@@ -167,7 +167,10 @@ class BelegKasten(QWidget):
 
 
 class DruckerEinstellungen(QWidget):
-    """Reiter *Drucker*: Typ, ROM, Schnittstelle (Neuanlage), Tempo, Seitenlaenge."""
+    """Reiter *Drucker*: Grundgeraet, Interface-Kassette, Speicherkassette (Neuanlage), Tempo, Seitenlaenge.
+
+    Die drei Auswahlfelder haengen voneinander ab (Entwurf 49 §14): *Grundgeraet* -> *Interface-Kassette* (nur die, die es dafuer
+    gibt) -> *Speicherkassette* (nur EPROM-Saetze, die zu Geraet UND Interface passen)."""
 
     def __init__(self, fenster: "PrinterWindow"):
         super().__init__(fenster)
@@ -177,34 +180,33 @@ class DruckerEinstellungen(QWidget):
         self.form = form
         lay.addLayout(form)
 
-        self.typ = QComboBox()
-        modell = QStandardItemModel(self.typ)
-        for t in typen.TYPEN:
-            modell.appendRow(self._eintrag(t.titel, t.schluessel, None))
+        self.geraet = QComboBox()
+        modell = QStandardItemModel(self.geraet)
+        for g in typen.GERAETE:
+            modell.appendRow(self._eintrag(g.titel, g.schluessel, None))
         for schluessel, titel, grund in typen.GESPERRT:
             modell.appendRow(self._eintrag(f"{titel} - nicht waehlbar", schluessel, grund))
-        self.typ.setModel(modell)
-        self.typ.setToolTip("Druckertyp.  Der Wechsel legt den Drucker neu an (das Blatt wird dabei geleert).")
-        form.addRow("Druckertyp:", self.typ)
+        self.geraet.setModel(modell)
+        self.geraet.setToolTip("Grundgeraet.  Der Wechsel legt den Drucker neu an (das Blatt wird dabei geleert).")
+        form.addRow("Grundgerät:", self.geraet)
 
-        # EPROM-Auswahl: nur bei Typen mit mehr als einem Katalogeintrag sichtbar (rom_anbieten).
+        self.interface = QComboBox()
+        self.interface.setToolTip("Interface-Kassette: nur die, die es für das Grundgerät gibt.  Beim SD 1157 ist das der "
+                                  "Schalterblock (PIO 3 A.0), beim K6316 das Schnittstellenmodul.  Der Wechsel startet "
+                                  "den Drucker neu.")
+        form.addRow("Interface-Kassette:", self.interface)
+        self.interface_text = QLabel()
+        self.interface_text.setWordWrap(True)
+        form.addRow(self.interface_text)
+
+        # Speicherkassette (EPROM-Satz + Zusatz-RAM): nur die Saetze, die zu Grundgeraet UND Interface passen; immer sichtbar.
         self.rom = QComboBox()
         self._rom_eintraege: dict = {}
-        form.addRow("EPROM:", self.rom)
+        self.rom.setToolTip("Speicherkassette (EPROM-Satz): nur Abzüge, die in diesem Grundgerät an dieser Interface-Kassette laufen.")
+        form.addRow("Speicherkassette:", self.rom)
         self.rom_text = QLabel()
         self.rom_text.setWordWrap(True)
         form.addRow(self.rom_text)
-
-        self.schnittstelle = QComboBox()
-        for schluessel, anzeige in typen.SCHNITTSTELLEN:
-            self.schnittstelle.addItem(anzeige, schluessel)
-        self.schnittstelle.setToolTip("Schalterblock des SD 1157 (PIO 3 A.0): welche der beiden Schnittstellen die "
-                                      "Firmware benutzt.  Der Wechsel startet den Drucker neu.")
-        form.addRow("Schnittstelle:", self.schnittstelle)
-        self.schnittstelle_text = QLabel("Schalter am Drucker: IFSS (Stromschleife/20 mA) oder V.24.  "
-                                         "Der Wechsel startet den Drucker neu und leert das Blatt.")
-        self.schnittstelle_text.setWordWrap(True)
-        form.addRow(self.schnittstelle_text)
 
         self.tempo = QComboBox()
         for f in konfig.TEMPO_STUFEN:
@@ -227,7 +229,7 @@ class DruckerEinstellungen(QWidget):
         form.addRow("Blatt:", self.info)
         lay.addStretch()
 
-        for text in (self.rom_text, self.schnittstelle_text, self.seite_text, self.info):
+        for text in (self.rom_text, self.interface_text, self.seite_text, self.info):
             text.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.MinimumExpanding)
             text.setStyleSheet("color: gray;")
         self.rom.currentIndexChanged.connect(self._rom_text)
@@ -250,21 +252,32 @@ class DruckerEinstellungen(QWidget):
         zeilen = [e.hinweis] if e.hinweis else []
         zeilen.append(f"Güte: {e.guete}" + (f" · {e.pgm}" if e.pgm else "")
                       + (f" · Zeichensatz: {e.zeichensatz}" if e.zeichensatz else ""))
+        kassette = " · ".join(t for t in (e.speicherkassette, f"Platine {e.platine}" if e.platine else "",
+                                          f"Zusatz-RAM {e.ram}" if e.ram else "") if t)
+        if kassette:
+            zeilen.append(f"Speicherkassette: {kassette}")
         self.rom_text.setText("\n".join(zeilen))
 
-    def rom_anbieten(self, eintraege, gewaehlt: str) -> None:
-        """Die Eintraege des Katalogs zum Typ ins Auswahlfeld; bei weniger als zwei bleibt das Feld verborgen."""
+    def interface_anbieten(self, interfaces, gewaehlt: str, sd1157: bool) -> None:
+        """Die Interface-Kassetten des Grundgeraets (Liste (Schluessel, Anzeige)) ins Auswahlfeld."""
+        self.interface.blockSignals(True)
+        self.interface.clear()
+        for k, a in interfaces:
+            self.interface.addItem(a, k)
+        self.interface.setCurrentIndex(max(0, self.interface.findData(gewaehlt)))
+        self.interface.blockSignals(False)
+        self.interface_text.setText("Schalterblock am Drucker: IFSS (Stromschleife/20 mA) oder V.24." if sd1157
+                                    else "Steckbare Interface-Kassette (IFSS: Stromschleife/20 mA, V.24).")
+
+    def rom_anbieten(self, eintraege, gewaehlt: str, interface: str) -> None:
+        """Die Speicherkassetten, die zu Grundgeraet UND Interface passen; die Vorgabe der Kombination ist markiert."""
         self.rom.blockSignals(True)
         self.rom.clear()
         self._rom_eintraege = {e.schluessel: e for e in eintraege}
         for e in eintraege:
-            self.rom.addItem(e.titel + (" (Vorgabe)" if e.vorgabe else ""), e.schluessel)
+            self.rom.addItem(e.titel + (" (Vorgabe)" if e.ist_vorgabe(interface) else ""), e.schluessel)
         self.rom.setCurrentIndex(max(0, self.rom.findData(gewaehlt)))
         self.rom.blockSignals(False)
-        sichtbar = len(eintraege) > 1
-        for w in (self.rom, self.form.labelForField(self.rom), self.rom_text):
-            if w is not None:
-                w.setVisible(sichtbar)
         self._rom_text()
 
     def sperrgrund(self, schluessel: str) -> str:
@@ -283,13 +296,12 @@ class PrinterWindow(QMainWindow):
         daten = konfig.laden(konfig_pfad) if konfig_daten is None else konfig_daten
         allg, dr = daten.get("general", {}) or {}, daten.get("printer", {}) or {}
 
-        self.beschreibung = typen.typ(str(allg.get("model", "")))
-        # EPROM-Wahl je Typ (printer.rom.<typ>, Schluessel oder Alias des Katalogs).  Alt: `rom: repariert` (ein Text) = SD 1157.
+        # Grundgeraet + Interface-Kassette + Speicherkassette (general.geraet/.interface/.rom); Unbekanntes -> Vorgabe.
         self._roms = K.drucker_roms()          # vom Kern gelesen (k1520_printer_rom_*), nicht von der Oberflaeche
-        wahl = dr.get("rom")
-        self._rom_je_typ = {str(k): str(v) for k, v in wahl.items()} if isinstance(wahl, dict) else (
-            {"sd1157": str(wahl)} if isinstance(wahl, str) else {})
-        self._schnittstelle = dr.get("schnittstelle") if dr.get("schnittstelle") in ("ifss", "v24") else "ifss"
+        self._geraet = typen.geraet(str(allg.get("geraet", ""))).schluessel
+        self._interface = self._interface_waehlbar(self._geraet, allg.get("interface"))
+        self._rom_wahl = str(allg.get("rom", "") or "")
+        self.beschreibung = typen.beschreibung(self._geraet, self._interface)
         self._betriebsart = dr.get("betriebsart") if dr.get("betriebsart") in ("aufwickeln", "schneiden", "endlos") else "endlos"
         try:
             self._dil = int(dr.get("dil", self.beschreibung.dil_vorgabe)) & ((1 << self.beschreibung.dil_anzahl) - 1)
@@ -330,8 +342,8 @@ class PrinterWindow(QMainWindow):
 
         self.einst_drucker = DruckerEinstellungen(self)
         self.seriell = SerialWidget(self.emu, nur={self._schnittstelle_name()},
-                                    hinweis="Der Drucker hat eine serielle Schnittstelle: IFSS oder V.24, je nach "
-                                            "Variante (SD 1157: Schalter im Reiter <i>Drucker</i>).  Ein Rechner-Emulator "
+                                    hinweis="Der Drucker hat eine serielle Schnittstelle: die der gewählten Interface-Kassette "
+                                            "(IFSS oder V.24, Reiter <i>Drucker</i>).  Ein Rechner-Emulator "
                                             "verbindet sich als Telnet-/RFC-2217-Client mit dem Port dieses Servers.")
         self.seriell.statuszeile.connect(self._seriell_status)
         self.reiter = QTabWidget()
@@ -428,46 +440,56 @@ class PrinterWindow(QMainWindow):
 
     @property
     def _rom(self) -> str:
-        """Schluessel des gewaehlten Katalogeintrags zum aktuellen Typ (Unbekanntes -> Vorgabe; ohne Katalog leer:
-        der Kern verweigert dann das Anlegen mit einer klaren Meldung, es gibt keinen Rueckfall)."""
-        typ = self.beschreibung.schluessel
-        eintrag = typen.rom_aufloesen(self._roms, self._rom_je_typ.get(typ), typ)
+        """Schluessel der gewaehlten Speicherkassette zu Grundgeraet UND Interface (Unbekanntes -> Vorgabe der Kombination;
+        ohne Katalog leer: der Kern verweigert dann das Anlegen mit einer klaren Meldung, es gibt keinen Rueckfall)."""
+        eintrag = typen.rom_aufloesen(self._roms, self._rom_wahl, self._geraet, self._interface)
         return eintrag.schluessel if eintrag is not None else ""
+
+    def _interfaces(self, geraet: str) -> list:
+        """Die Interface-Kassetten des Grundgeraets nach dem Katalog (ohne Katalog alle, damit das Feld nicht leer ist)."""
+        return typen.interfaces_fuer(self._roms, geraet) or list(typen.INTERFACES)
+
+    def _interface_waehlbar(self, geraet: str, wunsch) -> str:
+        """Gewuenschte Kassette, wenn es sie fuer das Geraet gibt; sonst die Vorgabe (IFSS), sonst die erste vorhandene."""
+        namen = [k for k, _a in self._interfaces(geraet)]
+        if wunsch in namen:
+            return wunsch
+        return typen.VORGABE_INTERFACE if typen.VORGABE_INTERFACE in namen else namen[0]
+
+    def _titel(self) -> str:
+        """Anzeige in Statuszeile und Fenstertitel: Grundgeraet mit Interface-Kassette."""
+        if self.beschreibung.interface is not None:
+            return self.beschreibung.titel
+        return f"{self.beschreibung.titel} ({dict(typen.INTERFACES)[self._interface]})"
 
     def _einstellungen_anzeigen(self) -> None:
         e = self.einst_drucker
-        e.rom_anbieten(typen.roms_fuer_typ(self._roms, self.beschreibung.schluessel), self._rom)
-        for combo, wert in ((e.typ, self.beschreibung.schluessel),
-                            (e.schnittstelle, self._schnittstelle), (e.tempo, self._tempo),
-                            (e.seite, self._formular_zoll)):
+        e.interface_anbieten(self._interfaces(self._geraet), self._interface, self._geraet == "sd1157")
+        e.rom_anbieten(typen.roms_fuer(self._roms, self._geraet, self._interface), self._rom, self._interface)
+        for combo, wert in ((e.geraet, self._geraet), (e.tempo, self._tempo), (e.seite, self._formular_zoll)):
             combo.blockSignals(True)
             i = combo.findData(wert)
             combo.setCurrentIndex(max(0, i))
             combo.blockSignals(False)
-        e.typ.currentIndexChanged.connect(self._typ_gewaehlt)
+        e.geraet.currentIndexChanged.connect(self._geraet_gewaehlt)
+        e.interface.currentIndexChanged.connect(self._interface_gewaehlt)
         e.rom.currentIndexChanged.connect(self._rom_gewaehlt)
-        e.schnittstelle.currentIndexChanged.connect(self._schnittstelle_gewaehlt)
         e.tempo.currentIndexChanged.connect(self._tempo_gewaehlt)
         e.seite.currentIndexChanged.connect(self._seite_gewaehlt)
-        self.st_typ.zeige(self.beschreibung.titel)
-        self.setWindowTitle(f"Drucker {self.beschreibung.kurzname}")
+        self.st_typ.zeige(self._titel())
+        self.setWindowTitle(f"Drucker {self._titel().split(' - ')[0]}")
         self._verbindung_anzeigen()
         self._bedienfeld_neu()
 
     # ── Maschine ─────────────────────────────────────────────────────────────
 
     def _emulator_anlegen(self) -> K.K1520Emulator:
-        return K.K1520Emulator(machine=self.beschreibung.kern_maschine,
-                               drucker=typen.konfig_text(self._schnittstelle, self._rom, self.beschreibung,
-                                                         self._betriebsart, self._dil))
-
-    def _schnittstelle_aktiv(self) -> str:
-        """Die Schnittstelle des Geraets: beim K6316 legt der Typ das Modul fest, am SD 1157 der Schalter."""
-        return self.beschreibung.schnittstelle_fest or self._schnittstelle
+        return K.K1520Emulator(machine="printer", geraet=self._geraet, interface=self._interface,
+                               drucker=typen.konfig_text(self.beschreibung, self._rom, self._betriebsart, self._dil))
 
     def _schnittstelle_name(self) -> str:
-        """Name der Schnittstelle im Kern (``IFSS``/``V.24``) - die einzige, die der Reiter zeigt."""
-        return dict(typen.SCHNITTSTELLEN)[self._schnittstelle_aktiv()]
+        """Name der Schnittstelle im Kern (``IFSS``/``V.24``) - die der gewaehlten Interface-Kassette, die einzige im Reiter."""
+        return dict(typen.INTERFACES)[self._interface]
 
     def _seriell_einstellung(self, daten: dict) -> dict:
         """Gespeicherte Einstellung fuer die EINE Schnittstelle: die unter ihrem Namen, sonst die einer anderen (die
@@ -482,19 +504,30 @@ class PrinterWindow(QMainWindow):
         code = {4: 0, 6: 1, 8: 2, 12: 3}.get(self._formular_zoll, 3)
         self.emu.printer_switch_value(K.DRUCKER_SW_FORMULAR1, code)
 
-    def _neu_anlegen(self, beschreibung=None, rom=None, schnittstelle=None) -> None:
+    def _neu_anlegen(self, geraet=None, interface=None, rom=None) -> None:
         """Drucker mit anderen Anlageparametern neu bauen; Takt, Schnittstellen und Blatt ziehen mit."""
         self._selbsttest_schritte = []           # gehoerte zum alten Kern
         online = self.emu.printer_switch_get(K.DRUCKER_SW_ONLINE) == 1
         zustand = self.seriell.zustand_lesen()             # nur die eine Schnittstelle (unter ihrem alten Namen)
         self.takt.stop()
         self.seriell.alles_beenden()
-        if beschreibung is not None and beschreibung is not self.beschreibung:
-            self._dil = beschreibung.dil_vorgabe   # die Schalter eines anderen Typs haben eine andere Bedeutung
-        self.beschreibung = beschreibung or self.beschreibung
+        if geraet is not None and geraet != self._geraet:
+            self._geraet = geraet
+            self._rom_wahl = ""                    # die Speicherkassette eines anderen Geraets passt nicht
+            interface = self._interface_waehlbar(geraet, interface or self._interface)
+        if interface is not None and interface != self._interface:
+            self._interface = interface
+            if rom is None:
+                self._rom_wahl = self._rom         # der gewaehlte Satz bleibt, wenn er an der neuen Kassette laeuft, sonst Vorgabe
         if rom:
-            self._rom_je_typ[self.beschreibung.schluessel] = rom
-        self._schnittstelle = schnittstelle or self._schnittstelle
+            self._rom_wahl = rom
+        alt_beschreibung = self.beschreibung
+        self.beschreibung = typen.beschreibung(self._geraet, self._interface)
+        if (self.beschreibung.geraet != alt_beschreibung.geraet
+                or self.beschreibung.dil_belegung is not alt_beschreibung.dil_belegung):
+            # Die Schalter eines anderen Geraets (oder einer Kassette mit anderer Schaltertabelle, K6311 V.24 gegen IFSS) haben
+            # eine andere Bedeutung; K6313/K6316 behalten ihre Stellung beim Wechsel der Kassette (gleiche Tabelle).
+            self._dil = self.beschreibung.dil_vorgabe
         alt, self.emu = self.emu, self._emulator_anlegen()
         del alt
         self.emu.printer_switch(K.DRUCKER_SW_ONLINE, online)
@@ -503,8 +536,8 @@ class PrinterWindow(QMainWindow):
         self.seriell.nur = {self._schnittstelle_name()}
         self.seriell.set_emulator(self.emu)
         self.seriell.zustand_anwenden(self._seriell_einstellung(zustand))
-        self.st_typ.zeige(self.beschreibung.titel)
-        self.setWindowTitle(f"Drucker {self.beschreibung.kurzname}")
+        self.st_typ.zeige(self._titel())
+        self.setWindowTitle(f"Drucker {self._titel().split(' - ')[0]}")
         self._verbindung_anzeigen()
         self._formular_an_kern()
         self._bedienfeld_neu()
@@ -537,9 +570,11 @@ class PrinterWindow(QMainWindow):
             self.reiter.setTabVisible(self.reiter.indexOf(self.einst_dil), bool(self.beschreibung.dil_belegung))
             self.einst_dil.aktualisieren(self.emu)
         e = self.einst_drucker
-        e.rom_anbieten(typen.roms_fuer_typ(self._roms, self.beschreibung.schluessel), self._rom)
-        for w in (e.schnittstelle, e.schnittstelle_text):
-            w.setEnabled(self.beschreibung.hat_rom_wahl)
+        e.geraet.blockSignals(True)
+        e.geraet.setCurrentIndex(max(0, e.geraet.findData(self._geraet)))
+        e.geraet.blockSignals(False)
+        e.interface_anbieten(self._interfaces(self._geraet), self._interface, self._geraet == "sd1157")
+        e.rom_anbieten(typen.roms_fuer(self._roms, self._geraet, self._interface), self._rom, self._interface)
         if hasattr(self, "dock_beleg"):
             self.dock_beleg.setVisible(self.beschreibung.hat_vorsteck)
 
@@ -550,45 +585,45 @@ class PrinterWindow(QMainWindow):
     _NEUANLAGE = ("Der Drucker wird dafür neu angelegt.  Das Blatt wird dabei geleert; "
                   "speichern Sie es vorher ggf. als PDF.\n\nFortfahren?")
 
-    def _typ_gewaehlt(self, index: int) -> None:
+    def _geraet_gewaehlt(self, index: int) -> None:
         e = self.einst_drucker
-        schluessel = e.typ.itemData(index)
+        schluessel = e.geraet.itemData(index)
         grund = e.sperrgrund(schluessel)
-        if grund or schluessel == self.beschreibung.schluessel:
-            e.typ.blockSignals(True)
-            e.typ.setCurrentIndex(max(0, e.typ.findData(self.beschreibung.schluessel)))
-            e.typ.blockSignals(False)
+        if grund or schluessel == self._geraet:
+            e.geraet.blockSignals(True)
+            e.geraet.setCurrentIndex(max(0, e.geraet.findData(self._geraet)))
+            e.geraet.blockSignals(False)
             return
-        if self._frage("Druckertyp wechseln", self._NEUANLAGE):
-            self._neu_anlegen(beschreibung=typen.typ(schluessel))
+        if self._frage("Grundgerät wechseln", self._NEUANLAGE):
+            self._neu_anlegen(geraet=schluessel)
         else:
-            e.typ.blockSignals(True)
-            e.typ.setCurrentIndex(max(0, e.typ.findData(self.beschreibung.schluessel)))
-            e.typ.blockSignals(False)
+            e.geraet.blockSignals(True)
+            e.geraet.setCurrentIndex(max(0, e.geraet.findData(self._geraet)))
+            e.geraet.blockSignals(False)
+
+    def _interface_gewaehlt(self, _=None) -> None:
+        e = self.einst_drucker
+        neu = e.interface.currentData()
+        if self._laden or neu == self._interface:
+            return
+        if self._frage("Interface-Kassette wechseln", self._NEUANLAGE):
+            self._neu_anlegen(interface=neu)
+        else:
+            e.interface.blockSignals(True)
+            e.interface.setCurrentIndex(max(0, e.interface.findData(self._interface)))
+            e.interface.blockSignals(False)
 
     def _rom_gewaehlt(self, _=None) -> None:
         e = self.einst_drucker
         neu = e.rom.currentData()
         if self._laden or neu == self._rom:
             return
-        if self._frage("ROM-Fassung wechseln", self._NEUANLAGE):
+        if self._frage("Speicherkassette wechseln", self._NEUANLAGE):
             self._neu_anlegen(rom=neu)
         else:
             e.rom.blockSignals(True)
             e.rom.setCurrentIndex(max(0, e.rom.findData(self._rom)))
             e.rom.blockSignals(False)
-
-    def _schnittstelle_gewaehlt(self, _=None) -> None:
-        e = self.einst_drucker
-        neu = e.schnittstelle.currentData()
-        if self._laden or neu == self._schnittstelle:
-            return
-        if self._frage("Schnittstelle wechseln", self._NEUANLAGE):
-            self._neu_anlegen(schnittstelle=neu)
-        else:
-            e.schnittstelle.blockSignals(True)
-            e.schnittstelle.setCurrentIndex(max(0, e.schnittstelle.findData(self._schnittstelle)))
-            e.schnittstelle.blockSignals(False)
 
     def _tempo_gewaehlt(self, _=None) -> None:
         self._tempo = float(self.einst_drucker.tempo.currentData())
@@ -825,13 +860,13 @@ class PrinterWindow(QMainWindow):
     def _standard_zuruecksetzen(self, fragen: bool = True) -> None:
         """*Datei ▸ Standard zurücksetzen*: Fenster, Kästen, Ansicht, Tempo und Seitenlänge wie nach der Installation.
 
-        Druckertyp, EPROM, DIL-Schalter und Schnittstellen bleiben: sie zu ändern legte den Drucker neu an und
+        Grundgeraet, Interface-Kassette, Speicherkassette, DIL-Schalter und Schnittstellen bleiben: sie zu aendern legte den Drucker neu an und
         leerte das Blatt.  Die gespeicherte Konfiguration wird sofort überschrieben - deshalb die Rückfrage.
         """
         if fragen and not self._frage(
                 "Standard zurücksetzen",
                 "Fenstergröße, Kästen, Ansicht (Einpassen, Folgen), Tempo und Seitenlänge auf die Auslieferung "
-                "zurücksetzen?\n\nDie gespeicherte Konfiguration wird dabei überschrieben.  Druckertyp, EPROM, "
+                "zurücksetzen?\n\nDie gespeicherte Konfiguration wird dabei überschrieben.  Grundgerät, Interface-Kassette, Speicherkassette, "
                 "DIL-Schalter und Schnittstellen bleiben, das Blatt bleibt."):
             return
         vorgabe = konfig.standard()
@@ -856,10 +891,8 @@ class PrinterWindow(QMainWindow):
 
     def konfig_lesen(self) -> dict:
         return {
-            "general": {"model": self.beschreibung.schluessel, "speed": self._tempo},
-            "printer": {"rom": {**self._rom_je_typ, self.beschreibung.schluessel: self._rom},
-                        "schnittstelle": self._schnittstelle,
-                        "betriebsart": self._betriebsart, "dil": self._dil,
+            "general": {"geraet": self._geraet, "interface": self._interface, "rom": self._rom, "speed": self._tempo},
+            "printer": {"betriebsart": self._betriebsart, "dil": self._dil,
                         "online": self.emu.printer_switch_get(K.DRUCKER_SW_ONLINE) == 1,
                         "formular_zoll": self._formular_zoll, "zoom": round(self.blatt.zoom(), 4),
                         "einpassen": self.blatt.einpassen(), "folgen": self.blatt.folgen()},

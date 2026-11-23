@@ -16,9 +16,10 @@ Wo was steht:
 
 * Die ersten Schritte stehen in *Der übliche Weg*.
 * Die Bedienelemente des Fensters beschreibt *Das Fenster*.
-* Welche Drucker es gibt und was von ihnen belegt ist, steht in *Die Druckertypen* und in
-  *Was nachgebildet ist und was nicht*.
-* Welche Firmware läuft und wie man sie wechselt, erklärt *Die EPROM-Wahl*.
+* Wie ein Drucker aus Grundgerät, Interface-Kassette und Speicherkassette entsteht, steht in
+  *Die drei Teile des Druckers*; welche Grundgeräte es gibt und was von ihnen belegt ist, in
+  *Die Grundgeräte* und in *Was nachgebildet ist und was nicht*.
+* Welche Firmware läuft und wie man sie wechselt, erklärt *Die Speicherkassette (EPROM-Wahl)*.
 * Tasten, Lampen und Einschalttests je Gerät stehen in *Bedienfeld und Einschalttests*.
 * Wenn etwas nicht klappt, hilft *Fehlersuche*.
 
@@ -29,11 +30,12 @@ Druckerschnittstelle.
 
 1. K1520 Printer starten (`bash run_k1520printer.sh`). Das Fenster zeigt ein leeres Blatt und
    den SD 1157/264 im Zustand *online*.
-2. Im Reiter *Drucker* den **Druckertyp** wählen. Bei Typen mit mehreren EPROM-Sätzen erscheint
-   darunter das Feld **EPROM**; die Vorgabe ist meist richtig (siehe *Die EPROM-Wahl*). Ein
-   Wechsel legt den Drucker neu an und leert das Blatt; das Programm fragt vorher.
-3. Im Reiter *Schnittstellen* steht die eine Schnittstelle des Druckers (IFSS oder V.24, je nach
-   Variante). Ausgeliefert ist sie **Telnet-Server auf `127.0.0.1`, Port 5000**, eingeschaltet.
+2. Im Reiter *Drucker* das **Grundgerät** wählen, darunter die **Interface-Kassette** (IFSS oder
+   V.24) und die **Speicherkassette**; die Vorgabe ist meist richtig (siehe *Die Speicherkassette
+   (EPROM-Wahl)*). Jeder Wechsel legt den Drucker neu an und leert das Blatt; das Programm
+   fragt vorher.
+3. Im Reiter *Schnittstellen* steht die eine Schnittstelle des Druckers, die der gewählten
+   Interface-Kassette (IFSS oder V.24). Ausgeliefert ist sie **Telnet-Server auf `127.0.0.1`, Port 5000**, eingeschaltet.
 4. Im Rechner-Emulator die Druckerschnittstelle als **Client** auf `127.0.0.1` und den Port
    des Druckers einstellen und *Verbinden* drücken (beim A5120 *Einstellungen ▸ Schnittstellen*,
    Block *Drucker*, Telnet, Client, `127.0.0.1`, Port 5000).
@@ -57,9 +59,9 @@ eintippen, mit Eingabe bestätigen. Die Zeile wird gedruckt, sobald ein Zeilenen
 * **Rechts oben: die Einstellungen** mit den Reitern *Drucker*, *DIL-Schalter* (nur K6313, K6314 und
   K6316) und *Schnittstellen*.
 * **Rechts unten: das Bedienfeld** mit Netzschalter, Lampen, Tasten und Schaltern des Druckers.
-  Es wird aus dem gewählten Typ gebaut und sieht je Gerät anders aus.
-* **Titelzeile:** der gewählte Drucker, z. B. *Drucker K6313 (V.24)*.
-* **Statuszeile** (rechtsbündig, wie bei den Rechner-Emulatoren): Druckertyp, Zustand (online,
+  Es wird aus dem gewählten Grundgerät gebaut und sieht je Gerät anders aus.
+* **Titelzeile:** Grundgerät und Interface-Kassette, z. B. *Drucker K6313 (V.24)*.
+* **Statuszeile** (rechtsbündig, wie bei den Rechner-Emulatoren): Grundgerät mit Interface, Zustand (online,
   offline, Netz aus, FEHLER) und die Schnittstelle mit *verbunden* oder *nicht verbunden*
   (Tooltip: Server-Port und Gegenstelle). Links erscheinen kurze Meldungen.
 
@@ -72,19 +74,22 @@ als senkrecht.
 
 *Datei ▸ Standard zurücksetzen* stellt Fenstergröße, Kästen (Einstellungen oben, Bedienfeld
 unten rechts), *Einpassen*, *Folgen*, Tempo und Seitenlänge wie nach der Installation her und
-überschreibt die gespeicherte Konfiguration. Druckertyp, EPROM, DIL-Schalter, Schnittstellen und
-das Blatt bleiben.
+überschreibt die gespeicherte Konfiguration. Grundgerät, Interface-Kassette, Speicherkassette,
+DIL-Schalter, Schnittstellen und das Blatt bleiben.
 
 ### Der Reiter *Drucker*
 
-* **Druckertyp.** Wechsel legt den Drucker neu an (Rückfrage); das Blatt wird dabei geleert,
-  speichern Sie es vorher als PDF. Nicht wählbare Typen stehen grau mit dem Grund im Tooltip.
-* **EPROM.** Nur sichtbar, wenn der Katalog für den Typ mehr als einen Satz kennt. Darunter
-  stehen Hinweis, Güte, Programmstand und Zeichensatz des gewählten Satzes. Die Wahl wird je
-  Typ gemerkt. Ein Wechsel startet den Drucker neu.
-* **Schnittstelle.** Nur am SD 1157 wählbar (der Schalterblock des Druckers legt fest, ob die
-  Firmware IFSS oder V.24 benutzt); bei den anderen Typen folgt sie dem Typ. Ein Wechsel
-  startet den Drucker neu.
+* **Grundgerät.** Wechsel legt den Drucker neu an (Rückfrage); das Blatt wird dabei geleert,
+  speichern Sie es vorher als PDF. Nicht wählbare Geräte stehen grau mit dem Grund im Tooltip.
+* **Interface-Kassette.** Nur die Kassetten, die es für das gewählte Grundgerät gibt (IFSS, V.24).
+  Beim SD 1157 ist das der Schalterblock des Druckers (er legt fest, ob die Firmware IFSS oder
+  V.24 benutzt), beim K6316 das Schnittstellenmodul, bei den anderen Geräten die Kassette in der
+  Steckbucht. Ein Wechsel startet den Drucker neu; die Speicherkassette bleibt, wenn sie auch an
+  der neuen Kassette läuft, sonst gilt deren Vorgabe.
+* **Speicherkassette.** Immer sichtbar, auch wenn es nur einen Satz gibt. Angeboten werden nur
+  EPROM-Sätze, die in diesem Grundgerät **und** an dieser Interface-Kassette laufen; die Vorgabe
+  ist markiert. Darunter stehen Hinweis, Güte, Programmstand, Zeichensatz und der Aufbau der
+  Kassette (Platine, Zusatz-RAM). Ein Wechsel startet den Drucker neu.
 * **Tempo.** Rechengeschwindigkeit gegenüber dem echten Drucker (Echtzeit, 2 ×, 5 ×, 10 ×, unbegrenzt). Wer über die
   Schnittstelle druckt, stellt am Rechner-Emulator **dasselbe Tempo** ein. Solange eine Schnittstelle verbunden ist, rechnen
   beide Programme in Scheiben von höchstens 2 ms Maschinenzeit, damit das „Halt“ des Druckers (DC3 bzw. DTR) rechtzeitig
@@ -103,57 +108,74 @@ Leitungen wechseln (`DTR↓`) und welches Format seine Firmware eingestellt hat.
 herein, sendet der Rechner nicht oder die Verbindung stimmt nicht; kommt etwas herein und es wird
 nicht gedruckt, liegt es am Drucker. Derselbe Monitor steht im Rechner-Emulator.
 
-## Die Druckertypen
+## Die drei Teile des Druckers
 
-| Typ | Schnittstelle | EPROM-Sätze im Katalog | Stand |
-|-----|---------------|------------------------|-------|
-| SD 1157/264 | IFSS oder V.24 (wählbar) | *repariert* (Vorgabe), *Original-Abzug* | druckt; Selbsttest, Text und ESC-Folgen Punkt für Punkt gegen den Zeichengenerator belegt |
-| K6316 (IFSS) | IFSS | ein Satz (5 EPROMs) | druckt; Schnitt, Vorsteckbeleg, Einschalttests |
-| K6316 (V.24) | V.24 | ein Satz (5 EPROMs) | wie IFSS |
-| K6313 (V.24) | V.24 | 7 Sätze, darunter zwei 16-KiB-Fassungen | druckt; Hardware aus der Firmware erschlossen |
-| K6313 (IFSS) | IFSS (Stromschleife) | 5 Sätze, darunter zwei 16-KiB-Fassungen | Text und Selbsttest wie am V.24; Kassette ohne Plan |
-| K6314 (V.24) | V.24 | 10 Sätze (Vorgabe 4.35-3-80/09, EPSON), darunter ein 16-KiB-Satz | Breitversion des K6313: 136 Zeichen je Zeile; Selbsttest und Text gegen den Zeichengenerator belegt |
-| K6314 (IFSS) | IFSS (Stromschleife) | 10 Sätze | wie am V.24; Kassette ohne Plan |
-| K6311 (V.24) | V.24 | 2 Sätze | druckt; Hardware nur aus dem ROM erschlossen [?] |
-| K6311 (IFSS) | IFSS | 1 Satz (nur 8 KiB) | Text und Selbsttest; Hardware erschlossen [?] |
+Ein Drucker besteht aus **drei Teilen**, wie am echten Gerät:
+
+1. dem **Grundgerät**: Druckwerk, Steuerplatine und Bedienfeld (SD 1157/264, K6316, K6313,
+   K6314, K6311),
+2. der **Interface-Kassette**: die Schnittstelle zum Rechner, **V.24** oder **IFSS**
+   (Stromschleife). Centronics, Commodore und Atari gab es auch; sie sind nicht nachgebildet,
+3. der **Speicherkassette**: der EPROM-Satz mit der Firmware, dazu bei den K631x ein Zusatz-RAM
+   (die 10-KiB-Platine 05-260-6111-0 / BIMAR 6312 oder das 16-KiB-Modul SDM 80-5).
+
+Die drei Auswahlfelder im Reiter *Drucker* hängen voneinander ab: das Grundgerät bestimmt, welche
+Interface-Kassetten es gibt, Grundgerät und Interface bestimmen, welche Speicherkassetten
+laufen. Was an welcher Kassette läuft, steht im Katalog und ist am Emulator gemessen, nicht nach
+dem Etikett angenommen: beim K6311 läuft `12128062` nur an V.24, `13325212` nur an IFSS.
+
+## Die Grundgeräte
+
+| Grundgerät | Interface-Kassetten | Speicherkassetten im Katalog | Stand |
+|------------|---------------------|------------------------------|-------|
+| SD 1157/264 | IFSS oder V.24 (Schalterblock) | *repariert* (Vorgabe), *Original-Abzug* | druckt; Selbsttest, Text und ESC-Folgen Punkt für Punkt gegen den Zeichengenerator belegt |
+| K6316 | IFSS oder V.24 (Schnittstellenmodul) | je Modul ein Satz (5 EPROMs) | druckt; Schnitt, Vorsteckbeleg, Einschalttests |
+| K6313 | V.24 oder IFSS (Stromschleife) | 7 Sätze an V.24, 5 an IFSS; darunter zwei 16-KiB-Fassungen | druckt; Hardware aus der Firmware erschlossen; IFSS-Kassette ohne Plan |
+| K6314 | V.24 oder IFSS (Stromschleife) | 10 Sätze (Vorgabe 4.35-3-80/09, EPSON), darunter ein 16-KiB-Satz | Breitversion des K6313: 136 Zeichen je Zeile; Selbsttest und Text gegen den Zeichengenerator belegt |
+| K6311 | V.24 oder IFSS | 2 Sätze an V.24, 1 an IFSS (nur 8 KiB) | druckt; Hardware nur aus dem ROM erschlossen [?] |
+
+Der **K6314** ist ein eigenes Grundgerät (die Breitversion des K6313), kein Zusatz zum K6313. Ein
+K6312 (Breitversion des K6311) fehlt: dazu gibt es keinen Abzug.
 
 **Nicht wählbar:** SD 1157/267 (die zweite Papierbahn wird nicht nachgebildet) und SD 1152/257
-Typenrad (in Vorbereitung). **Nicht umgesetzt:** die Schnittstellen **Centronics** und **IFSP**
-(Parallelweg) aller Typen; Abzüge, die nur Centronics sprechen, stehen deshalb nicht im Katalog.
+Typenrad (in Vorbereitung). **Nicht umgesetzt:** die Interface-Kassetten **Centronics**, **IFSP**
+(Parallelweg), Commodore und Atari; Abzüge, die nur Centronics sprechen, stehen deshalb nicht im
+Katalog.
 
-## Die EPROM-Wahl
+## Die Speicherkassette (EPROM-Wahl)
 
 Die Firmware ist der eigentliche Drucker. Alle EPROM-Sätze stehen in **einer Datei**, dem Katalog
 `drucker_roms.yaml`. Sie trägt je Satz Metadaten und die Bytes als **Intel-HEX**; die
 Originalabzüge liegen im Quellbaum unter `doc/EPROMS/`, zur Laufzeit wird nur der Katalog
-gebraucht.
+gebraucht. Je Eintrag nennt der Katalog das **Grundgerät**, die **Interface-Kassetten**, an
+denen der Abzug läuft, und die **Speicherkassette** (Bezeichnung, Platine, Zusatz-RAM).
 
 Je Eintrag zeigt die Oberfläche:
 
-* den **Titel** (bei K6313/K6311 die Etikettenkennung des Abzugs, z. B. `3.35-3-80/13`), mit
-  dem Zusatz *(Vorgabe)* beim vorgeschlagenen Satz,
+* den **Titel** (bei K6313/K6314/K6311 die Etikettenkennung des Abzugs, z. B. `3.35-3-80/13`),
+  mit dem Zusatz *(Vorgabe)* beim vorgeschlagenen Satz,
 * einen **Hinweis**, zum Beispiel welche Schnittstellen oder Zeichensätze der Satz hat,
 * die **Güte**: `ok`, `unvollstaendig`, `defekt` oder `unbekannt`,
-* Programmstand und Zeichensatz.
+* Programmstand und Zeichensatz,
+* den Aufbau der **Speicherkassette**.
 
-**Vorgabe** ist je Typ genau ein Satz. Beim SD 1157 ist das *repariert*: im Original-Abzug ist
-vermutlich ein Bit gekippt (Byte 0D34H), der Eingabepuffer leert sich nie, und über die
-Schnittstelle bleibt der Drucker nach dem ersten Zeichen stehen. Die reparierte Fassung ändert
-nur dieses eine Byte. *Original-Abzug* ist der unveränderte Abzug (der Selbsttest läuft damit).
+**Vorgabe** ist je Kombination aus Grundgerät und Interface-Kassette genau ein Satz. Beim SD 1157
+ist das *repariert*: im Original-Abzug ist vermutlich ein Bit gekippt (Byte 0D34H), der
+Eingabepuffer leert sich nie, und über die Schnittstelle bleibt der Drucker nach dem ersten
+Zeichen stehen. Die reparierte Fassung ändert nur dieses eine Byte. *Original-Abzug* ist der
+unveränderte Abzug (der Selbsttest läuft damit).
 
 **Etikett und Druckbild.** Beim K6311 widersprechen sich Etikettenliste und Druckbild: der Abzug
 `12128062` (Etikett GERMAN) druckt US-ASCII, `12128062_1` (Etikett UK ASCII) den deutschen
 Satz mit Pfundzeichen (`#` = £, `@` = §, `[ \ ]` = Ä Ö Ü, `{ | } ~` = ä ö ü ß). Der Katalog
 nennt das Druckbild.
 
-**Aliase.** Alte Namen (z. B. `repariert` in einer früheren Konfiguration) bleiben als Aliase
-gültig; eine ältere Konfiguration wird darum weiter gelesen.
-
 **Den Katalog ändern.** Die Datei ist Text und darf mit einem Texteditor geändert werden. Wer
 Daten ändert, muss die **Zeilenprüfsumme** der Intel-HEX-Zeile mitführen: sie ist die Prüfung.
-Dazu kommen das Feld `groesse` und die Längenregel je Typ. Findet das Programm einen Fehler,
-meldet es *Datei:Zeile: Eintrag 'Schlüssel': …*; der **ganze Katalog** gilt dann als unbrauchbar,
-es gibt keinen Rückfall auf eine eingebaute Fassung.
+Dazu kommen das Feld `groesse` und die Längenregel je Grundgerät. Findet das Programm einen
+Fehler, meldet es *Datei:Zeile: Eintrag 'Schlüssel': …*; der **ganze Katalog** gilt dann als
+unbrauchbar, es gibt keinen Rückfall auf eine eingebaute Fassung. Alte Namen (Aliase) gibt es
+nicht mehr; eine ältere Konfiguration mit unbekannten Namen startet mit den Vorgaben.
 
 **Wo das Programm den Katalog sucht**, in dieser Reihenfolge:
 
@@ -167,7 +189,7 @@ gesuchten Orte.
 
 ## Bedienfeld und Einschalttests
 
-Das Bedienfeld folgt dem Typ. Gemeinsam: **Netz** ist der Netzschalter (*Aus*: der Drucker
+Das Bedienfeld folgt dem Grundgerät (und beim K6311 der Interface-Kassette). Gemeinsam: **Netz** ist der Netzschalter (*Aus*: der Drucker
 steht, alle Lampen sind dunkel, das Blatt bleibt; *Ein*: Neustart, `/RESET`), *Neustart*
 schaltet aus und ein. Was die Firmware nur **beim Einschalten** liest, wirkt erst nach einem
 Neustart; das ist das Verhalten der Original-Firmware, kein Fehler des Emulators.
@@ -342,10 +364,10 @@ Papier zurück für Traktoren (`ESC [ n u`) und die Umschaltung auf den 8-Bit-Ze
 
 ## Schnittstellen und Verbindung
 
-Ein Drucker hat **eine** serielle Schnittstelle: **IFSS** oder **V.24**, je nach Variante (am
-SD 1157 die im Reiter *Drucker* gewählte). Der Reiter *Schnittstellen* zeigt nur diese, mit
+Ein Drucker hat **eine** serielle Schnittstelle: **IFSS** oder **V.24**, je nach gewählter
+Interface-Kassette (Reiter *Drucker*). Der Reiter *Schnittstellen* zeigt nur diese, mit
 Betriebsart *Telnet* oder *RFC 2217*, Rolle *Server* oder *Client*, Host und Port wie bei den
-Rechner-Emulatoren. Wechselt man Typ oder Schnittstelle, behält die Leitung ihre Einstellung
+Rechner-Emulatoren. Wechselt man Grundgerät oder Interface-Kassette, behält die Leitung ihre Einstellung
 (Port, Rolle, eingeschaltet).
 
 Ausgeliefert: **Telnet-Server auf Port 5000, eingeschaltet.** Im Rechner-Emulator verbindet man dessen Druckerschnittstelle als Client mit
@@ -380,7 +402,7 @@ an — das ist Verhalten der Original-Firmware.
 
 **Prüfen ohne Rechner-Emulator:** `tools/drucker/druckprobe.py` schickt eine bekannte Datei (40
 nummerierte Zeilen) wie ein Rechner, mit XON/XOFF oder DTR, über Telnet oder RFC 2217, und prüft
-danach das Blatt (alle Zeilen da, keine Zeichen verloren). `--typ k6313 --fluss dtr` lässt einen
+danach das Blatt (alle Zeilen da, keine Zeichen verloren). `--geraet k6313 --interface v24 --fluss dtr` lässt einen
 Drucker im Werkzeug selbst laufen; `--ziel 127.0.0.1:5000 --fluss xon --transport telnet` schickt
 an einen laufenden K1520 Printer (dort ist das Blatt anzusehen). `--help` zeigt alles.
 
@@ -586,7 +608,7 @@ Ehrlich gesagt, wie genau:
   statt *Starten* im Reiter)? Stimmt der Port (ab Werk 5000)? Ist im Rechner-Emulator die
   Druckerschnittstelle als Client auf diesen Port eingestellt?
 * **Nach dem ersten Zeichen bleibt der SD 1157 stehen.** Dann läuft vermutlich der *Original-Abzug*
-  (siehe *Die EPROM-Wahl*); den Satz *repariert* wählen.
+  (siehe *Die Speicherkassette (EPROM-Wahl)*); den Satz *repariert* wählen.
 * **Daten gehen verloren.** Die Gegenstelle beachtet DC3 nicht (siehe *Flusssteuerung*) oder die
   Baudrate stimmt nicht; beim K6313 prüfen Sie die DIL-Schalter für Baudrate und Protokoll.
 * **TEST oder ein Einschalttest tut nichts.** *Drucker ▸ Selbsttest* benutzen; von Hand siehe
@@ -594,7 +616,7 @@ Ehrlich gesagt, wie genau:
   halten).
 * **K6313 startet nicht.** Der DIL-Schalter 5-2 muss EIN sein.
 * **Zeichen sehen falsch aus (Umlaute, Sonderzeichen).** Der Zeichensatz kommt aus dem EPROM-Satz
-  und beim K6313 zusätzlich aus den DIL-Schaltern 8-1 bis 9-2; K6311: siehe *EPROM-Wahl*.
+  und beim K6313 zusätzlich aus den DIL-Schaltern 8-1 bis 9-2; K6311: siehe *Die Speicherkassette (EPROM-Wahl)*.
 
 ## Tastenkürzel
 
@@ -621,7 +643,7 @@ Alle Kürzel tragen Strg+Umschalt.
 * `--config DATEI` legt die Konfigurationsdatei fest,
 * `--paths` zeigt die aufgelösten Pfade (Bibliothek, Vorgaben, Suchweg des EPROM-Katalogs).
 
-Gespeichert werden Druckertyp, EPROM-Wahl je Typ, Schnittstellen, Tempo, Ansicht und Fenster.
+Gespeichert werden Grundgerät, Interface-Kassette, Speicherkassette, Schnittstellen, Tempo, Ansicht und Fenster.
 
 ## Die anderen Werkzeuge
 

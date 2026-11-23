@@ -1,12 +1,11 @@
 # Auslieferungszustand von K1520 Printer (gleicher Aufbau wie k1520printer.yaml des Anwenders).
 # Kein window.geometry (Bildschirmposition des Baurechners); width/height reichen.
 general:
-  model: sd1157
+  geraet: sd1157
+  interface: ifss
+  rom: sd1157-repariert
   speed: 1.0
 printer:
-  rom:
-    sd1157: repariert
-  schnittstelle: ifss
   online: true
   formular_zoll: 12
   einpassen: true

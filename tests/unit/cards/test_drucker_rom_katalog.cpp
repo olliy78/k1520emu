@@ -41,8 +41,9 @@ std::string ersetze(std::string t, const std::string& von, const std::string& na
 
 /**
  * @test DruckerRomKatalog.AusgelieferterKatalogIstInOrdnung
- * @par Kriterium  Katalog laedt; alle sieben Typen haben genau eine Vorgabe; Aliase loesen auf; `daten_von` teilt dieselben
- *                 Daten (kein Duplikat); Laengen je Typ stimmen.  Ladezeit wird gemessen (Ausgabe).
+ * @par Kriterium  Katalog laedt; jede Kombination (Grundgeraet, Interface) hat genau eine Vorgabe; jeder Eintrag steht nur an
+ *                 Interfaces, die er auch nennt; Laengen je Grundgeraet stimmen; die Speicherkassette ist beschrieben.
+ *                 Ladezeit wird gemessen (Ausgabe).
  */
 TEST(DruckerRomKatalog, AusgelieferterKatalogIstInOrdnung)
 {
@@ -52,35 +53,48 @@ TEST(DruckerRomKatalog, AusgelieferterKatalogIstInOrdnung)
     ASSERT_TRUE(k.ok()) << k.fehler();
     std::printf("[ MESSUNG ] %zu Eintraege aus %zu Bytes Text in %.1f ms\n", k.eintraege().size(), dateiText().size(), ms);
 
-    for (const auto& typ : DruckerRomKatalog::typen()) {
-        const auto* v = k.vorgabe(typ);
-        ASSERT_NE(v, nullptr) << typ;
-        int n = 0;
-        for (const auto* e : k.fuerTyp(typ)) n += e->vorgabe;
-        EXPECT_EQ(n, 1) << typ;
+    for (const auto& g : DruckerRomKatalog::geraete()) {
+        for (const auto& i : DruckerRomKatalog::interfaces()) {
+            const auto* v = k.vorgabe(g, i);
+            ASSERT_NE(v, nullptr) << g << "/" << i;
+            int n = 0;
+            for (const auto* e : k.fuerKombination(g, i)) n += std::count(e->vorgabe.begin(), e->vorgabe.end(), i);
+            EXPECT_EQ(n, 1) << g << "/" << i;
+            EXPECT_FALSE(k.fuerKombination(g, i).empty());
+        }
     }
-    EXPECT_EQ(k.vorgabe("sd1157")->schluessel, "sd1157-repariert");   // = bisheriges Verhalten
-    EXPECT_EQ(k.vorgabe("k6313")->schluessel, "k6313-33538013");
+    EXPECT_EQ(k.vorgabe("sd1157", "ifss")->schluessel, "sd1157-repariert");   // = bisheriges Verhalten
+    EXPECT_EQ(k.vorgabe("sd1157", "v24")->schluessel, "sd1157-repariert");
+    EXPECT_EQ(k.vorgabe("k6313", "v24")->schluessel, "k6313-33538013");
+    EXPECT_EQ(k.vorgabe("k6313", "ifss")->schluessel, "k6313-33538013");
+    EXPECT_EQ(k.vorgabe("k6311", "v24")->schluessel, "k6311-12128062");
+    EXPECT_EQ(k.vorgabe("k6311", "ifss")->schluessel, "k6311-13325212");
+    EXPECT_EQ(k.vorgabe("k6314", "v24")->schluessel, "k6314-43538009");
 
-    ASSERT_NE(k.finde("sd1157", "repariert"), nullptr);
-    EXPECT_EQ(k.finde("sd1157", "repariert")->schluessel, "sd1157-repariert");
-    EXPECT_EQ(k.finde("sd1157", "original")->schluessel, "sd1157-original");
-    EXPECT_EQ(k.finde("sd1157", "sd1157-original")->schluessel, "sd1157-original");
-    EXPECT_EQ(k.finde("k6316-ifss", "original"), nullptr) << "Alias gilt nur im eigenen Typ";
-    EXPECT_EQ(k.finde("sd1157", "gibtsnicht"), nullptr);
+    ASSERT_NE(k.finde("sd1157", "v24", "sd1157-original"), nullptr);
+    EXPECT_EQ(k.finde("sd1157", "ifss", "sd1157-original")->schluessel, "sd1157-original");
+    EXPECT_EQ(k.finde("sd1157", "ifss", "repariert"), nullptr) << "keine Aliase";
+    EXPECT_EQ(k.finde("k6316", "ifss", "k6316-v24"), nullptr) << "der V.24-Satz laeuft nicht im IFSS-Modul";
+    EXPECT_NE(k.finde("k6316", "v24", "k6316-v24"), nullptr);
+    EXPECT_EQ(k.finde("k6313", "v24", "k6314-43538009"), nullptr) << "ein K6314-Abzug gehoert nicht ins K6313";
+    EXPECT_EQ(k.finde("sd1157", "v24", "gibtsnicht"), nullptr);
 
-    // IFSS-Varianten teilen die Daten des V.24-Eintrags
-    ASSERT_NE(k.finde("k6313-ifss", "k6313-ifss-33538013"), nullptr);
-    EXPECT_EQ(k.finde("k6313-ifss", "k6313-ifss-33538013")->daten.get(), k.finde("k6313", "k6313-33538013")->daten.get());
-    EXPECT_EQ(k.finde("k6313-ifss", "k6313-ifss-30835007")->daten->size(), 16384u);
-    EXPECT_EQ(k.finde("k6311-ifss", "k6311-ifss-13325212")->daten->size(), 8192u);
+    // ein Abzug erscheint EINMAL und nennt beide Interfaces; die nur an einer Kassette laufenden nennen nur diese (WP11-Befund)
+    ASSERT_NE(k.finde("k6313", "ifss", "k6313-30835007"), nullptr);
+    EXPECT_EQ(k.finde("k6313", "ifss", "k6313-30835007")->daten.get(), k.finde("k6313", "v24", "k6313-30835007")->daten.get());
+    EXPECT_EQ(k.finde("k6313", "ifss", "k6313-30835007")->daten->size(), 16384u);
+    EXPECT_EQ(k.finde("k6313", "ifss", "k6313-53538500"), nullptr) << "53538500 ist nur an V.24 gefahren";
+    EXPECT_EQ(k.finde("k6311", "v24", "k6311-13325212"), nullptr) << "13325212 laeuft nur am IFSS-Kanal B";
+    EXPECT_EQ(k.finde("k6311", "ifss", "k6311-13325212")->daten->size(), 8192u);
     for (const auto& e : k.eintraege()) {
         ASSERT_NE(e.daten, nullptr) << e.schluessel;
-        const auto ok = DruckerRomKatalog::erlaubteGroessen(e.typ);
+        const auto ok = DruckerRomKatalog::erlaubteGroessen(e.grundgeraet);
         EXPECT_NE(std::find(ok.begin(), ok.end(), e.daten->size()), ok.end()) << e.schluessel;
+        EXPECT_FALSE(e.speicherkassette.bezeichnung.empty()) << e.schluessel;
+        EXPECT_FALSE(e.interfaces.empty()) << e.schluessel;
     }
     // Stichprobe: der Vorgabe-Abzug des SD 1157 beginnt mit IM 2 / LD A,2CH (sy00)
-    EXPECT_EQ((*k.vorgabe("sd1157")->daten)[0], 0xED);
+    EXPECT_EQ((*k.vorgabe("sd1157", "ifss")->daten)[0], 0xED);
 }
 
 /// Zusammenspiel Suchpfad: Umgebung gesetzt => nur dort suchen, kein stiller Rueckfall; fehlende Datei = klare Meldung.
@@ -140,14 +154,28 @@ TEST(DruckerRomKatalog, GefehlteZeileUndFalscheGroesseUndVerweise)
         EXPECT_NE(r.fehler().find("groesse sagt 10625"), std::string::npos) << r.fehler();
         EXPECT_NE(r.fehler().find("Eintrag 'sd1157-repariert'"), std::string::npos) << r.fehler();
     }
-    // daten_von ins Leere / zweite Vorgabe / Typ unbekannt / Alias-Kollision
-    EXPECT_NE(DruckerRomKatalog::ausText(ersetze(t, "daten_von: k6313-33538013", "daten_von: gibtsnicht"), "x.yaml").fehler().find("daten_von 'gibtsnicht'"), std::string::npos);
-    EXPECT_NE(DruckerRomKatalog::ausText(ersetze(t, "vorgabe: false", "vorgabe: true"), "x.yaml").fehler().find("2 Vorgaben"), std::string::npos);
-    EXPECT_NE(DruckerRomKatalog::ausText(ersetze(t, "typ: k6316-v24", "typ: k9999"), "x.yaml").fehler().find("typ 'k9999' unbekannt"), std::string::npos);
-    EXPECT_NE(DruckerRomKatalog::ausText(ersetze(t, "aliases: [original]", "aliases: [repariert]"), "x.yaml").fehler().find("Alias 'repariert'"), std::string::npos);
-    // Laenge je Typ: eine 16-KiB-Fassung am SD 1157 ist falsch
-    EXPECT_NE(DruckerRomKatalog::ausText(ersetze(t, "typ: sd1157", "typ: k6316-v24"), "x.yaml").fehler().find("erwartet 10240"), std::string::npos);
+    // daten_von: Verweis loest auf und teilt die Daten; ins Leere ist ein Fehler
+    {
+        const std::string geteilt =
+            "  - schluessel: test-geteilt\n    grundgeraet: k6313\n    interfaces: [v24]\n    titel: \"t\"\n"
+            "    speicherkassette: { bezeichnung: \"b\", platine: \"\", ram: \"\" }\n    guete: ok\n    vorgabe: []\n"
+            "    groesse: 10240\n    daten_von: ";
+        const auto gut = DruckerRomKatalog::ausText(t + geteilt + "k6313-33538013\n", "x.yaml");
+        ASSERT_TRUE(gut.ok()) << gut.fehler();
+        EXPECT_EQ(gut.finde("k6313", "v24", "test-geteilt")->daten.get(), gut.finde("k6313", "v24", "k6313-33538013")->daten.get());
+        EXPECT_NE(DruckerRomKatalog::ausText(t + geteilt + "gibtsnicht\n", "x.yaml").fehler().find("daten_von 'gibtsnicht'"), std::string::npos);
+    }
+    // zweite Vorgabe / unbekanntes Geraet / unbekanntes Interface / Vorgabe ausserhalb der Interfaces / Speicherkassette fehlt
+    EXPECT_NE(DruckerRomKatalog::ausText(ersetze(t, "vorgabe: []", "vorgabe: [v24]"), "x.yaml").fehler().find("2 Vorgaben"), std::string::npos);
+    EXPECT_NE(DruckerRomKatalog::ausText(ersetze(t, "grundgeraet: k6316", "grundgeraet: k9999"), "x.yaml").fehler().find("grundgeraet 'k9999' unbekannt"), std::string::npos);
+    EXPECT_NE(DruckerRomKatalog::ausText(ersetze(t, "interfaces: [v24, ifss]", "interfaces: [v24, centronics]"), "x.yaml").fehler().find("'centronics' unbekannt"), std::string::npos);
+    EXPECT_NE(DruckerRomKatalog::ausText(ersetze(t, "interfaces: [ifss]", "interfaces: [v24]"), "x.yaml").fehler().find("steht nicht in interfaces"), std::string::npos);
+    EXPECT_NE(DruckerRomKatalog::ausText(ersetze(t, "speicherkassette: {", "speicher: {"), "x.yaml").fehler().find("speicherkassette"), std::string::npos);
+    // fehlende Vorgabe fuer eine Kombination
+    EXPECT_NE(DruckerRomKatalog::ausText(ersetze(t, "vorgabe: [v24, ifss]", "vorgabe: [v24]"), "x.yaml").fehler().find("0 Vorgaben"), std::string::npos);
+    // Laenge je Grundgeraet: eine 16-KiB-Fassung am SD 1157 ist falsch
+    EXPECT_NE(DruckerRomKatalog::ausText(ersetze(t, "grundgeraet: sd1157", "grundgeraet: k6316"), "x.yaml").fehler().find("erwartet 10240"), std::string::npos);
     // kein YAML
     EXPECT_FALSE(DruckerRomKatalog::ausText(": : :\n\t-", "x.yaml").ok());
-    EXPECT_FALSE(DruckerRomKatalog::ausText("version: 1\neintraege: []\n", "x.yaml").ok());
+    EXPECT_FALSE(DruckerRomKatalog::ausText("version: 2\neintraege: []\n", "x.yaml").ok());
 }

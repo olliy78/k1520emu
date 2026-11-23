@@ -53,8 +53,14 @@ public:
     ~PrinterMachine() override;
 
     static const char* typName(Config::Typ t);
-    /// Typschluessel im ROM-Katalog (`data/drucker_roms.yaml`): sd1157 | k6316-ifss | k6316-v24 | k6313 | k6311 | k6313-ifss | k6311-ifss | k6314 | k6314-ifss.
-    static const char* katalogTyp(Config::Typ t);
+    /// Grundgeraet im ROM-Katalog (`data/drucker_roms.yaml`): sd1157 | k6316 | k6313 | k6314 | k6311.
+    static const char* katalogGeraet(Config::Typ t);
+    /// Interface-Kassette im ROM-Katalog: v24 | ifss.  Beim SD 1157 waehlt der Schalterblock (`Config::sd1157.schnittstelle`), sonst der Typ.
+    static const char* katalogInterface(const Config& cfg);
+    /// Zerlegt `geraet` + `interface` (Katalogschluessel) in den internen Typ; false mit Grund in @p fehler, wenn es die
+    /// Kombination nicht gibt.  Die Typen bleiben ein Implementierungsdetail der Maschine (Entwurf 49 §14): nach aussen
+    /// kennt der Drucker nur Grundgeraet + Interface-Kassette.
+    static bool typAus(const std::string& geraet, const std::string& interface, Config::Typ& typ, std::string& fehler);
 
     // ─── Lebenslauf ──────────────────────────────────────────────────────────
     void powerOn() override;

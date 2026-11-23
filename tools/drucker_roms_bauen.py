@@ -1,17 +1,22 @@
 #!/usr/bin/env python3
-"""Erzeugt data/drucker_roms.yaml (Entwurf 49 §12, WP9) - EINMALWERKZEUG, nicht Laufzeit.
+"""Baut data/drucker_roms.yaml im Schema Grundgeraet + Interface-Kassette + Speicherkassette (Entwurf 49 §14, WP12).
 
-Die YAML traegt die ROM-Daten selbst als Intel-HEX (16 Byte je Zeile, Adresse ab 0000H, Endsatz :00000001FF);
-Eintraege mit denselben Daten (IFSS-Varianten) verweisen per `daten_von` auf den ersten.  Quellen der Daten:
-die Abzuege unter doc/EPROMS (die .bin bleiben Herkunftsbeleg).  K6316-Saetze = fuenf Einzelchips I1-I5 / V1-V5
-lueckenlos hintereinander.
+EINMALWERKZEUG, nicht Laufzeit: Es wandelt die Katalogfassung VOR dem Umbau (Schema mit `typ:`, je Interface ein eigener
+Eintrag, Stand Commit b3a5aaf2) in die neue um.  Danach pflegt man die YAML mit einem Texteditor; die Zeilenpruefsumme der
+Intel-HEX-Daten und der Waechter `py_drucker_rom_katalog` (Herkunft byteweise gegen doc/EPROMS) halten sie zusammen.
 
-Aufruf (Metadaten aus einer bestehenden Katalogfassung, z. B. dem Stand vor WP9):
-    git show 30f5fafb:data/drucker_roms.yaml > alt.yaml          # Eintraege mit `datei:` und `md5:`
-    python3 tools/drucker_roms_bauen.py --meta alt.yaml [--ausgabe data/drucker_roms.yaml]
-Ohne --meta liest das Skript die vorhandene data/drucker_roms.yaml NICHT (sie traegt keine `datei` mehr);
-Aenderungen am Katalog macht man danach direkt in der YAML (Texteditor) - das Skript ist nur der Erstbau.
-Die Herkunftspruefung (YAML byteweise gegen die .bin) macht tests/python/test_drucker_rom_katalog.py.
+Aufruf:
+    git show b3a5aaf2:data/drucker_roms.yaml > alt.yaml
+    python3 tools/drucker_roms_bauen.py --alt alt.yaml [--ausgabe data/drucker_roms.yaml]
+
+Umbau je alter Eintrag (`typ` -> Grundgeraet + Interface):
+    sd1157 -> sd1157, Interfaces aus `schnittstellen` (Schalterblock waehlt)     k6316-ifss -> k6316, ifss     k6316-v24 -> k6316, v24
+    k6313|k6311|k6314 -> v24      k6313-ifss|k6311-ifss|k6314-ifss -> ifss
+Ein IFSS-Eintrag mit `daten_von: <V.24-Eintrag>` wird NICHT mehr einzeln gefuehrt: der V.24-Eintrag bekommt `ifss` in
+`interfaces` (die Abzuege laufen an beiden Kassetten gleich, WP11-Befund); ein IFSS-Eintrag mit eigenen Daten (K6311 13325212)
+bleibt ein eigener Eintrag nur fuer `ifss`.  `vorgabe` ist eine Liste der Interfaces, fuer die der Eintrag die Vorgabe ist.
+Aliase entfallen (keine Rueckwaertskompatibilitaet).  Die Speicherkassette wird aus der Abzugsgroesse und den Platinenangaben
+der READMEs unter doc/EPROMS abgeleitet.
 """
 from __future__ import annotations
 
@@ -24,34 +29,35 @@ from pathlib import Path
 import yaml
 
 ROOT = Path(__file__).resolve().parent.parent
-EPROMS = ROOT / "doc" / "EPROMS"
-ZEILE = 16
 
-#: zusammengesetzte K6316-Saetze: Katalogdatei (alt) -> Chips in Reihenfolge
-K6316_SAETZE = {
-    "K6316/k6316_ifss.rom": [f"K6316/ifss/I{i}.BIN" for i in range(1, 6)],
-    "K6316/k6316_v24.rom": [f"K6316/v24/V{i}.BIN" for i in range(1, 6)],
-}
+GERAETE = {"sd1157": "sd1157", "k6316-ifss": "k6316", "k6316-v24": "k6316", "k6313": "k6313", "k6313-ifss": "k6313",
+           "k6311": "k6311", "k6311-ifss": "k6311", "k6314": "k6314", "k6314-ifss": "k6314"}
+INTERFACE = {"k6316-ifss": "ifss", "k6316-v24": "v24", "k6313": "v24", "k6313-ifss": "ifss", "k6311": "v24", "k6311-ifss": "ifss",
+             "k6314": "v24", "k6314-ifss": "ifss"}
+#: Reihenfolge der Interfaces in der Datei (wie in der Oberflaeche: V.24 vor IFSS)
+REIHE = ("v24", "ifss")
 
-
-def quelle_bytes(datei: str) -> bytes:
-    """Die Bytes eines alten `datei:`-Eintrags aus den Abzuegen (K6316: fuenf Einzelchips)."""
-    if datei in K6316_SAETZE:
-        return b"".join((EPROMS / c).read_bytes() for c in K6316_SAETZE[datei])
-    return (EPROMS / datei).read_bytes()
+#: Abzuege auf der neuen Platine 05-260-6305-7 (README unter doc/EPROMS/K6313|K6314); alle anderen 10-KiB-Abzuege: 05-260-6111-0
+NEUE_PLATINE = ("53538500", "43538009", "63538500")
 
 
-def intel_hex(daten: bytes) -> str:
-    """Intel-HEX-Text: Datensaetze zu je 16 Byte, Adresse ab 0000H (max. 64 KiB), Endsatz :00000001FF."""
-    if len(daten) > 0x10000:
-        raise ValueError("mehr als 64 KiB")
-    zeilen = []
-    for a in range(0, len(daten), ZEILE):
-        teil = daten[a:a + ZEILE]
-        rec = bytes([len(teil), a >> 8, a & 0xFF, 0]) + teil
-        zeilen.append(":" + (rec + bytes([(-sum(rec)) & 0xFF])).hex().upper())
-    zeilen.append(":00000001FF")
-    return "\n".join(zeilen)
+def q(s: str) -> str:
+    return json.dumps(s, ensure_ascii=False)
+
+
+def speicherkassette(e: dict, geraet: str) -> dict:
+    """Bezeichnung/Platine/RAM der Speicherkassette, abgeleitet aus Groesse und Gerat (nur Belegtes, sonst leer)."""
+    g, k = e["groesse"], e["schluessel"]
+    if geraet == "sd1157":
+        return {"bezeichnung": "EPROM-Satz im Grundgeraet (0000H-297FH)", "platine": "", "ram": ""}
+    if geraet == "k6316":
+        return {"bezeichnung": "5 x 2 KiB EPROM (Satz im Schnittstellenmodul)", "platine": "", "ram": ""}
+    if g == 16384:
+        return {"bezeichnung": "16 KiB (ein 27128)", "platine": "SDM 80-5 (10-260-6316-x)", "ram": "2 KiB ab F000H"}
+    if g == 8192:
+        return {"bezeichnung": "8 KiB (4 x 2 KiB EPROM)", "platine": "05-260-6111-0 / BIMAR 6312", "ram": ""}
+    platine = "05-260-6305-7" if any(n in k for n in NEUE_PLATINE) else "05-260-6111-0 / BIMAR 6312"
+    return {"bezeichnung": "10 KiB (5 x 2 KiB EPROM)", "platine": platine, "ram": "1 KiB ab 3000H und 1 KiB ab 3800H"}
 
 
 def vorspann_kommentare(text: str) -> dict:
@@ -65,146 +71,109 @@ def vorspann_kommentare(text: str) -> dict:
         m = re.match(r"- schluessel:\s*(\S+)", s)
         if m and z.startswith("  - "):
             res[m.group(1)] = puffer
-        if s:
-            puffer = [] if not m else puffer
-            if m:
-                puffer = []
+        puffer = []
     return res
 
 
-def q(s: str) -> str:
-    return json.dumps(s, ensure_ascii=False)
+def datenblock(roh: str) -> list:
+    return ["      " + z for z in roh.splitlines() if z.strip()]
 
 
 KOPF = """\
-# Katalog der EPROM-Saetze der Nadeldrucker (Entwurf 49 §12, WP9, Merkposten drucker.md Nr. 38).
+# Katalog der EPROM-Saetze der Nadeldrucker (Entwurf 49 §12/§14, WP9/WP12, Merkposten drucker.md Nr. 38/45).
 # EINE Datei: Metadaten UND ROM-Daten (Intel-HEX).  Gelesen vom Kern (core/machines/printer/drucker_rom_katalog.*);
 # Suchpfad: Umgebung K1520_PRINTER_ROMS -> <Modul>/../share/k1520emu/ -> data/.  Erzeugt mit tools/drucker_roms_bauen.py
 # (Einmalwerkzeug); danach darf man sie mit einem Texteditor aendern - die Zeilenpruefsumme jeder HEX-Zeile ist die Pruefung.
 #
+# Ein Drucker besteht aus DREI Teilen: Grundgeraet + Interface-Kassette + Speicherkassette.  Ein Eintrag ist ein EPROM-Satz
+# (= der Inhalt einer Speicherkassette) und sagt, in welchem Grundgeraet und an welchen Interface-Kassetten er laeuft.
+#
 # schluessel      eindeutig im ganzen Katalog (technischer Name, a-z 0-9 _ . -)
-# typ             sd1157 | k6316-ifss | k6316-v24 | k6313 | k6313-ifss | k6311 | k6311-ifss | k6314 | k6314-ifss (= Typschluessel der Oberflaeche)
+# grundgeraet     sd1157 | k6316 | k6313 | k6314 | k6311   (K6312 gibt es nicht: kein Abzug)
+# interfaces      Liste der Interface-Kassetten, an denen der Abzug LAEUFT (gemessen, nicht nach dem Etikett): v24 | ifss.
+#                 Beim SD 1157 ist das Interface der Schalterblock, beim K6316 das Schnittstellenmodul.
 # titel, pgm      Anzeige / Etikett-Programmstand
-# schnittstellen  Liste aus ifss, v24
+# speicherkassette  { bezeichnung, platine, ram }: Aufbau der Speicherkassette (EPROM-Satz + Zusatz-RAM); leer = nicht belegt
+# zeichensatz     Anzeige
 # guete           ok | unvollstaendig | defekt | unbekannt
-# vorgabe         genau ein Eintrag je typ ist die Vorgabe
-# aliases         alte Schluessel (Konfigurationen, rom=repariert); nie entfernen
-# groesse         Bytes der Daten (der Leser vergleicht; SD 1157: 10624 = 0000H-297FH; K6316/K6313/K6311 kurz: 10240; K6313 lang: 16384; K6311: auch 8192)
+# vorgabe         Liste der Interfaces, fuer die dieser Eintrag die Vorgabe ist; genau EIN Eintrag je (grundgeraet, interface)
+# groesse         Bytes der Daten (der Leser vergleicht; SD 1157: 10624 = 0000H-297FH; K6316/K6313/K6314/K6311 kurz: 10240;
+#                 lang: 16384; K6311: auch 8192)
 # daten           Intel-HEX, 16 Byte je Zeile, Adresse ab 0000H, Endsatz :00000001FF
 # herkunft        Abzuege unter doc/EPROMS (relativ; bei mehreren lueckenlos hintereinander) - nur Beleg, KEINE Laufzeitquelle;
 #                 ein Waechter vergleicht die Daten byteweise damit (nur im Quellbaum)
-# daten_von       statt `daten`: Schluessel des Eintrags, dessen Daten dieser mitbenutzt (IFSS-Varianten)
-version: 1
+# daten_von       statt `daten`: Schluessel des Eintrags, dessen Daten dieser mitbenutzt (nur wo Daten wirklich geteilt werden)
+version: 2
 eintraege:
 """
 
 
-def bauen(meta_text: str) -> str:
-    meta = yaml.safe_load(meta_text)
-    komm = vorspann_kommentare(meta_text)
+def umbauen(alt_text: str) -> str:
+    alt = yaml.safe_load(alt_text)
+    komm = vorspann_kommentare(alt_text)
+    nach_schluessel = {e["schluessel"]: e for e in alt["eintraege"]}
+    # Eintraege, die in einen anderen aufgehen: IFSS mit daten_von auf einen V.24-Eintrag des gleichen Geraets
+    aufgegangen: dict = {}
+    for e in alt["eintraege"]:
+        von = e.get("daten_von")
+        if von and e["typ"].endswith("-ifss") and e["typ"] != "k6316-ifss" and GERAETE[nach_schluessel[von]["typ"]] == GERAETE[e["typ"]]:
+            aufgegangen[e["schluessel"]] = von
     out = [KOPF.rstrip("\n")]
-    besitzer: dict[str, str] = {}   # Quelle -> Schluessel mit Daten
-    for e in meta["eintraege"]:
+    for e in alt["eintraege"]:
         k = e["schluessel"]
+        if k in aufgegangen:
+            continue
+        geraet = GERAETE[e["typ"]]
+        if e["typ"] == "sd1157":
+            interfaces = list(e["schnittstellen"])
+        else:
+            interfaces = [INTERFACE[e["typ"]]]
+        vorgabe = [i for i in interfaces if e["vorgabe"]]
+        hinweis = e.get("hinweis", "")
+        for x in alt["eintraege"]:
+            if aufgegangen.get(x["schluessel"]) == k:
+                interfaces.append(INTERFACE[x["typ"]])
+                if x["vorgabe"]:
+                    vorgabe.append(INTERFACE[x["typ"]])
+                ifss_hinweis = x.get("hinweis", "")
+                # Der IFSS-Hinweis ergaenzt den V.24-Hinweis (Merkposten Nr. 36), soweit er etwas Eigenes sagt.
+                eigen = [s for s in re.split(r"(?<=\.)\s+", ifss_hinweis) if "Stromschleife" in s or "IFSS" in s]
+                if eigen:
+                    hinweis += "  IFSS: " + " ".join(eigen)
+        hinweis = hinweis.replace("Vorgabe.  ", "")
+        hinweis = re.sub(r"\s*V\.24-Kassette; die IFSS-Kassette steht unter dem Typ K6313 \(IFSS\)\.", " V.24-Kassette und IFSS-Kassette.", hinweis)
+        interfaces = [i for i in REIHE if i in interfaces]
+        vorgabe = [i for i in REIHE if i in vorgabe]
         for z in komm.get(k, []):
             out.append("  " + z)
-        roh = quelle_bytes(e["datei"])
-        if len(roh) != e["groesse"]:
-            raise SystemExit(f"{k}: {len(roh)} Bytes, Metadaten {e['groesse']}")
-        out.append(f"  - schluessel: {k}")
-        out.append(f"    typ: {e['typ']}")
+        neu_schluessel = k.replace("-ifss-", "-") if e["typ"].endswith("-ifss") and e["typ"] != "k6316-ifss" else k
+        sp = speicherkassette({**e, "schluessel": neu_schluessel}, geraet)
+        out.append(f"  - schluessel: {neu_schluessel}")
+        out.append(f"    grundgeraet: {geraet}")
+        out.append(f"    interfaces: [{', '.join(interfaces)}]")
         out.append(f"    titel: {q(e['titel'])}")
         out.append(f"    pgm: {q(e.get('pgm', ''))}")
-        out.append(f"    schnittstellen: [{', '.join(e.get('schnittstellen', []))}]")
+        out.append(f"    speicherkassette: {{ bezeichnung: {q(sp['bezeichnung'])}, platine: {q(sp['platine'])}, ram: {q(sp['ram'])} }}")
         out.append(f"    zeichensatz: {q(e.get('zeichensatz', ''))}")
         out.append(f"    guete: {e['guete']}")
-        out.append(f"    vorgabe: {'true' if e['vorgabe'] else 'false'}")
-        out.append(f"    aliases: [{', '.join(e.get('aliases', []))}]")
+        out.append(f"    vorgabe: [{', '.join(vorgabe)}]")
         out.append(f"    groesse: {e['groesse']}")
-        out.append(f"    hinweis: {q(e.get('hinweis', ''))}")
-        if e["datei"] in besitzer:
-            out.append(f"    daten_von: {besitzer[e['datei']]}")
+        out.append(f"    hinweis: {q(hinweis)}")
+        if e.get("daten_von"):
+            out.append(f"    daten_von: {e['daten_von']}")
         else:
-            besitzer[e["datei"]] = k
-            quelle = K6316_SAETZE.get(e["datei"], [e["datei"]])
-            out.append(f"    herkunft: [{', '.join(quelle)}]")
+            out.append(f"    herkunft: [{', '.join(e['herkunft'])}]")
             out.append("    daten: |")
-            out.extend("      " + z for z in intel_hex(roh).split("\n"))
-    return "\n".join(out) + "\n"
-
-
-#: K6314 (WP11, Entwurf 49 §13): Eintraege, die zu einem bestehenden Katalog HINZUKOMMEN (--k6314-anhaengen).  (Datei unter doc/EPROMS/K6314, Schluessel, Etikett,
-#: Zeichensatz, Hinweis); je Eintrag ein V.24-Satz (typ k6314) und ein IFSS-Satz (typ k6314-ifss, daten_von).  Nur Abzuege, die im Emulator laufen
-#: (tests/integration/test_k6314.cpp); die Vorgabe ist die EPSON-Fassung 4.35-3-80/09 (Gegenstueck zum K6313-Vorgabeabzug 3.35-3-80/13).
-K6314_EINTRAEGE = [
-    ("43538009", "4.35-3-80/09 V24/CL/CEN EPS INT.", "im ROM (EPSON, international)", True,
-     "Vorgabe.  Breitversion (136 Zeichen je Zeile in Pica); EPSON-Fassung, 6862 Byte Unterschied zu 4.35-3-80/08.  Fuenf EPROMs zu 2 KiB, Platine 05-260-6305-7."),
-    ("43538008", "4.35-3-80/08 HCD 132 V24/CL/CEN INT.", "im ROM (international)", False,
-     "Selbsttest und Text Punkt fuer Punkt gegen das ROM geprueft.  Zeilenbreite 136 Zeichen (Etikett 'HCD 132' = Hard-Copy-Geraet, Breitversion)."),
-    ("43538007", "4.35-3-80/07 HCD 132 V24/CL/CEN INT.", "im ROM (international)", False, "5 Byte Unterschied zu 4.35-3-80/08; Selbsttest geprueft."),
-    ("43538006", "4.35-3-80/06 HCD 132 V24/CL/CEN INT.", "im ROM (international)", False, "3 Byte Unterschied zu 4.35-3-80/07; Selbsttest geprueft."),
-    ("43538508", "4.35-3-85/08 V24/CL/CEN EPS INT./1715", "im ROM (EPSON, international/1715)", False, "Zusatz 1715 wie 3.35-3-85/13; Selbsttest und Text geprueft."),
-    ("43530806", "4.35-3-08/06 HCD 132 V24/CL/CEN US ASCII/KYR 0", "im ROM (US ASCII/Kyrillisch)", False, "Selbsttest und Text geprueft."),
-    ("63538500", "6.35-3-85/00 V24/CL/CEN EPS INT./1715 (neue Platine)", "im ROM (EPSON, international/1715)", False,
-     "Neue Platine: wie 5.35-3-85/00 (K6313) schlaegt die Firmware beim Anlauf zweimal an, die erste Zeile traegt Fremdpunkte (Merkposten Nr. 37 (d), /PC-Polaritaet nicht nachgebildet); ab der zweiten Zeile stimmt der Selbsttest Punkt fuer Punkt."),
-    ("40835008", "4.08-3-50/08 ISO V24/IFSS/IFSP, inkl. Pruefprogramme", "im ROM (ISO)", False,
-     "16 KiB (ein 27128), Speicherplan lang (RAM F000H).  Selbsttest und Text geprueft; Pruefprogramme ab 2800H nicht gefahren; der IFSP-Weg fehlt im Kern."),
-    ("4b834000", "4.B8-3-40/00 V24/CL/IFSP ISO US ASCII", "im ROM (ISO, US ASCII)", False,
-     "ISO-Fassung; Selbsttest und Text geprueft.  Block 1800H-1FFFH zu 54 % Null (wie 3.B8-3-40/00 des K6313) [?]; der IFSP-Weg fehlt im Kern."),
-    ("4b834001", "4.B8-3-40/01 V24/CL/IFSP ISO US ASCII", "im ROM (ISO, US ASCII)", False, "ISO-Fassung; Selbsttest und Text geprueft; der IFSP-Weg fehlt im Kern."),
-]
-
-
-def k6314_text(vorhandene: str) -> str:
-    """YAML-Text der K6314-Eintraege (V.24 mit Daten, IFSS mit `daten_von`); leer, wenn `k6314-` schon im Katalog steht."""
-    if "typ: k6314" in vorhandene:
-        return ""
-    out = ["  # K6314 (WP11): Breitversion des K6313, dieselbe Karte; Abzuege aus doc/EPROMS/K6314 (README dort, firmware_diff.md §9)."]
-    for datei, titel, zs, vorgabe, hinweis in K6314_EINTRAEGE:
-        roh = (EPROMS / "K6314" / f"{datei}.bin").read_bytes()
-        pgm = titel.split()[0]
-        kenn = roh[len(roh) - 8:].decode("ascii")
-        for typ, schnitt in (("k6314", "v24"), ("k6314-ifss", "ifss")):
-            schluessel = f"{typ}-{datei}"
-            out.append(f"  - schluessel: {schluessel}")
-            out.append(f"    typ: {typ}")
-            out.append(f"    titel: {q(titel)}")
-            out.append(f"    pgm: {q(f'{pgm}, Kennung {kenn}')}")
-            out.append(f"    schnittstellen: [{schnitt}]")
-            out.append(f"    zeichensatz: {q(zs)}")
-            out.append("    guete: ok")
-            out.append(f"    vorgabe: {'true' if vorgabe else 'false'}")
-            out.append("    aliases: []")
-            out.append(f"    groesse: {len(roh)}")
-            zusatz = "  Stromschleife (CL) laut Etikett; die Daten laufen wie am V.24 ueber SIO-Kanal A (Merkposten Nr. 36)." if typ == "k6314-ifss" else ""
-            out.append(f"    hinweis: {q(('Vorgabe.  ' if vorgabe else '') + hinweis.replace('Vorgabe.  ', '') + zusatz)}")
-            if typ == "k6314":
-                out.append(f"    herkunft: [K6314/{datei}.bin]")
-                out.append("    daten: |")
-                out.extend("      " + z for z in intel_hex(roh).split("\n"))
-            else:
-                out.append(f"    daten_von: k6314-{datei}")
+            out.extend(datenblock(e["daten"]))
     return "\n".join(out) + "\n"
 
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--meta", help="alte Katalogfassung mit `datei:`")
-    ap.add_argument("--k6314-anhaengen", action="store_true",
-                    help="WP11: die K6314-Eintraege an die vorhandene --ausgabe-Datei anhaengen (nur, wenn noch keine da sind)")
+    ap.add_argument("--alt", required=True, help="Katalogfassung vor WP12 (git show b3a5aaf2:data/drucker_roms.yaml)")
     ap.add_argument("--ausgabe", default=str(ROOT / "data" / "drucker_roms.yaml"))
     a = ap.parse_args()
-    if a.k6314_anhaengen:
-        ziel = Path(a.ausgabe)
-        text = ziel.read_text(encoding="utf-8")
-        neu = k6314_text(text)
-        if neu:
-            ziel.write_text(text + neu, encoding="utf-8")
-        return 0
-    if not a.meta:
-        ap.error("--meta fehlt")
-    text = Path(a.meta).read_text(encoding="utf-8")
-    Path(a.ausgabe).write_text(bauen(text), encoding="utf-8")
+    Path(a.ausgabe).write_text(umbauen(Path(a.alt).read_text(encoding="utf-8")), encoding="utf-8")
     return 0
 
 

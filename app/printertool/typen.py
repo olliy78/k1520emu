@@ -68,9 +68,8 @@ class DilGruppe:
 
 @dataclass(frozen=True)
 class Typbeschreibung:
-    schluessel: str            # Eintrag in der Konfiguration (general.model)
-    titel: str                 # Anzeige im Auswahlfeld und in der Statuszeile
-    kern_maschine: str         # K1520Emulator(machine=...)
+    geraet: str                # Grundgeraet (Kern/Katalog: sd1157 | k6316 | k6313 | k6314 | k6311), Eintrag general.geraet
+    titel: str                 # Anzeige in der Statuszeile (Grundgeraet mit Interface-Kassette)
     tasten: Tuple[Taste, ...]
     lampen: Tuple[Lampe, ...]
     #: Schnittstellen in der Reihenfolge des Kerns (Hub-Index) -> Anzeigename.
@@ -84,10 +83,9 @@ class Typbeschreibung:
     dil_belegung: Tuple[object, ...] = ()
     #: Zeile unter den DIL-Schaltern (z. B. was fuer diese Schnittstellenkassette nicht belegt ist).
     dil_hinweis: str = ""
-    #: False: das Geraet hat weder ROM-Wahl noch Schnittstellenwahl (K6316: das Modul folgt dem Typ).
-    hat_rom_wahl: bool = True
-    #: Schnittstelle, die der Typ festlegt (``None`` = wahlbar).
-    schnittstelle_fest: Optional[str] = None
+    #: Interface-Kassette, fuer die diese Beschreibung gilt (``v24`` | ``ifss``); ``None`` = fuer beide gleich (SD 1157:
+    #: dort ist das Interface der Schalterblock, das Bedienfeld bleibt dasselbe).
+    interface: Optional[str] = None
     #: Kern-Schalter fuer "ONLINE" (SD 1157: rastender Schalter); ``None`` = nur ueber die Taste (K6316 S1).
     hat_online_schalter: bool = True
     #: Vorsteckschacht mit Beleg als eigenem Blatt (K6316, Bahn 1 des Kerns; hardware.md §11).
@@ -105,16 +103,10 @@ class Typbeschreibung:
     selbsttest: str = "offline_neustart"
     selbsttest_tasten: Tuple[int, ...] = (3,)
 
-    @property
-    def kurzname(self) -> str:
-        """Titel ohne Zusatz (Fenstertitel): ``K6311 (V.24) - Hardware erschlossen [?]`` -> ``K6311 (V.24)``."""
-        return self.titel.split(" - ")[0]
-
 
 SD1157_264 = Typbeschreibung(
-    schluessel="sd1157",
+    geraet="sd1157",
     titel="SD 1157/264",
-    kern_maschine="sd1157",
     tasten=(
         Taste("online", "ONLINE", "Online/Offline.  Offline druckt der Drucker nicht und nimmt PV1/PV2/TEST an.",
               "rastend", 0,
@@ -211,16 +203,16 @@ _K6316_LAMPEN = (
 _K6316_BETRIEBSARTEN = ((0, "Aufwickeln"), (1, "Schneiden"), (2, "Endlosverarbeitung"))
 
 
-def _k6316(schluessel: str, titel: str, kern: str, schnittstelle: str, namen: Tuple[str, ...]) -> Typbeschreibung:
+def _k6316(titel: str, schnittstelle: str, namen: Tuple[str, ...]) -> Typbeschreibung:
     return Typbeschreibung(
-        schluessel=schluessel, titel=titel, kern_maschine=kern, tasten=_K6316_TASTEN, lampen=_K6316_LAMPEN,
+        geraet="k6316", titel=titel, tasten=_K6316_TASTEN, lampen=_K6316_LAMPEN,
         schnittstellen=namen, betriebsart_id=5, betriebsarten=_K6316_BETRIEBSARTEN, dil_belegung=_K6316_DIL,
         selbsttest="einschalten", selbsttest_tasten=(15,),                # S5: Selbsttest mit Druck
-        hat_rom_wahl=False, schnittstelle_fest=schnittstelle, hat_online_schalter=False, hat_vorsteck=True)
+        interface=schnittstelle, hat_online_schalter=False, hat_vorsteck=True)
 
 
-K6316_IFSS = _k6316("k6316-ifss", "K6316 (IFSS)", "k6316-ifss", "ifss", ("IFSS", "V.24"))
-K6316_V24 = _k6316("k6316-v24", "K6316 (V.24)", "k6316-v24", "v24", ("IFSS", "V.24"))
+K6316_IFSS = _k6316("K6316 (IFSS)", "ifss", ("IFSS", "V.24"))
+K6316_V24 = _k6316("K6316 (V.24)", "v24", ("IFSS", "V.24"))
 
 # ── K6313 (WP8c, Entwurf 49 §11): CCB ohne E/A-Dekoder, V.24-Kassette, 14 DIL-Paare in der Matrix 4 x 8 ──────────────────────────
 # Beschriftung: Handbuch/Servicehandbuch (hardware.md §5.1).  Hinter dem Text steht, wie sicher die ZELLE der Matrix ist:
@@ -318,7 +310,7 @@ _K6313_BASIS = dict(
         Lampe("PE", "#e6c229", "PE: Papierende.", 3),
     ),
     schnittstellen=("IFSS", "V.24"),
-    hat_rom_wahl=False, hat_online_schalter=False,
+    hat_online_schalter=False,
     dil_belegung=_K6313_DIL, dil_basis=32, dil_anzahl=28, dil_vorgabe=_K6313_DIL_VORGABE,
     selbsttest="einschalten", selbsttest_tasten=(22,),                    # LF vorwaerts: Selbsttest mit Kennungszeile
     stand_hinweis="Hardware aus der Firmware erschlossen (Fassung kurz, V.24-Kassette): die Belegung der Tasten- und DIL-Matrix ist am ROM "
@@ -326,10 +318,10 @@ _K6313_BASIS = dict(
                   "Selbsttest, Fett, Breit, Elite, komprimiert, Unterstreichen) stimmt Punkt fuer Punkt mit dem Zeichengenerator im ROM ueberein; Abzuege mit 16 KiB "
                   "(30835007, 30835207) laufen im Speicherplan lang (RAM bei F000H).  Nicht belegt: Schraeg-, Hoch-/Tiefschrift, Doppeldruck.",
 )
-K6313 = Typbeschreibung(schluessel="k6313", titel="K6313 (V.24)", kern_maschine="k6313", schnittstelle_fest="v24", **_K6313_BASIS)
+K6313 = Typbeschreibung(geraet="k6313", titel="K6313 (V.24)", interface="v24", **_K6313_BASIS)
 #: IFSS-Kassette (WP8g, Merkposten Nr. 36): dieselbe Karte und dieselben Abzuege (Stromschleife-Etikett "CL"), die Daten laufen ueber SIO-Kanal A wie am
 #: V.24, aber ohne Steuerleitungen.  Es gibt keinen Plan der Kassette: Wirkungsweise der Stromschleife [?].
-K6313_IFSS = Typbeschreibung(schluessel="k6313-ifss", titel="K6313 (IFSS)", kern_maschine="k6313-ifss", schnittstelle_fest="ifss",
+K6313_IFSS = Typbeschreibung(geraet="k6313", titel="K6313 (IFSS)", interface="ifss",
                              **{**_K6313_BASIS, "stand_hinweis": _K6313_BASIS["stand_hinweis"].replace(
                                  "V.24-Kassette", "IFSS-Kassette (Stromschleife, ohne Plan [?])"),
                                 "dil_hinweis": "14-2 bis 18-2 sind nach der Tabelle der V.24-Kassette beschriftet; fuer die "
@@ -342,8 +334,8 @@ _K6314_BASIS = {**_K6313_BASIS, "stand_hinweis": _K6313_BASIS["stand_hinweis"].r
     "Hardware aus der Firmware erschlossen (Fassung kurz, V.24-Kassette)",
     "Breitversion des K6313 (136 Zeichen je Zeile in Pica, Papier bis 410 mm; Wagenweg und Blattbreite [?] angenommen).  Hardware aus der Firmware "
     "erschlossen (Fassung kurz, V.24-Kassette)")}
-K6314 = Typbeschreibung(schluessel="k6314", titel="K6314 (V.24)", kern_maschine="k6314", schnittstelle_fest="v24", **_K6314_BASIS)
-K6314_IFSS = Typbeschreibung(schluessel="k6314-ifss", titel="K6314 (IFSS)", kern_maschine="k6314-ifss", schnittstelle_fest="ifss",
+K6314 = Typbeschreibung(geraet="k6314", titel="K6314 (V.24)", interface="v24", **_K6314_BASIS)
+K6314_IFSS = Typbeschreibung(geraet="k6314", titel="K6314 (IFSS)", interface="ifss",
                              **{**_K6314_BASIS, "stand_hinweis": _K6314_BASIS["stand_hinweis"].replace(
                                  "V.24-Kassette", "IFSS-Kassette (Stromschleife, ohne Plan [?])"),
                                 "dil_hinweis": "14-2 bis 18-2 sind nach der Tabelle der V.24-Kassette beschriftet; fuer die "
@@ -410,77 +402,108 @@ _K6311_BASIS = dict(
         Lampe("ERR", "#e53935", "ERR (D105 A3): Wachhund des Wagens (Stillstand) oder Haltepunkt der Firmware.  Lampenrolle erschlossen [?].", 1),
     ),
     schnittstellen=("IFSS", "V.24"),
-    hat_rom_wahl=False, hat_online_schalter=False,
+    hat_online_schalter=False,
     dil_basis=0, dil_anzahl=0,
     selbsttest="offline_taste", selbsttest_tasten=(21, 22),              # ON/OFF LINE, dann TEST (Handbuch 4.1.2)
     stand_hinweis="<b>Hardware erschlossen [?]:</b> zum K6311 gibt es keinen Schaltplan; die Belegung von Wagen, Papiermotor, Nadeln, Tasten und "
                   "Lampen ist aus dem ROM abgelesen.  Das Druckbild (Text ueber V.24, Selbsttest) stimmt Punkt fuer Punkt mit dem Zeichengenerator im ROM "
                   "ueberein.  Nicht nachgebildet: Centronics, Summer; Fettdruck/Unterstreichen sind nicht gegen ein Orakel geprueft.",
 )
-K6311 = Typbeschreibung(schluessel="k6311", titel="K6311 (V.24) - Hardware erschlossen [?]", kern_maschine="k6311", schnittstelle_fest="v24",
+K6311 = Typbeschreibung(geraet="k6311", titel="K6311 (V.24) - Hardware erschlossen [?]", interface="v24",
                         **{**_K6311_BASIS, "dil_belegung": _K6311_DIL, "dil_basis": 32, "dil_anzahl": 12,
                            "dil_vorgabe": _K6311_DIL_VORGABE})
 #: IFSS (WP8g): nur der Abzug 13325212 (8 KiB, Daten ueber SIO-Kanal B); Selbsttest/Text stimmen mit dem Zeichengenerator im ROM ueberein.
-K6311_IFSS = Typbeschreibung(schluessel="k6311-ifss", titel="K6311 (IFSS) - Hardware erschlossen [?]", kern_maschine="k6311-ifss",
-                             schnittstelle_fest="ifss", **_K6311_BASIS)
+K6311_IFSS = Typbeschreibung(geraet="k6311", titel="K6311 (IFSS) - Hardware erschlossen [?]", interface="ifss", **_K6311_BASIS)
 
 
-#: Die waehlbaren Typen (in der Reihenfolge des Auswahlfelds).
-TYPEN = (SD1157_264, K6316_IFSS, K6316_V24, K6313, K6313_IFSS, K6314, K6314_IFSS, K6311, K6311_IFSS)
+@dataclass(frozen=True)
+class Grundgeraet:
+    """Ein waehlbares Grundgeraet: Schluessel (Kern/Katalog), Anzeigename im Auswahlfeld und die Bedienfeld-Beschreibung je
+    Interface-Kassette.  Welche Kassetten es fuer das Geraet GIBT, sagt der ROM-Katalog des Kerns (:func:`interfaces_fuer`)."""
+    schluessel: str
+    titel: str
+    beschreibungen: Tuple[Typbeschreibung, ...]
 
-#: Typen, die der Entwurf kennt, der Kern aber noch nicht faehrt: (Schluessel, Anzeige, Begruendung).
+    def beschreibung(self, interface: str) -> Typbeschreibung:
+        """Die Beschreibung fuer die Kassette; Geraete mit nur EINER Beschreibung (SD 1157) liefern sie fuer jede."""
+        for b in self.beschreibungen:
+            if b.interface in (None, interface):
+                return b
+        return self.beschreibungen[0]
+
+
+#: Die waehlbaren Grundgeraete (in der Reihenfolge des Auswahlfelds).  K6312 gibt es nicht (kein Abzug).
+GERAETE = (
+    Grundgeraet("sd1157", "SD 1157/264", (SD1157_264,)),
+    Grundgeraet("k6316", "K6316", (K6316_V24, K6316_IFSS)),
+    Grundgeraet("k6313", "K6313", (K6313, K6313_IFSS)),
+    Grundgeraet("k6314", "K6314", (K6314, K6314_IFSS)),
+    Grundgeraet("k6311", "K6311 - Hardware erschlossen [?]", (K6311, K6311_IFSS)),
+)
+
+#: Grundgeraete, die der Entwurf kennt, der Kern aber nicht faehrt: (Schluessel, Anzeige, Begruendung).
 GESPERRT = (
     ("sd1157-267", "SD 1157/267", "Nicht vorgesehen (zweite Papierbahn wird nicht nachgebildet)."),
     ("sd1152-257", "SD 1152/257 (Typenrad)", "In Vorbereitung."),
 )
 
-VORGABE = SD1157_264
+VORGABE_GERAET = "sd1157"
+VORGABE_INTERFACE = "ifss"
+
+#: Die Interface-Kassetten (Schluessel des Kerns, Anzeige), in der Reihenfolge des Auswahlfelds.
+INTERFACES = (("ifss", "IFSS"), ("v24", "V.24"))
 
 
-def typ(schluessel: str) -> Typbeschreibung:
-    """Die Beschreibung zum Schluessel; ein unbekannter oder gesperrter wird zur Vorgabe."""
-    for t in TYPEN:
-        if t.schluessel == schluessel:
-            return t
-    return VORGABE
+def geraet(schluessel: str) -> Grundgeraet:
+    """Das Grundgeraet zum Schluessel; ein unbekannter oder gesperrter wird zur Vorgabe."""
+    for g in GERAETE:
+        if g.schluessel == schluessel:
+            return g
+    return GERAETE[0]
 
 
-#: Die ROM-Wahl steht im Katalog data/drucker_roms.yaml, den der KERN liest (k1520_printer_rom_*, WP9, Entwurf 49 §12); hier nur
-#: das Aufloesen eines gemerkten Schluessels/Alias gegen die vom Kern gelieferte Liste.
+def beschreibung(geraet_schluessel: str, interface: str) -> Typbeschreibung:
+    """Die Bedienfeld-Beschreibung zu Grundgeraet und Interface-Kassette (Unbekanntes -> Vorgabe)."""
+    return geraet(geraet_schluessel).beschreibung(interface)
 
 
-def roms_fuer_typ(roms, typ: str) -> list:
-    """Die Katalogeintraege eines Typs in Katalogreihenfolge (``roms`` = ``K.drucker_roms()``)."""
-    return [r for r in roms if r.typ == typ]
+#: Die Wahl von Interface-Kassette und Speicherkassette steht im Katalog data/drucker_roms.yaml, den der KERN liest
+#: (k1520_printer_rom_*, WP9/WP12, Entwurf 49 §12/§14); hier nur das Filtern und Aufloesen gegen die vom Kern gelieferte Liste.
 
 
-def rom_aufloesen(roms, wahl, typ: str):
-    """Schluessel oder Alias -> Eintrag dieses Typs; Unbekanntes -> Vorgabe des Typs (``None`` ohne Katalog)."""
-    liste = roms_fuer_typ(roms, typ)
+def interfaces_fuer(roms, geraet_schluessel: str) -> list:
+    """Die Interface-Kassetten, die es fuer das Grundgeraet gibt (Schluessel, Anzeige): die, an denen mindestens ein Katalogeintrag
+    laeuft, in der Reihenfolge von :data:`INTERFACES` (``roms`` = ``K.drucker_roms()``)."""
+    return [(k, a) for k, a in INTERFACES if any(r.laeuft_an(geraet_schluessel, k) for r in roms)]
+
+
+def roms_fuer(roms, geraet_schluessel: str, interface: str) -> list:
+    """Die Speicherkassetten (Katalogeintraege), die zu Grundgeraet UND Interface passen, in Katalogreihenfolge."""
+    return [r for r in roms if r.laeuft_an(geraet_schluessel, interface)]
+
+
+def rom_aufloesen(roms, wahl, geraet_schluessel: str, interface: str):
+    """Schluessel -> Eintrag dieser Kombination; Unbekanntes -> Vorgabe der Kombination (``None`` ohne Katalog)."""
+    liste = roms_fuer(roms, geraet_schluessel, interface)
     for r in liste:
-        if wahl == r.schluessel or wahl in r.aliases:
+        if wahl == r.schluessel:
             return r
-    return next((r for r in liste if r.vorgabe), None)
-
-SCHNITTSTELLEN = (("ifss", "IFSS"), ("v24", "V.24"))
+    return next((r for r in liste if r.ist_vorgabe(interface)), None)
 
 
-def konfig_text(schnittstelle: str = "ifss", rom: str = "", beschreibung: Optional[Typbeschreibung] = None,
+def konfig_text(beschreibung: Optional[Typbeschreibung] = None, rom: str = "",
                 betriebsart: str = "endlos", dil: int = 0) -> str:
-    """Konfigurationstext fuer ``k1520_create_printer`` (Unbekanntes -> Vorgabe).
+    """Konfigurationstext fuer ``k1520_create_printer`` (Unbekanntes -> Vorgabe); Grundgeraet und Interface gehen getrennt.
 
-    Beim K6316 folgt das Schnittstellenmodul dem Typ; der Kern kennt dort ``betriebsart`` und ``dil``.
-    ``rom`` ist Schluessel oder Alias eines Katalogeintrags des Typs (Kern: ``rom=``); leer = Vorgabe des Typs.
-    Ein Komma im Wert trennt die Liste und ist nicht darstellbar (wird weggelassen)."""
+    Der K6316 kennt ``betriebsart`` und ``dil``, K6313/K6314/K6311 ``dil``.  ``rom`` ist der Schluessel eines Katalogeintrags
+    der Kombination (Kern: ``rom=``); leer = Vorgabe.  Ein Komma im Wert trennt die Liste und ist nicht darstellbar (wird weggelassen)."""
     zusatz = f",rom={rom}" if rom and "," not in rom else ""
-    if beschreibung is not None and beschreibung.schluessel == "k6311-ifss":
+    g = beschreibung.geraet if beschreibung is not None else "sd1157"
+    if g == "k6311" and beschreibung.interface == "ifss":
         return zusatz[1:]   # nur rom=; der IFSS-Abzug 13325212 liest keine Schalter (fest 9600 Bd 7O1)
-    if beschreibung is not None and beschreibung.schluessel == "k6311":
-        return f"dil={int(dil) & ((1 << beschreibung.dil_anzahl) - 1)}{zusatz}"   # S1/S2 der V.24-Kassette
-    if beschreibung is not None and beschreibung.schluessel in ("k6313", "k6313-ifss", "k6314", "k6314-ifss"):
-        return f"dil={int(dil) & ((1 << beschreibung.dil_anzahl) - 1)}{zusatz}"
+    if g in ("k6311", "k6313", "k6314"):
+        return f"dil={int(dil) & ((1 << beschreibung.dil_anzahl) - 1)}{zusatz}"   # S1/S2 der V.24-Kassette bzw. 28 Schalter
     if beschreibung is not None and beschreibung.betriebsart_id is not None:
         betriebsart = betriebsart if betriebsart in ("aufwickeln", "schneiden", "endlos") else "endlos"
         return f"betriebsart={betriebsart},dil={int(dil) & 0xFFFF}{zusatz}"
-    schnittstelle = schnittstelle if schnittstelle in ("ifss", "v24") else "ifss"
-    return f"schnittstelle={schnittstelle}{zusatz}"
+    return zusatz[1:]

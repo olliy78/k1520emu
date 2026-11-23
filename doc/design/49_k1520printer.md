@@ -537,3 +537,11 @@ kein Umzug alter `k1520printer.yaml` (unbekannter Inhalt → Vorgabe).
 
 Reihenfolge: WP11 (K6314) zuerst, dann WP12 auf dessen Stand.  Offen [?]: SD 1157 (Schalterblock statt Kassette) und K6316 (Schnittstellenmodul
 mit eigenem ROM) passen in das Schema, sind aber anders gebaut – in WP12 so abbilden, dass die Oberfläche für sie dieselben drei Felder zeigt.
+
+**Stand WP12 (2026-11-23): fertig.**  Ein Drucker = Grundgerät (`sd1157|k6316|k6313|k6314|k6311`) + Interface-Kassette (`v24|ifss`) + Speicherkassette (`rom=<Schlüssel>`); die Typnummern 0..8, `typ:` im Katalog, Aliase, `schnittstelle=` und `general.model` sind ersatzlos entfallen.
+Entscheidungen:
+* **C-ABI** `k1520_create_printer(const char* geraet, const char* interface, const char* konfig)` (Texte statt Nummern; NULL/"" = `sd1157`/`v24`); Katalog-ABI `k1520_printer_rom_*` liefert `grundgeraet`, `interfaces`, `vorgabe` (Liste der Interfaces), `speicherkassette`, `platine`, `ram`.  Intern bleibt `PrinterMachine::Config::Typ` (`typAus()`, `katalogGeraet()`, `katalogInterface()`).
+* **Katalog `version: 2`:** `grundgeraet`, `interfaces`, `speicherkassette: { bezeichnung, platine, ram }`, `vorgabe: [Interfaces]`; genau eine Vorgabe je (Grundgerät, Interface); ein Abzug steht einmal.  Die 15 `daten_von`-Duplikate der IFSS-Fassungen sind aufgegangen (24 statt 39 Einträge).  Erzeugung: `tools/drucker_roms_bauen.py --alt <Katalog vor WP12>`.
+* **Oberfläche:** drei abhängige Felder (*Grundgerät* -> *Interface-Kassette* -> *Speicherkassette*, immer alle sichtbar); `typen.py` nach Grundgerät gegliedert; Konfiguration `general.geraet/.interface/.rom`.  SD 1157 (Schalterblock) und K6316 (Schnittstellenmodul) zeigen dieselben drei Felder.
+* **Wächter:** Katalogschema + Filterregel + jede Kombination läuft an (`py_drucker_rom_katalog`, `DruckerRomKatalog.*`), GUI je Kombination (`py_k1520printer_gui`), C-ABI (`py_c_api`), `py_drucker_druckprobe` (`--geraet/--interface`).  Druckbild-Wächter unverändert grün.
+Offen: `boot_trace`/`k1520dbg` führen weiter die internen Typnamen (`--machine k6313-ifss`); Platine/RAM der Speicherkassette je Abzug nur aus READMEs abgeleitet; K6312 (kein Abzug).  Merkposten Nr. 45.

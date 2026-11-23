@@ -23,20 +23,53 @@ const char* PrinterMachine::typName(Config::Typ t)
     return "Drucker ?";
 }
 
-const char* PrinterMachine::katalogTyp(Config::Typ t)
+const char* PrinterMachine::katalogGeraet(Config::Typ t)
 {
     switch (t) {
         case Config::Typ::Sd1157_264: return "sd1157";
-        case Config::Typ::K6316_Ifss: return "k6316-ifss";
-        case Config::Typ::K6316_V24:  return "k6316-v24";
-        case Config::Typ::K6313_V24:  return "k6313";
-        case Config::Typ::K6311_V24:  return "k6311";
-        case Config::Typ::K6313_Ifss: return "k6313-ifss";
-        case Config::Typ::K6311_Ifss: return "k6311-ifss";
-        case Config::Typ::K6314_V24:  return "k6314";
-        case Config::Typ::K6314_Ifss: return "k6314-ifss";
+        case Config::Typ::K6316_Ifss:
+        case Config::Typ::K6316_V24:  return "k6316";
+        case Config::Typ::K6313_V24:
+        case Config::Typ::K6313_Ifss: return "k6313";
+        case Config::Typ::K6311_V24:
+        case Config::Typ::K6311_Ifss: return "k6311";
+        case Config::Typ::K6314_V24:
+        case Config::Typ::K6314_Ifss: return "k6314";
     }
     return "";
+}
+
+const char* PrinterMachine::katalogInterface(const Config& cfg)
+{
+    switch (cfg.typ) {
+        case Config::Typ::Sd1157_264:
+            return cfg.sd1157.schnittstelle == Sd1157Steuerung::Config::Schnittstelle::V24 ? "v24" : "ifss";
+        case Config::Typ::K6316_Ifss:
+        case Config::Typ::K6313_Ifss:
+        case Config::Typ::K6311_Ifss:
+        case Config::Typ::K6314_Ifss: return "ifss";
+        default: return "v24";
+    }
+}
+
+bool PrinterMachine::typAus(const std::string& geraet, const std::string& interface, Config::Typ& typ, std::string& fehler)
+{
+    using T = Config::Typ;
+    if (interface != "v24" && interface != "ifss") {
+        fehler = "Drucker: interface = " + interface + " unbekannt (v24 | ifss)";
+        return false;
+    }
+    const bool ifss = interface == "ifss";
+    if (geraet == "sd1157") typ = T::Sd1157_264;   // die Interface-Wahl ist dort der Schalterblock (PrinterMachine::Config::sd1157.schnittstelle)
+    else if (geraet == "k6316") typ = ifss ? T::K6316_Ifss : T::K6316_V24;
+    else if (geraet == "k6313") typ = ifss ? T::K6313_Ifss : T::K6313_V24;
+    else if (geraet == "k6314") typ = ifss ? T::K6314_Ifss : T::K6314_V24;
+    else if (geraet == "k6311") typ = ifss ? T::K6311_Ifss : T::K6311_V24;
+    else {
+        fehler = "Drucker: geraet = " + geraet + " unbekannt (sd1157 | k6316 | k6313 | k6314 | k6311)";
+        return false;
+    }
+    return true;
 }
 
 namespace {
@@ -59,10 +92,10 @@ PrinterMachine::Config mitRom(PrinterMachine::Config cfg)
     if (!slot->empty()) return cfg;
     const auto kat = DruckerRomKatalog::gemeinsam();
     if (!kat->ok()) throw std::runtime_error(kat->fehler());
-    const std::string typ = PrinterMachine::katalogTyp(cfg.typ);
-    const DruckerRomEintrag* e = cfg.typ == Typ::Sd1157_264 ? kat->finde(typ, cfg.sd1157.rom_repariert ? "sd1157-repariert" : "sd1157-original")
-                                                            : kat->vorgabe(typ);
-    if (!e || !e->daten) throw std::runtime_error("Drucker-ROM-Katalog: kein ROM-Eintrag fuer Typ " + typ);
+    const std::string geraet = PrinterMachine::katalogGeraet(cfg.typ), interface = PrinterMachine::katalogInterface(cfg);
+    const DruckerRomEintrag* e = cfg.typ == Typ::Sd1157_264 ? kat->finde(geraet, interface, cfg.sd1157.rom_repariert ? "sd1157-repariert" : "sd1157-original")
+                                                            : kat->vorgabe(geraet, interface);
+    if (!e || !e->daten) throw std::runtime_error("Drucker-ROM-Katalog: kein ROM-Eintrag fuer " + geraet + " / " + interface);
     *slot = *e->daten;
     return cfg;
 }

@@ -274,30 +274,31 @@ K1520_API K1520Handle k1520_create_mc80(int variante, const char* konfig);
  *        Bild: `k1520_fb_width/height` = 0, `k1520_screen_char` = 0, keine Laufwerke.  Zugriff auf Speicher/E/A ueber
  *        `k1520_mem_read`/`k1520_io_read` (CPU-Sicht des Druckers).
  *
- * @param typ     0 = SD 1157/264.  1 = K6316 (IFSS), 2 = K6316 (V.24): der Typ waehlt Schnittstellenmodul und
- *                Firmwaresatz.  3 = K6313 (V.24-Kassette, Speicherplan "kurz" ROM 0000H-27FFH, RAM 3800H, E/A 7CH-FBH; WP8c).
- *                4 = K6311 (V.24, WP8e/WP8f): dieselbe Karte mit ROM 12128062; **Hardware nur aus dem ROM erschlossen [?]**; druckt seit WP8f.
- *                Tasten 21..24 (ON LINE, D105 A4, A5, A6), Papier-Schalter, Lampen ON LINE/ERR/POW (PE = -1, keine DIL-Schalter), BCH/BDH = Schaltereingaenge.
- *                5 = K6313 (IFSS-Kassette, WP8g), 6 = K6311 (IFSS, WP8g): wie 3/4, aber der IFSS-Anschluss der SIO ist wirksam (ohne Steuerleitungen), V.24 ohne
- *                Funktion; das ROM waehlt `rom` (K6311-IFSS: 13325212, 8192 Bytes = vier Chips, die Karte fuellt mit FFH auf).
- *                7 = K6314 (V.24), 8 = K6314 (IFSS) (WP11): Breitversion des K6313 (136 statt 80 Zeichen je Zeile in Pica), dieselbe Karte und dieselben
- *                Schluessel wie 3/5; breiterer Wagenweg und breiteres Blatt, ROM aus dem Katalog (Typ `k6314`/`k6314-ifss`).
- *                Alles andere → NULL mit Grund.
+ *        Ein Drucker besteht aus DREI Teilen (Entwurf 49 §14): Grundgeraet + Interface-Kassette + Speicherkassette.  Es gibt keine
+ *        "Typnummer" mehr: die Anlage nimmt Grundgeraet und Interface als Text, die Speicherkassette (EPROM-Satz) ist `rom=` in der
+ *        Konfiguration.  Was es gibt, steht im ROM-Katalog (`k1520_printer_rom_*`).
+ * @param geraet  Grundgeraet: `sd1157` (SD 1157/264) | `k6316` | `k6313` | `k6314` (Breitversion des K6313: 136 statt 80 Zeichen je
+ *                Zeile in Pica, dieselbe Platine) | `k6311` (**Hardware nur aus dem ROM erschlossen [?]**).  NULL/"" = `sd1157`.
+ *                K6312 gibt es nicht (kein Abzug).  Alles andere → NULL mit Grund.
+ * @param interface Interface-Kassette: `v24` | `ifss` (NULL/"" = `v24`).  Am SD 1157 ist das der Schalterblock (PIO 3 A.0), am K6316 das
+ *                Schnittstellenmodul (und damit der Firmwaresatz), sonst die Kassette in der Steckbucht; bei IFSS ist nur der IFSS-Anschluss
+ *                der SIO wirksam (ohne Steuerleitungen).  Centronics/Commodore/Atari sind nicht nachgebildet.
+ *                K6313-Familie: Speicherplan "kurz" ROM 0000H-27FFH, RAM 3800H, E/A 7CH-FBH (16-KiB-Fassung "lang": RAM F000H).
+ *                K6311: Tasten 21..24, Lampen ON LINE/ERR/POW, BCH/BDH = Schaltereingaenge.
  * @param konfig  Schluessel=Wert-Liste, durch Komma getrennt (NULL/"" = Vorgabe); Schluessel
- *                Alle Typen: `rom` = Schluessel oder Alias eines Eintrags des ROM-Katalogs `data/drucker_roms.yaml` fuer genau diesen Typ
- *                (SD 1157: `sd1157-repariert` = Alias `repariert`, Vorgabe; `sd1157-original` = `original`); ohne `rom` gilt die Vorgabe des Typs.
- *                Das ROM kommt NUR aus dem Katalog (kein eingebettetes Abbild, kein `romdatei`); fehlt er oder ist er fehlerhaft → NULL mit
+ *                Alle Geraete: `rom` = Schluessel eines Eintrags des ROM-Katalogs `data/drucker_roms.yaml`, der in diesem Grundgeraet UND an diesem
+ *                Interface laeuft (SD 1157: `sd1157-repariert`, Vorgabe, oder `sd1157-original`); ohne `rom` gilt die Vorgabe der Kombination.
+ *                Das ROM kommt NUR aus dem Katalog (kein eingebettetes Abbild, kein `romdatei`, keine Aliase); fehlt er oder ist er fehlerhaft → NULL mit
  *                der Meldung des Lesers (Datei, Zeile, Eintrag).  Katalog abfragen: `k1520_printer_rom_*`.
- *                SD 1157: `schnittstelle` (`ifss` | `v24`: Wahl am Schalterblock PIO 3 A.0).
  *                K6316: `betriebsart` (`aufwickeln` | `schneiden` | `endlos`), `dil` (Maske der geschlossenen
  *                DIL-Schalter, Bit 0 = S11 ... Bit 15 = S26).
- *                K6313: `dil` (Maske, Bit 0 = 5-1, Bit 1 = 5-2, ... Bit 27 = 18-2).
+ *                K6313/K6314: `dil` (Maske, Bit 0 = 5-1, Bit 1 = 5-2, ... Bit 27 = 18-2).
  *                K6311: `dil` (Maske der EIN-Schalter: Bit 0..3 = S1.1..S1.4, Bit 4..11 = S2.1..S2.8; Vorgabe = Werkseinstellung DTR,
  *                9600 Bd 8N1) oder roh `schalter_baud`, `schalter_format` (Bytes an BCH/BDH, 0..255, EIN = Bit 0).
  *                Unbekannte Schluessel/Werte → NULL, Grund in k1520_last_init_error.
- * k1520_machine_type() = 7.  `k1520_create(K1520_MACHINE_PRINTER)` = SD 1157/264.
+ * k1520_machine_type() = 7.  `k1520_create(K1520_MACHINE_PRINTER)` = SD 1157/264 mit IFSS.
  */
-K1520_API K1520Handle k1520_create_printer(int typ, const char* konfig);
+K1520_API K1520Handle k1520_create_printer(const char* geraet, const char* interface, const char* konfig);
 
 /* ─── Drucker: Blatt, Kopf, Bedienfeld (Entwurf 49, WP3; additiv) ─────────────────────────────
  * Nur an einer Maschine vom Typ K1520_MACHINE_PRINTER; sonst liefern die Funktionen 0 bzw. -1.
@@ -410,17 +411,19 @@ K1520_API const char* k1520_printer_rom_error(void);
 /** Felder fuer k1520_printer_rom_info. */
 enum {
     K1520_PROM_SCHLUESSEL = 0,    /**< technischer Name, eindeutig */
-    K1520_PROM_TYP = 1,           /**< sd1157 | k6316-ifss | k6316-v24 | k6313 | k6311 | k6313-ifss | k6311-ifss | k6314 | k6314-ifss */
+    K1520_PROM_GRUNDGERAET = 1,   /**< sd1157 | k6316 | k6313 | k6314 | k6311 */
     K1520_PROM_TITEL = 2,
     K1520_PROM_PGM = 3,           /**< Etikett/Programmstand */
-    K1520_PROM_SCHNITTSTELLEN = 4,/**< "ifss,v24" (kommagetrennt) */
+    K1520_PROM_INTERFACES = 4,    /**< Interface-Kassetten, an denen der Abzug laeuft: "v24,ifss" (kommagetrennt) */
     K1520_PROM_ZEICHENSATZ = 5,
     K1520_PROM_GUETE = 6,         /**< ok | unvollstaendig | defekt | unbekannt */
     K1520_PROM_HINWEIS = 7,
-    K1520_PROM_VORGABE = 8,       /**< "1" = Vorgabe des Typs, sonst "0" */
-    K1520_PROM_ALIASES = 9,       /**< kommagetrennt */
+    K1520_PROM_VORGABE = 8,       /**< Interfaces, fuer die der Eintrag die Vorgabe des Grundgeraets ist ("v24,ifss", "" = keine) */
+    K1520_PROM_SPEICHERKASSETTE = 9,  /**< Bezeichnung der Speicherkassette (EPROM-Satz + Zusatz-RAM) */
     K1520_PROM_HERKUNFT = 10,     /**< Beleg (Abzug unter doc/EPROMS), nur Anzeige */
-    K1520_PROM_GROESSE = 11       /**< Bytes der Daten als Dezimaltext */
+    K1520_PROM_GROESSE = 11,      /**< Bytes der Daten als Dezimaltext */
+    K1520_PROM_PLATINE = 12,      /**< Platine der Speicherkassette ("" = nicht belegt) */
+    K1520_PROM_RAM = 13           /**< Zusatz-RAM der Speicherkassette ("" = nicht belegt) */
 };
 /** Feld @p feld des Eintrags @p index als Text; "" bei ungueltigem Index/Feld.  Zeiger gilt bis zum naechsten Aufruf im selben Faden. */
 K1520_API const char* k1520_printer_rom_info(int index, int feld);

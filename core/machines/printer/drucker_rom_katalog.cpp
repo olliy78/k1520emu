@@ -151,18 +151,24 @@ bool hexLesen(const std::string& text, int ersteZeile, std::vector<uint8_t>& out
 
 }  // namespace
 
-const std::vector<std::string>& DruckerRomKatalog::typen()
+const std::vector<std::string>& DruckerRomKatalog::geraete()
 {
-    static const std::vector<std::string> t = {"sd1157", "k6316-ifss", "k6316-v24", "k6313", "k6311", "k6313-ifss", "k6311-ifss", "k6314", "k6314-ifss"};
-    return t;
+    static const std::vector<std::string> g = {"sd1157", "k6316", "k6313", "k6314", "k6311"};
+    return g;
 }
 
-std::vector<size_t> DruckerRomKatalog::erlaubteGroessen(const std::string& typ)
+const std::vector<std::string>& DruckerRomKatalog::interfaces()
 {
-    if (typ == "sd1157") return {10624};                               // 0000H-297FH
-    if (typ == "k6316-ifss" || typ == "k6316-v24") return {10240};     // fuenf Chips zu 2 KiB
-    if (typ == "k6313" || typ == "k6313-ifss" || typ == "k6314" || typ == "k6314-ifss") return {10240, 16384};  // kurz / lang (ein 27128)
-    if (typ == "k6311" || typ == "k6311-ifss") return {10240, 8192};   // fuenf oder vier Chips (Rest FFH)
+    static const std::vector<std::string> i = {"v24", "ifss"};
+    return i;
+}
+
+std::vector<size_t> DruckerRomKatalog::erlaubteGroessen(const std::string& geraet)
+{
+    if (geraet == "sd1157") return {10624};                  // 0000H-297FH
+    if (geraet == "k6316") return {10240};                   // fuenf Chips zu 2 KiB
+    if (geraet == "k6313" || geraet == "k6314") return {10240, 16384};   // kurz / lang (ein 27128)
+    if (geraet == "k6311") return {10240, 8192};             // fuenf oder vier Chips (Rest FFH)
     return {};
 }
 
@@ -260,7 +266,7 @@ DruckerRomKatalog DruckerRomKatalog::ausKnoten(const yaml::Node& wurzel, const s
     else {
         long v = 0;
         const yaml::Node* ver = wurzel.find("version");
-        if (!ver || !ver->isScalar() || !yaml::toInt(ver->scalar, v) || v != 1) fail(ver ? ver->line : 1, "", "version muss 1 sein");
+        if (!ver || !ver->isScalar() || !yaml::toInt(ver->scalar, v) || v != 2) fail(ver ? ver->line : 1, "", "version muss 2 sein (Grundgeraet + Interface + Speicherkassette, Entwurf 49 §14)");
     }
     const yaml::Node* liste = wurzel.isMap() ? wurzel.find("eintraege") : nullptr;
     if (wurzel.isMap() && (!liste || !liste->isList() || liste->items.empty())) fail(liste ? liste->line : 1, "", "'eintraege' fehlt oder ist leer");
@@ -299,26 +305,36 @@ DruckerRomKatalog DruckerRomKatalog::ausKnoten(const yaml::Node& wurzel, const s
             if (!schluesselOk(d.schluessel)) fail(e.line, ek, "Schluessel nicht erlaubt (a-z, 0-9, _ . -)");
             if (!schluessel.insert(d.schluessel).second) fail(e.line, ek, "Schluessel doppelt");
         }
-        text(e, "typ", d.typ, true, ek);
+        text(e, "grundgeraet", d.grundgeraet, true, ek);
         text(e, "titel", d.titel, true, ek);
         text(e, "guete", d.guete, true, ek);
         text(e, "pgm", d.pgm, false, ek);
         text(e, "zeichensatz", d.zeichensatz, false, ek);
         text(e, "hinweis", d.hinweis, false, ek);
-        textListe(e, "schnittstellen", d.schnittstellen, ek);
-        textListe(e, "aliases", d.aliases, ek);
+        textListe(e, "interfaces", d.interfaces, ek);
+        textListe(e, "vorgabe", d.vorgabe, ek);
+        if (const yaml::Node* sk = e.find("speicherkassette"); !sk || !sk->isMap()) {
+            fail(sk ? sk->line : e.line, ek, "Feld 'speicherkassette' fehlt oder ist keine Abbildung { bezeichnung, platine, ram }");
+        } else {
+            text(*sk, "bezeichnung", d.speicherkassette.bezeichnung, true, ek);
+            text(*sk, "platine", d.speicherkassette.platine, false, ek);
+            text(*sk, "ram", d.speicherkassette.ram, false, ek);
+        }
         if (const yaml::Node* h = e.find("herkunft")) {
             if (h->isScalar()) d.herkunft = h->scalar;
             else if (h->isList()) for (const auto& i : h->items) d.herkunft += (d.herkunft.empty() ? "" : ", ") + i.scalar;
         }
-        if (!d.typ.empty() && std::find(typen().begin(), typen().end(), d.typ) == typen().end())
-            fail(e.line, ek, "typ '" + d.typ + "' unbekannt");
+        if (!d.grundgeraet.empty() && std::find(geraete().begin(), geraete().end(), d.grundgeraet) == geraete().end())
+            fail(e.line, ek, "grundgeraet '" + d.grundgeraet + "' unbekannt (sd1157 | k6316 | k6313 | k6314 | k6311)");
         if (!d.guete.empty() && d.guete != "ok" && d.guete != "unvollstaendig" && d.guete != "defekt" && d.guete != "unbekannt")
             fail(e.line, ek, "guete '" + d.guete + "' unbekannt (ok | unvollstaendig | defekt | unbekannt)");
-        for (const auto& s : d.schnittstellen)
-            if (s != "ifss" && s != "v24") fail(e.line, ek, "schnittstellen: '" + s + "' unbekannt (ifss | v24)");
-        if (const yaml::Node* vg = e.find("vorgabe"); !vg || !vg->isScalar() || !yaml::toBool(vg->scalar, d.vorgabe))
-            fail(vg ? vg->line : e.line, ek, "Feld 'vorgabe' fehlt oder ist kein Wahrheitswert");
+        if (d.interfaces.empty()) fail(e.line, ek, "Feld 'interfaces' fehlt oder ist leer");
+        for (const auto& s : d.interfaces)
+            if (s != "ifss" && s != "v24") fail(e.line, ek, "interfaces: '" + s + "' unbekannt (v24 | ifss)");
+        if (!e.find("vorgabe")) fail(e.line, ek, "Feld 'vorgabe' fehlt (Liste der Interfaces, leer = keine Vorgabe)");
+        for (const auto& s : d.vorgabe)
+            if (std::find(d.interfaces.begin(), d.interfaces.end(), s) == d.interfaces.end())
+                fail(e.line, ek, "vorgabe: '" + s + "' steht nicht in interfaces");
         long groesse = 0;
         const yaml::Node* gn = e.find("groesse");
         if (!gn || !gn->isScalar() || !yaml::toInt(gn->scalar, groesse) || groesse <= 0) fail(gn ? gn->line : e.line, ek, "Feld 'groesse' fehlt oder ist keine positive Zahl");
@@ -354,30 +370,27 @@ DruckerRomKatalog DruckerRomKatalog::ausKnoten(const yaml::Node& wurzel, const s
         d.daten = it->second;
     }
 
-    // Typregeln: Laenge je Typ, genau eine Vorgabe je Typ, Aliase
-    std::map<std::string, int> vorgaben;
-    std::map<std::pair<std::string, std::string>, std::string> alias;
+    // Geraeteregeln: Laenge je Grundgeraet, genau eine Vorgabe je (Grundgeraet, Interface)
+    std::map<std::pair<std::string, std::string>, int> vorgaben;
     for (const auto& d : kat.eintraege_) {
         if (d.daten) {
-            const auto ok = erlaubteGroessen(d.typ);
+            const auto ok = erlaubteGroessen(d.grundgeraet);
             if (!ok.empty() && std::find(ok.begin(), ok.end(), d.daten->size()) == ok.end()) {
                 std::string erw;
                 for (size_t g : ok) erw += (erw.empty() ? "" : " oder ") + std::to_string(g);
-                fail(d.zeile, d.schluessel, "Daten haben " + std::to_string(d.daten->size()) + " Bytes, Typ " + d.typ + " erwartet " + erw);
+                fail(d.zeile, d.schluessel, "Daten haben " + std::to_string(d.daten->size()) + " Bytes, Grundgeraet " + d.grundgeraet + " erwartet " + erw);
             }
         }
-        if (d.vorgabe) ++vorgaben[d.typ];
-        for (const auto& a : d.aliases) {
-            if (schluessel.count(a) && a != d.schluessel) fail(d.zeile, d.schluessel, "Alias '" + a + "' kollidiert mit einem Schluessel");
-            auto ins = alias.emplace(std::make_pair(d.typ, a), d.schluessel);
-            if (!ins.second) fail(d.zeile, d.schluessel, "Alias '" + a + "' ist schon Alias von '" + ins.first->second + "'");
-        }
+        for (const auto& i : d.vorgabe) ++vorgaben[{d.grundgeraet, i}];
     }
-    for (const auto& t : typen()) {
-        const int n = vorgaben.count(t) ? vorgaben[t] : 0;
-        bool da = std::any_of(kat.eintraege_.begin(), kat.eintraege_.end(), [&](const DruckerRomEintrag& d) { return d.typ == t; });
-        if (!da) fail(liste->line, "", "Typ " + t + " hat keinen Eintrag");
-        else if (n != 1) fail(liste->line, "", "Typ " + t + ": " + std::to_string(n) + " Vorgaben, erwartet genau eine");
+    for (const auto& g : geraete()) {
+        const bool da = std::any_of(kat.eintraege_.begin(), kat.eintraege_.end(), [&](const DruckerRomEintrag& d) { return d.grundgeraet == g; });
+        if (!da) { fail(liste->line, "", "Grundgeraet " + g + " hat keinen Eintrag"); continue; }
+        for (const auto& i : interfaces()) {
+            const auto it = vorgaben.find({g, i});
+            const int n = it == vorgaben.end() ? 0 : it->second;
+            if (n != 1) fail(liste->line, "", "Grundgeraet " + g + ", Interface " + i + ": " + std::to_string(n) + " Vorgaben, erwartet genau eine");
+        }
     }
 
     if (!fehler.empty()) {
@@ -388,24 +401,29 @@ DruckerRomKatalog DruckerRomKatalog::ausKnoten(const yaml::Node& wurzel, const s
     return kat;
 }
 
-const DruckerRomEintrag* DruckerRomKatalog::finde(const std::string& typ, const std::string& wahl) const
+static bool laeuftAn(const DruckerRomEintrag& e, const std::string& geraet, const std::string& interface)
+{
+    return e.grundgeraet == geraet && std::find(e.interfaces.begin(), e.interfaces.end(), interface) != e.interfaces.end();
+}
+
+const DruckerRomEintrag* DruckerRomKatalog::finde(const std::string& geraet, const std::string& interface, const std::string& schluessel) const
 {
     for (const auto& e : eintraege_)
-        if (e.typ == typ && (e.schluessel == wahl || std::find(e.aliases.begin(), e.aliases.end(), wahl) != e.aliases.end())) return &e;
+        if (laeuftAn(e, geraet, interface) && e.schluessel == schluessel) return &e;
     return nullptr;
 }
 
-const DruckerRomEintrag* DruckerRomKatalog::vorgabe(const std::string& typ) const
+const DruckerRomEintrag* DruckerRomKatalog::vorgabe(const std::string& geraet, const std::string& interface) const
 {
     for (const auto& e : eintraege_)
-        if (e.typ == typ && e.vorgabe) return &e;
+        if (laeuftAn(e, geraet, interface) && std::find(e.vorgabe.begin(), e.vorgabe.end(), interface) != e.vorgabe.end()) return &e;
     return nullptr;
 }
 
-std::vector<const DruckerRomEintrag*> DruckerRomKatalog::fuerTyp(const std::string& typ) const
+std::vector<const DruckerRomEintrag*> DruckerRomKatalog::fuerKombination(const std::string& geraet, const std::string& interface) const
 {
     std::vector<const DruckerRomEintrag*> r;
     for (const auto& e : eintraege_)
-        if (e.typ == typ) r.push_back(&e);
+        if (laeuftAn(e, geraet, interface)) r.push_back(&e);
     return r;
 }

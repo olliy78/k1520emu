@@ -49,9 +49,9 @@ def test_aufbereitung_fasst_zusammen_und_bricht_an_pausen():
 
 def _drucker():
     from app.printertool import typen
-    b = typen.typ("k6313-ifss")
-    emu = K.K1520Emulator(machine=b.kern_maschine,
-                          drucker=typen.konfig_text("ifss", "", b, "endlos", b.dil_vorgabe))
+    b = typen.beschreibung("k6313", "ifss")
+    emu = K.K1520Emulator(machine="printer", geraet="k6313", interface="ifss",
+                          drucker=typen.konfig_text(b, "", "endlos", b.dil_vorgabe))
     idx = next(i for i in range(emu.serial_count()) if emu.serial_info(i).name == "IFSS")
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))

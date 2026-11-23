@@ -62,6 +62,16 @@ def selbsttest(f):
     f.bedienfeld.knopf("test").released.emit()
 
 
+def waehle(f, geraet, interface=None):
+    """Grundgeraet und (falls verlangt) Interface-Kassette ueber die Auswahlfelder waehlen (Rueckfrage: der Test stellt Ja ein)."""
+    e = f.einst_drucker
+    if f._geraet != geraet:
+        e.geraet.setCurrentIndex(e.geraet.findData(geraet))
+    if interface is not None and f._interface != interface:
+        e.interface.setCurrentIndex(e.interface.findData(interface))
+    f.takt.stop()
+
+
 def kern_blatt(emu):
     breite, hoehe = emu.printer_sheet_size()
     return breite, hoehe, emu.printer_sheet_rows(0, hoehe)
@@ -70,7 +80,7 @@ def kern_blatt(emu):
 # ─── Aufbau ──────────────────────────────────────────────────────────────────
 
 def test_fenster_hat_blatt_bedienfeld_einstellungen_und_schnittstellen(fenster):
-    assert fenster.windowTitle() == "Drucker SD 1157/264"
+    assert fenster.windowTitle() == "Drucker SD 1157/264 (IFSS)"
     assert fenster.centralWidget() is fenster.ansicht
     assert fenster.blatt.blatt_breite() == 3000
     b = fenster.bedienfeld
@@ -218,25 +228,24 @@ def test_blatt_leeren_und_papier_taste(fenster):
 
 # ─── Typauswahl, Neuanlage ───────────────────────────────────────────────────
 
-def test_typauswahl_sperrt_alle_unfertigen_typen(fenster, monkeypatch):
+def test_geraeteauswahl_sperrt_alle_unfertigen_geraete(fenster, monkeypatch):
     e = fenster.einst_drucker
-    items = {e.typ.itemData(i): e.typ.model().item(i) for i in range(e.typ.count())}
-    assert items["sd1157"].isEnabled() and items["k6316-ifss"].isEnabled() and items["k6316-v24"].isEnabled()
-    assert items["k6313"].isEnabled() and items["k6311"].isEnabled()
-    assert items["k6313-ifss"].isEnabled() and items["k6311-ifss"].isEnabled()
-    assert items["k6314"].isEnabled() and items["k6314-ifss"].isEnabled()
+    items = {e.geraet.itemData(i): e.geraet.model().item(i) for i in range(e.geraet.count())}
+    for g in ("sd1157", "k6316", "k6313", "k6314", "k6311"):
+        assert items[g].isEnabled(), g
+    assert "k6312" not in items, "K6312 gibt es nicht (kein Abzug)"
     gesperrt = {"sd1157-267", "sd1152-257"}
     assert gesperrt <= set(items)
     for s in gesperrt:
         assert not items[s].isEnabled() and items[s].toolTip()
     # Die Wahl eines gesperrten Typs aendert nichts und fragt nicht einmal (conftest laesst jede Frage scheitern)
     emu = fenster.emu
-    e.typ.setCurrentIndex(e.typ.findData("sd1152-257"))
-    assert fenster.emu is emu and e.typ.currentData() == "sd1157"
+    e.geraet.setCurrentIndex(e.geraet.findData("sd1152-257"))
+    assert fenster.emu is emu and e.geraet.currentData() == "sd1157"
     assert "In Vorbereitung" in e.sperrgrund("sd1152-257") and "Nicht vorgesehen" in e.sperrgrund("sd1157-267")
 
 
-def test_rom_und_schnittstellenwechsel_legen_neu_an_nach_rueckfrage(fenster, monkeypatch):
+def test_rom_und_interfacewechsel_legen_neu_an_nach_rueckfrage(fenster, monkeypatch):
     e = fenster.einst_drucker
     emu0 = fenster.emu
 
@@ -254,13 +263,14 @@ def test_rom_und_schnittstellenwechsel_legen_neu_an_nach_rueckfrage(fenster, mon
     assert fenster.emu is not emu0 and rom(fenster.emu) == 0x2B and fenster._rom == "sd1157-original"
     assert fenster.takt.isActive()
     fenster.takt.stop()
-    # Schnittstelle: v24 am Schalterblock -> Neuanlage; der Kern meldet den Aufbau, die Anzeige folgt
-    e.schnittstelle.setCurrentIndex(e.schnittstelle.findData("v24"))
-    assert fenster._schnittstelle == "v24" and fenster.st_verbindung.text.text().startswith("V.24:")
+    # Interface-Kassette: v24 am Schalterblock -> Neuanlage; der Kern meldet den Aufbau, die Anzeige folgt
+    e.interface.setCurrentIndex(e.interface.findData("v24"))
+    assert fenster._interface == "v24" and fenster.st_verbindung.text.text().startswith("V.24:")
     assert fenster.emu.serial_count() == 2 and fenster.seriell.emulator is fenster.emu
     assert [b.info.name for b in fenster.seriell.bloecke()] == ["V.24"]     # nur die gewaehlte; Einstellung zieht mit
     fenster.takt.stop()
-    assert fenster.konfig_lesen()["printer"]["rom"]["sd1157"] == "sd1157-original"
+    g = fenster.konfig_lesen()["general"]
+    assert (g["geraet"], g["interface"], g["rom"]) == ("sd1157", "v24", "sd1157-original")
 
 
 def test_konfiguration_rundlauf(fenster, tmp_path):
@@ -274,19 +284,21 @@ def test_konfiguration_rundlauf(fenster, tmp_path):
     g = PrinterWindow(konfig_daten=konfig.laden(pfad), konfig_pfad=pfad, autostart=False)
     try:
         assert g.emu.printer_switch_get(K.DRUCKER_SW_ONLINE) == 0
-        assert g._formular_zoll == 6 and g._tempo == 5.0 and g.beschreibung.schluessel == "sd1157"
+        assert g._formular_zoll == 6 and g._tempo == 5.0 and g.beschreibung.geraet == "sd1157"
         assert g.blatt._formular_zeilen == 6 * 144
     finally:
         g.takt.beenden()
         g.close()
     # Die mitgelieferte Vorgabe ist lesbar und kennt den Drucker
-    assert konfig.standard()["general"]["model"] == "sd1157"
+    allg = konfig.standard()["general"]
+    assert (allg["geraet"], allg["interface"], allg["rom"]) == ("sd1157", "ifss", "sd1157-repariert")
     assert konfig.zoll_waehlbar(7) == 12 and konfig.tempo_waehlbar("x") == 1.0
-    assert typen.typ("sd1152-257").schluessel == "sd1157"     # gesperrt/unbekannt -> Vorgabe
-    assert typen.typ("k6313").schluessel == "k6313"
-    assert typen.typ("k6311").schluessel == "k6311"
-    assert typen.typ("k6313-ifss").schnittstelle_fest == "ifss" and typen.typ("k6311-ifss").schnittstelle_fest == "ifss"
-    assert typen.typ("k6313").schnittstelle_fest == "v24" and typen.typ("k6311").schnittstelle_fest == "v24"
+    assert typen.geraet("sd1152-257").schluessel == "sd1157"     # gesperrt/unbekannt -> Vorgabe
+    assert typen.beschreibung("k6313", "v24").geraet == "k6313"
+    assert typen.beschreibung("k6311", "ifss").geraet == "k6311"
+    assert typen.beschreibung("k6313", "ifss").interface == "ifss" and typen.beschreibung("k6311", "ifss").interface == "ifss"
+    assert typen.beschreibung("k6313", "v24").interface == "v24" and typen.beschreibung("k6311", "v24").interface == "v24"
+    assert typen.beschreibung("sd1157", "v24") is typen.beschreibung("sd1157", "ifss")   # dort waehlt der Schalterblock
 
 
 # ─── Ausgabe: PDF und Druck ──────────────────────────────────────────────────
@@ -503,14 +515,14 @@ def test_programm_zeigt_hilfe_und_pfade_ohne_qt():
 
 # ─── K6316 (WP2a) ────────────────────────────────────────────────────────────
 
-def test_k6316_typwahl_baut_bedienfeld_dil_und_betriebsart(fenster, monkeypatch):
+def test_k6316_geraetewahl_baut_bedienfeld_dil_und_betriebsart(fenster, monkeypatch):
     e = fenster.einst_drucker
     monkeypatch.setattr(QMessageBox, "question", staticmethod(lambda *a, **k: QMessageBox.Yes))
     emu0 = fenster.emu
-    e.typ.setCurrentIndex(e.typ.findData("k6316-ifss"))
-    fenster.takt.stop()
-    assert fenster.emu is not emu0 and fenster.beschreibung.schluessel == "k6316-ifss"
-    assert fenster.emu.machine == "k6316-ifss" and fenster.st_verbindung.text.text() == "IFSS: nicht verbunden"
+    waehle(fenster, "k6316", "ifss")
+    assert fenster.emu is not emu0 and (fenster._geraet, fenster._interface) == ("k6316", "ifss")
+    assert fenster.beschreibung.geraet == "k6316" and fenster.beschreibung.interface == "ifss"
+    assert fenster.st_verbindung.text.text() == "IFSS: nicht verbunden"
     b = fenster.bedienfeld
     assert b.beschreibung is fenster.beschreibung
     # Tasten, Schalter, Lampen H1-H5 im Bedienfeld; DIL-Schalter S11-S23 als Haken, S24-S26 (Baudrate) als Auswahl im Reiter
@@ -522,7 +534,9 @@ def test_k6316_typwahl_baut_bedienfeld_dil_und_betriebsart(fenster, monkeypatch)
     assert fenster.reiter.isTabVisible(fenster.reiter.indexOf(d))
     for l in ("TEST", "FEHLER", "PAPIER", "BEREIT", "ONLINE"):
         assert b.lampe(l) is not None
-    assert e.rom.isHidden() and not e.schnittstelle.isEnabled()     # das Modul folgt dem Typ; ein Satz je Typ = keine EPROM-Wahl
+    # Interface-Kassette = Schnittstellenmodul (beide waehlbar), je Modul ein EPROM-Satz; die drei Felder bleiben sichtbar
+    assert [e.interface.itemData(i) for i in range(e.interface.count())] == ["ifss", "v24"]
+    assert not e.rom.isHidden() and e.rom.count() == 1 and e.rom.currentData() == "k6316-ifss"
     # DIL-Schalter und Drehschalter erreichen den Kern; Kern ist Quelle der Wahrheit
     d.box("S14").click()
     assert fenster.emu.printer_switch_get(K.DRUCKER_SW_DIL_BASIS + 3) == 1 and fenster._dil == 1 << 3
@@ -545,12 +559,11 @@ def test_k6316_typwahl_baut_bedienfeld_dil_und_betriebsart(fenster, monkeypatch)
     assert fenster.emu.printer_lamp(K.DRUCKER_LAMPE_FEHLER) == 0
 
 
-def test_k6311_typwahl_zeigt_tasten_und_lampen_und_den_hinweis_erschlossen(fenster, monkeypatch):
+def test_k6311_geraetewahl_zeigt_tasten_und_lampen_und_den_hinweis_erschlossen(fenster, monkeypatch):
     e = fenster.einst_drucker
     monkeypatch.setattr(QMessageBox, "question", staticmethod(lambda *a, **k: QMessageBox.Yes))
-    e.typ.setCurrentIndex(e.typ.findData("k6311"))
-    fenster.takt.stop()
-    assert fenster.beschreibung.schluessel == "k6311" and fenster.emu.machine == "k6311"
+    waehle(fenster, "k6311", "v24")
+    assert (fenster._geraet, fenster._interface) == ("k6311", "v24") and fenster.beschreibung.interface == "v24"
     b = fenster.bedienfeld
     for l in ("POW", "ON LINE", "ERR"):
         assert b.lampe(l) is not None
@@ -569,12 +582,11 @@ def test_k6311_typwahl_zeigt_tasten_und_lampen_und_den_hinweis_erschlossen(fenst
     assert fenster.einst_drucker.rom.count() == 2
 
 
-def test_k6313_typwahl_baut_bedienfeld_und_dil_matrix(fenster, monkeypatch):
+def test_k6313_geraetewahl_baut_bedienfeld_und_dil_matrix(fenster, monkeypatch):
     e = fenster.einst_drucker
     monkeypatch.setattr(QMessageBox, "question", staticmethod(lambda *a, **k: QMessageBox.Yes))
-    e.typ.setCurrentIndex(e.typ.findData("k6313"))
-    fenster.takt.stop()
-    assert fenster.beschreibung.schluessel == "k6313" and fenster.emu.machine == "k6313"
+    waehle(fenster, "k6313", "v24")
+    assert (fenster._geraet, fenster._interface) == ("k6313", "v24") and fenster.beschreibung.geraet == "k6313"
     b = fenster.bedienfeld
     for n in ("t1", "t2", "t3", "t4", "papier"):
         assert b.knopf(n) is not None
@@ -622,29 +634,27 @@ def test_k6313_typwahl_baut_bedienfeld_und_dil_matrix(fenster, monkeypatch):
     assert fenster.emu.printer_lamp(K.DRUCKER_LAMPE_POW) == 1
 
 
-@pytest.mark.parametrize("schluessel, abzuege", [("k6313-ifss", 5), ("k6311-ifss", 1), ("k6314-ifss", 10)])
-def test_ifss_typen_laufen_an_und_haben_ihre_abzuege(fenster, monkeypatch, schluessel, abzuege):
-    # WP8g: IFSS-Fassungen von K6313/K6311 (Kern-Typ 5/6); die Kassette steckt fest, die Schnittstelle folgt dem Typ
+@pytest.mark.parametrize("geraet, abzuege", [("k6313", 5), ("k6311", 1), ("k6314", 10)])
+def test_ifss_kassette_laeuft_an_und_hat_ihre_speicherkassetten(fenster, monkeypatch, geraet, abzuege):
+    # WP8g/WP12: die IFSS-Kassette; nur Speicherkassetten, die an IFSS laufen (K6313: 5 von 7, K6311: nur 13325212)
     e = fenster.einst_drucker
     monkeypatch.setattr(QMessageBox, "question", staticmethod(lambda *a, **k: QMessageBox.Yes))
-    e.typ.setCurrentIndex(e.typ.findData(schluessel))
-    fenster.takt.stop()
-    assert fenster.beschreibung.schluessel == schluessel and fenster.emu.machine == schluessel
-    assert fenster._schnittstelle_aktiv() == "ifss"
+    waehle(fenster, geraet, "ifss")
+    assert (fenster._geraet, fenster._interface) == (geraet, "ifss") and fenster.beschreibung.interface == "ifss"
+    assert fenster._schnittstelle_name() == "IFSS"
     assert e.rom.count() == abzuege
     lauf(fenster, 3000, schritt=20000, aktualisieren_jeden=100)
     assert fenster.emu.printer_lamp(K.DRUCKER_LAMPE_POW) == 1
     assert fenster.emu.printer_lamp(K.DRUCKER_LAMPE_ONLINE) == 1 and fenster.emu.printer_lamp(K.DRUCKER_LAMPE_FEHLER) == 0
 
 
-def test_k6314_typwahl_wie_k6313_mit_breitem_blatt(fenster, monkeypatch):
-    # WP11: Breitversion des K6313 (Kern-Typ 7); gleiche Tasten, Lampen und DIL-Matrix, Vorgabe-ROM 4.35-3-80/09, breiteres Blatt
+def test_k6314_geraetewahl_wie_k6313_mit_breitem_blatt(fenster, monkeypatch):
+    # WP11/WP12: Breitversion des K6313, eigenes Grundgeraet; gleiche Tasten, Lampen und DIL-Matrix, Vorgabe-ROM 4.35-3-80/09, breiteres Blatt
     e = fenster.einst_drucker
     monkeypatch.setattr(QMessageBox, "question", staticmethod(lambda *a, **k: QMessageBox.Yes))
-    e.typ.setCurrentIndex(e.typ.findData("k6314"))
-    fenster.takt.stop()
-    assert fenster.beschreibung.schluessel == "k6314" and fenster.emu.machine == "k6314"
-    assert fenster._schnittstelle_aktiv() == "v24"
+    waehle(fenster, "k6314", "v24")
+    assert (fenster._geraet, fenster._interface) == ("k6314", "v24") and fenster.beschreibung.geraet == "k6314"
+    assert fenster._schnittstelle_name() == "V.24"
     assert e.rom.count() == 10
     for n in ("t1", "t2", "t3", "t4", "papier"):
         assert fenster.bedienfeld.knopf(n) is not None
@@ -658,8 +668,7 @@ def test_k6314_typwahl_wie_k6313_mit_breitem_blatt(fenster, monkeypatch):
 def test_k6316_selbsttest_druckt_ueber_die_taste_s5(fenster, monkeypatch):
     e = fenster.einst_drucker
     monkeypatch.setattr(QMessageBox, "question", staticmethod(lambda *a, **k: QMessageBox.Yes))
-    e.typ.setCurrentIndex(e.typ.findData("k6316-ifss"))
-    fenster.takt.stop()
+    waehle(fenster, "k6316", "ifss")
     fenster.bedienfeld.knopf("s5").pressed.emit()             # beim Netz-Ein halten
     fenster.act_reset.trigger()
     fenster.takt.stop()
@@ -683,8 +692,7 @@ def test_k6316_vorsteckbeleg_kasten_einlegen_entnehmen(fenster, monkeypatch):
     assert fenster.dock_beleg.isHidden()
     e = fenster.einst_drucker
     monkeypatch.setattr(QMessageBox, "question", staticmethod(lambda *a, **k: QMessageBox.Yes))
-    e.typ.setCurrentIndex(e.typ.findData("k6316-ifss"))
-    fenster.takt.stop()
+    waehle(fenster, "k6316", "ifss")
     assert not fenster.dock_beleg.isHidden()
     k = fenster.beleg
     fenster.aktualisieren()
@@ -702,39 +710,93 @@ def test_k6316_vorsteckbeleg_kasten_einlegen_entnehmen(fenster, monkeypatch):
     assert k.einlegen.isEnabled() and "leer" in k.zustand.text()
 
 
-# ─── EPROM-Katalog in der Oberflaeche (WP8b, Entwurf 49 §11.2) ───────────────
+# ─── Die drei Auswahlfelder: Grundgeraet -> Interface-Kassette -> Speicherkassette (WP12, Entwurf 49 §14) ──
 
-def test_eprom_feld_nur_bei_mehreren_eintraegen_vorgabe_markiert_und_hinweis(fenster):
+def test_speicherkassette_feld_immer_sichtbar_vorgabe_markiert_und_hinweis(fenster):
     e = fenster.einst_drucker
     assert not e.rom.isHidden() and e.rom.count() == 2                  # SD 1157: repariert + original
     assert e.rom.currentData() == "sd1157-repariert" and "(Vorgabe)" in e.rom.currentText()
     assert "Güte: ok" in e.rom_text.text() and "Byte 0D34H" in e.rom_text.text()
-    # K6316: ein Satz je Typ -> kein Auswahlfeld
-    fenster._neu_anlegen(beschreibung=typen.typ("k6316-v24"))
-    assert e.rom.isHidden() and e.rom.count() == 1
+    assert "Speicherkassette:" in e.rom_text.text()
+    # K6316: ein Satz je Modul - das Feld bleibt trotzdem sichtbar (dieselben drei Felder fuer alle Geraete)
+    fenster._neu_anlegen(geraet="k6316", interface="v24")
+    assert not e.rom.isHidden() and e.rom.count() == 1 and e.rom.currentData() == "k6316-v24"
     fenster.takt.stop()
-    fenster._neu_anlegen(beschreibung=typen.typ("sd1157"))
-    assert not e.rom.isHidden()
+    fenster._neu_anlegen(geraet="sd1157")
+    assert not e.rom.isHidden() and e.rom.count() == 2
     fenster.takt.stop()
 
 
-def test_alte_konfiguration_rom_text_und_aliase_laufen_weiter(qapp, tmp_path):
+def test_filterregel_der_oberflaeche_geraet_interface_speicherkassette(fenster, monkeypatch):
+    """Interface-Kassetten nur die des Geraets, Speicherkassetten nur die zu Geraet UND Interface (K6311: 12128062 nur V.24,
+    13325212 nur IFSS - WP11-Befund); ein Wechsel des Interfaces setzt die Speicherkassette auf die Vorgabe der Kombination."""
+    e = fenster.einst_drucker
+    monkeypatch.setattr(QMessageBox, "question", staticmethod(lambda *a, **k: QMessageBox.Yes))
+    for geraet in ("sd1157", "k6316", "k6313", "k6314", "k6311"):
+        waehle(fenster, geraet)
+        assert [e.interface.itemData(i) for i in range(e.interface.count())] == ["ifss", "v24"], geraet
+        assert e.geraet.currentData() == geraet
+    waehle(fenster, "k6311", "v24")
+    schluessel = [e.rom.itemData(i) for i in range(e.rom.count())]
+    assert schluessel == ["k6311-12128062", "k6311-12128062_1"] and e.rom.currentData() == "k6311-12128062"
+    waehle(fenster, "k6311", "ifss")
+    assert [e.rom.itemData(i) for i in range(e.rom.count())] == ["k6311-13325212"] and fenster._rom == "k6311-13325212"
+    waehle(fenster, "k6313", "v24")
+    v24 = [e.rom.itemData(i) for i in range(e.rom.count())]
+    assert "k6313-53538500" in v24 and e.rom.currentData() == "k6313-33538013"
+    e.rom.setCurrentIndex(e.rom.findData("k6313-53538500"))
+    fenster.takt.stop()
+    assert fenster._rom == "k6313-53538500"
+    waehle(fenster, "k6313", "ifss")                                     # 53538500 laeuft nicht an IFSS: Vorgabe der Kombination
+    assert "k6313-53538500" not in [e.rom.itemData(i) for i in range(e.rom.count())]
+    assert fenster._rom == "k6313-33538013" and e.rom.currentData() == "k6313-33538013"
+
+
+@pytest.mark.parametrize("geraet", ["sd1157", "k6316", "k6313", "k6314", "k6311"])
+@pytest.mark.parametrize("interface", ["v24", "ifss"])
+def test_jede_kombination_startet_und_das_bedienfeld_passt(fenster, monkeypatch, geraet, interface):
+    """Jede Kombination Grundgeraet x Interface-Kassette legt den Drucker an; Bedienfeld, Statuszeile, Reiter *Schnittstellen*
+    und Speicherkassette folgen der Wahl."""
+    e = fenster.einst_drucker
+    monkeypatch.setattr(QMessageBox, "question", staticmethod(lambda *a, **k: QMessageBox.Yes))
+    waehle(fenster, geraet, interface)
+    assert (fenster._geraet, fenster._interface) == (geraet, interface)
+    assert fenster.beschreibung is typen.beschreibung(geraet, interface)
+    assert fenster.bedienfeld.beschreibung is fenster.beschreibung and fenster.emu.machine == "printer"
+    name = "V.24" if interface == "v24" else "IFSS"
+    assert [b.info.name for b in fenster.seriell.bloecke()] == [name]
+    assert fenster.st_verbindung.text.text() == f"{name}: nicht verbunden"
+    assert e.geraet.currentData() == geraet and e.interface.currentData() == interface and e.rom.currentData() == fenster._rom
+    assert fenster._rom and fenster.windowTitle().startswith("Drucker ")
+    for n in (t.name for t in fenster.beschreibung.tasten):
+        assert fenster.bedienfeld.knopf(n) is not None, n
+    lauf(fenster, 200, schritt=20000, aktualisieren_jeden=100)          # die Firmware laeuft an
+    assert fenster.emu.gelaufene_takte() > 0
+
+
+def test_konfiguration_geraet_interface_rom_rundlauf_und_unbekanntes_wird_zur_vorgabe(qapp, tmp_path):
     from app.printertool.fenster import PrinterWindow
-    for wahl in ("original", {"sd1157": "original"}, {"sd1157": "sd1157-original"}):
-        f = PrinterWindow(konfig_daten={"printer": {"rom": wahl}}, konfig_pfad=str(tmp_path / "c.yaml"), autostart=False)
-        try:
-            assert f._rom == "sd1157-original"
-            assert K._lib.k1520_mem_read(f.emu._handle, 0x0D34) == 0x2B
-            assert f.konfig_lesen()["printer"]["rom"] == {"sd1157": "sd1157-original"}
-        finally:
-            f.takt.beenden()
-            f.close()
-    f = PrinterWindow(konfig_daten={"printer": {"rom": "gibtsnicht"}}, konfig_pfad=str(tmp_path / "c.yaml"), autostart=False)
+    daten = {"general": {"geraet": "k6311", "interface": "ifss", "rom": "k6311-13325212"}}
+    f = PrinterWindow(konfig_daten=daten, konfig_pfad=str(tmp_path / "c.yaml"), autostart=False)
     try:
-        assert f._rom == "sd1157-repariert"                              # Unbekanntes -> Vorgabe
+        assert (f._geraet, f._interface, f._rom) == ("k6311", "ifss", "k6311-13325212")
+        assert f.konfig_lesen()["general"]["interface"] == "ifss"
     finally:
         f.takt.beenden()
         f.close()
+    # Unbekanntes (auch die alten Schluessel `model`/`rom: repariert`): Vorgabe, nie ein Fehler
+    for unbekannt in ({"general": {"model": "k6313-ifss"}, "printer": {"rom": {"sd1157": "original"}}},
+                      {"general": {"geraet": "k9999", "interface": "x", "rom": "gibtsnicht"}},
+                      {"general": {"geraet": "k6311", "interface": "v24", "rom": "k6311-13325212"}}):   # Satz laeuft dort nicht
+        f = PrinterWindow(konfig_daten=unbekannt, konfig_pfad=str(tmp_path / "c.yaml"), autostart=False)
+        try:
+            if unbekannt["general"].get("geraet") == "k6311":
+                assert (f._geraet, f._interface, f._rom) == ("k6311", "v24", "k6311-12128062")
+            else:
+                assert (f._geraet, f._interface, f._rom) == ("sd1157", "ifss", "sd1157-repariert")
+        finally:
+            f.takt.beenden()
+            f.close()
 
 
 def test_ohne_katalog_startet_der_drucker_nicht_mit_klarer_meldung(qapp, tmp_path, monkeypatch):
@@ -747,14 +809,13 @@ def test_ohne_katalog_startet_der_drucker_nicht_mit_klarer_meldung(qapp, tmp_pat
 
 # ─── Selbsttest-Aktion, Standard zuruecksetzen, Fenstertitel ─────────────────
 
-@pytest.mark.parametrize("schluessel", ["sd1157", "k6313", "k6316-ifss", "k6311"])
-def test_selbsttest_aktion_loest_den_selbsttest_jedes_typs_aus(fenster, monkeypatch, schluessel):
+@pytest.mark.parametrize("geraet, interface", [("sd1157", "ifss"), ("k6313", "v24"), ("k6316", "ifss"), ("k6311", "v24")])
+def test_selbsttest_aktion_loest_den_selbsttest_jedes_geraets_aus(fenster, monkeypatch, geraet, interface):
     """Drucker ▸ Selbsttest haelt die Tasten des Geraets beim Einschalten (mit der Maus unmoeglich) bzw. tippt sie offline."""
     e = fenster.einst_drucker
     monkeypatch.setattr(QMessageBox, "question", staticmethod(lambda *a, **k: QMessageBox.Yes))
-    if schluessel != "sd1157":
-        e.typ.setCurrentIndex(e.typ.findData(schluessel))
-        fenster.takt.stop()
+    if geraet != "sd1157":
+        waehle(fenster, geraet, interface)
         lauf(fenster, 1500, schritt=20000, aktualisieren_jeden=50)           # angelaufen (K6311: ON LINE)
     assert fenster.act_selbsttest.isEnabled()
     fenster.act_selbsttest.trigger()
@@ -767,15 +828,15 @@ def test_selbsttest_aktion_loest_den_selbsttest_jedes_typs_aus(fenster, monkeypa
     assert fenster.blatt.punkte_zaehlen() > 1000
 
 
-def test_fenstertitel_folgt_dem_druckertyp(fenster, monkeypatch):
-    e = fenster.einst_drucker
+def test_fenstertitel_folgt_geraet_und_interface(fenster, monkeypatch):
     monkeypatch.setattr(QMessageBox, "question", staticmethod(lambda *a, **k: QMessageBox.Yes))
-    e.typ.setCurrentIndex(e.typ.findData("k6313"))
-    fenster.takt.stop()
+    assert fenster.windowTitle() == "Drucker SD 1157/264 (IFSS)"
+    waehle(fenster, "k6313", "v24")
     assert fenster.windowTitle() == "Drucker K6313 (V.24)"
-    e.typ.setCurrentIndex(e.typ.findData("k6311"))
-    fenster.takt.stop()
+    waehle(fenster, "k6311", "v24")
     assert fenster.windowTitle() == "Drucker K6311 (V.24)"                  # ohne den Zusatz "Hardware erschlossen"
+    waehle(fenster, "k6311", "ifss")
+    assert fenster.windowTitle() == "Drucker K6311 (IFSS)"
 
 
 def test_standard_zuruecksetzen_stellt_kaesten_ansicht_und_tempo_her_und_speichert(fenster, monkeypatch, tmp_path):
@@ -796,4 +857,4 @@ def test_standard_zuruecksetzen_stellt_kaesten_ansicht_und_tempo_her_und_speiche
     assert e.tempo.currentData() == 1.0
     assert fenster.blatt.einpassen() and fenster.blatt.folgen()
     gespeichert = konfig.laden(str(tmp_path / "k1520printer.yaml"))
-    assert gespeichert["general"]["speed"] == 1.0 and gespeichert["general"]["model"] == "sd1157"
+    assert gespeichert["general"]["speed"] == 1.0 and gespeichert["general"]["geraet"] == "sd1157"
