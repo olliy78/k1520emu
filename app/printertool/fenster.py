@@ -35,6 +35,7 @@ from PySide6.QtWidgets import (
     QPushButton, QScrollArea, QScrollBar, QSizePolicy, QSpinBox, QTabWidget, QToolBar, QVBoxLayout, QWidget,
 )
 
+from app import paths
 from app import version as _version
 from app.core_binding import k1520 as K
 from app.emulationstakt import Emulationstakt
@@ -311,6 +312,7 @@ class PrinterWindow(QMainWindow):
             self._dil = self.beschreibung.dil_vorgabe
         self._tempo = konfig.tempo_waehlbar(allg.get("speed", 1.0))
         self._formular_zoll = konfig.zoll_waehlbar(dr.get("formular_zoll", 12))
+        self._pdf_ordner = str(dr.get("pdf_ordner", "") or "")   # zuletzt benutzter Ordner fuer PDF (leer = Vorgabe)
         self._netz = True
         self._hilfe: Optional[HelpWindow] = None
         self._laden = True
@@ -819,14 +821,27 @@ class PrinterWindow(QMainWindow):
 
     def _pdf_speichern(self, pfad: Optional[str] = None) -> bool:
         if pfad is None:
-            pfad, _ = QFileDialog.getSaveFileName(self, "Blatt als PDF speichern", "blatt.pdf", "PDF (*.pdf)")
+            vorschlag = str(Path(self._pdf_startordner()) / "blatt.pdf")
+            pfad, _ = QFileDialog.getSaveFileName(self, "Blatt als PDF speichern", vorschlag, "PDF (*.pdf)")
         if not pfad:
             return False
         if not pfad.lower().endswith(".pdf"):
             pfad += ".pdf"
+        self._pdf_ordner = str(Path(pfad).resolve().parent)
         n = ausgabe.pdf_speichern(pfad, self.blatt.kopie(), self._formular_zoll)
         self.statusBar().showMessage(f"{n} Punkte nach {pfad} geschrieben", 8000)
         return True
+
+    def _pdf_startordner(self) -> str:
+        """Ordner des Speicherdialogs: der zuletzt benutzte, sonst der Arbeitsordner des Anwenders
+        (``~/Dokumente/K1520emu``, wie Disketten und DiskTool-Dateien) - nie das Programmverzeichnis."""
+        if self._pdf_ordner and Path(self._pdf_ordner).is_dir():
+            return self._pdf_ordner
+        daten = paths.user_data_dir()
+        if daten.is_dir():
+            return str(daten)
+        docs = paths.documents_dir()
+        return str(docs if docs is not None and docs.is_dir() else Path.home())
 
     def _drucken(self) -> bool:
         printer = QPrinter(QPrinter.HighResolution)
@@ -898,7 +913,8 @@ class PrinterWindow(QMainWindow):
             "printer": {"betriebsart": self._betriebsart, "dil": self._dil,
                         "online": self.emu.printer_switch_get(K.DRUCKER_SW_ONLINE) == 1,
                         "formular_zoll": self._formular_zoll, "zoom": round(self.blatt.zoom(), 4),
-                        "einpassen": self.blatt.einpassen(), "folgen": self.blatt.folgen()},
+                        "einpassen": self.blatt.einpassen(), "folgen": self.blatt.folgen(),
+                        "pdf_ordner": self._pdf_ordner},
             "schnittstellen": self.seriell.zustand_lesen(),
             "window": {"width": self.width(), "height": self.height(),
                        "dock_state": base64.b64encode(bytes(self.saveState())).decode("ascii")},

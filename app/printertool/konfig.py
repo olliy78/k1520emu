@@ -7,7 +7,7 @@ nicht ueberschrieben.  Mehrinstanz (``--instance``/``--config``) wie die Emulato
 Abschnitte::
 
     general:   {geraet, interface, rom, speed}  Grundgeraet, Interface-Kassette, Speicherkassette (Katalogschluessel), Tempo
-    printer:   {betriebsart, dil, online, formular_zoll, zoom, folgen, einpassen}
+    printer:   {betriebsart, dil, online, formular_zoll, zoom, folgen, einpassen, pdf_ordner}
     schnittstellen: {...}                      Zustand der SerialWidget-Bloecke
     window:    {width, height, dock_state}
 """

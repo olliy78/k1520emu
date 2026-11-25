@@ -55,6 +55,7 @@ eintippen, mit Eingabe bestätigen. Die Zeile wird gedruckt, sobald ein Zeilenen
   unten auf der Zeile, die gerade entsteht, und verdeckt sie auf sieben Zeichen Breite (das
   gedruckte Zeichen und je drei daneben; die rote Nadelreihe leuchtet, solange er druckt). Die
   fertigen Zeilen darüber sind lesbar und wandern mit dem Papier nach oben (*Blatt folgen*, Vorgabe).
+  Nach dem Start schaut nur der obere Rand des Blatts aus dem Drucker; darüber liegt die Tischplatte.
   Das Dreieck auf der Schiene am unteren Rand zeigt die x-Position des Wagens (Statuszeile: Zoll
   und Spalte bei 10 Zeichen je Zoll).
 * **Rechts oben: die Einstellungen** mit den Reitern *Drucker*, *DIL-Schalter* (nur K6313, K6314 und
@@ -572,6 +573,8 @@ für alle Rechner mit V.24 den **K6313**, den **K6316 (V.24)** mit S18 EIN oder 
 * **Blatt als PDF speichern** (`Strg+Umschalt+D`) schreibt eine Datei mit einer Seite je
   Formular. Jeder Nadelpunkt ist ein schwarzer Kreis; die Seite ist 15 Zoll breit und so hoch
   wie die gewählte Seitenlänge. Leere Seiten am Ende entfallen.
+  Der Speicherdialog öffnet beim ersten Mal den Arbeitsordner (`Dokumente/K1520emu`, wie die
+  Disketten), danach den Ordner, in dem zuletzt ein PDF gespeichert wurde.
 * **Blatt drucken** (`Strg+Umschalt+P`) öffnet den Druckdialog des Betriebssystems. Das 15 Zoll
   breite Blatt wird auf die Papierbreite verkleinert (nie vergrößert); die Seiten brechen an der
   Seitenlänge oder, wenn das Papier kürzer ist, an dessen Ende.

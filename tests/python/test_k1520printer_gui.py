@@ -362,6 +362,26 @@ def test_pdf_enthaelt_alle_punkte_an_ihren_stellen(fenster, tmp_path):
     assert fremd == 0
 
 
+def test_pdf_dialog_startet_im_arbeitsordner_und_merkt_sich_den_letzten_ordner(fenster, tmp_path, monkeypatch):
+    from app import paths
+    from app.printertool import fenster as fm
+    monkeypatch.setenv("K1520_DATA", str(tmp_path / "daten"))
+    (tmp_path / "daten").mkdir()
+    gefragt = []
+
+    def dialog(_eltern, _titel, vorschlag, _filter):
+        gefragt.append(vorschlag)
+        return str(tmp_path / "ablage" / "x"), ""
+    monkeypatch.setattr(fm.QFileDialog, "getSaveFileName", staticmethod(dialog))
+    (tmp_path / "ablage").mkdir()
+    assert fenster._pdf_speichern()
+    assert Path(gefragt[0]).parent == paths.user_data_dir()           # nie das Programmverzeichnis
+    assert (tmp_path / "ablage" / "x.pdf").is_file()
+    assert fenster.konfig_lesen()["printer"]["pdf_ordner"] == str((tmp_path / "ablage").resolve())
+    fenster._pdf_speichern()
+    assert Path(gefragt[1]).parent == (tmp_path / "ablage").resolve()
+
+
 def test_pdf_bricht_an_der_seitenlaenge_um_und_laesst_leere_seiten_weg(fenster, tmp_path):
     selbsttest(fenster)
     k = fenster.blatt.kopie()

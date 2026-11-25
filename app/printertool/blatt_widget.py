@@ -14,7 +14,8 @@ Kopie wird nur beim ersten Lesen, nach "Blatt leeren" und bei Breitenaenderung n
 Fensterbreite.  "Blatt folgen" (Vorgabe) zeigt den Drucker wie er dasteht: der Druckkopf sitzt
 UNTEN auf der Zeile, die gerade entsteht, und verdeckt sie auf ``KOPF_ZEICHEN`` Zeichen Breite; die
 fertigen Zeilen darueber sind lesbar und wandern mit dem Papier nach oben.  Das Endlospapier reicht
-dabei ueber den Blattanfang hinaus (kein grauer Rest ueber kurzem Ausdruck).  Wer hochrollt, beendet
+dabei vom Blattanfang bis unter den Kopf; ueber der Oberkante liegt die Tischplatte (beim Start
+schaut nur der obere Rand des Blatts heraus).  Wer hochrollt, beendet
 das Folgen; dann zeigt nur noch das Dreieck auf der Schiene, wo der Kopf steht.  Wer bis ans Ende
 rollt (der Ausschnitt, den "Folgen" zeigen wuerde), schaltet es wieder ein.
 
@@ -386,8 +387,8 @@ class BlattWidget(QWidget):
         # Blatt (weiss): von Zeile 0 bis zur gelesenen Hoehe, sichtbarer Teil
         links = -self._ox * z
         oben = -self._oy * zy
-        if self._bahn == 0:      # Endlospapier: reicht ueber Blattanfang und gelesene Hoehe hinaus
-            blatt = QRectF(links, 0, self._breite * z, sh)
+        if self._bahn == 0:      # Endlospapier: ab der Oberkante (Zeile 0) bis unter den Kopf, darueber die Tischplatte
+            blatt = QRectF(links, max(0.0, oben), self._breite * z, max(0.0, sh - max(0.0, oben)))
         else:
             blatt = QRectF(links, oben, self._breite * z, max(self._hoehe, 1) * zy)
         sicht = QRectF(0, 0, self.width(), sh)
@@ -412,7 +413,7 @@ class BlattWidget(QWidget):
         # Perforation an den Formulargrenzen
         if self._formular_zeilen > 0:
             p.setPen(QPen(QColor(150, 150, 150), 1, Qt.DashLine))
-            k = (int(self._oy) // self._formular_zeilen + 1) * self._formular_zeilen
+            k = max(self._formular_zeilen, (int(self._oy) // self._formular_zeilen + 1) * self._formular_zeilen)   # Oberkante ist kein Falz
             while (k - self._oy) * zy < sh:
                 if k <= self._hoehe:
                     y = oben + k * zy
