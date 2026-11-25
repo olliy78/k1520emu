@@ -51,11 +51,12 @@ eintippen, mit Eingabe bestätigen. Die Zeile wird gedruckt, sobald ein Zeilenen
 
 ## Das Fenster
 
-* **Mitte: das Blatt.** Weißes Papier, schwarze Punkte. Beim Druck schiebt sich das Blatt
-  zeilenweise nach oben; die Zeile, die der Kopf gerade druckt, bleibt im Bild (*Blatt folgen*).
-  Der **Druckkopf** ist als rotes Band über den neun Nadeln zu sehen und als Dreieck auf der
-  Schiene am unteren Rand; seine Lage gibt die x-Position des Wagens an (Statuszeile: Zoll und
-  Spalte bei 10 Zeichen je Zoll).
+* **Mitte: das Blatt.** Weißes Papier, schwarze Punkte, wie am Gerät: der **Druckkopf** sitzt
+  unten auf der Zeile, die gerade entsteht, und verdeckt sie auf sieben Zeichen Breite (das
+  gedruckte Zeichen und je drei daneben; die rote Nadelreihe leuchtet, solange er druckt). Die
+  fertigen Zeilen darüber sind lesbar und wandern mit dem Papier nach oben (*Blatt folgen*, Vorgabe).
+  Das Dreieck auf der Schiene am unteren Rand zeigt die x-Position des Wagens (Statuszeile: Zoll
+  und Spalte bei 10 Zeichen je Zoll).
 * **Rechts oben: die Einstellungen** mit den Reitern *Drucker*, *DIL-Schalter* (nur K6313, K6314 und
   K6316) und *Schnittstellen*.
 * **Rechts unten: das Bedienfeld** mit Netzschalter, Lampen, Tasten und Schaltern des Druckers.
@@ -65,8 +66,11 @@ eintippen, mit Eingabe bestätigen. Die Zeile wird gedruckt, sobald ein Zeilenen
   offline, Netz aus, FEHLER) und die Schnittstelle mit *verbunden* oder *nicht verbunden*
   (Tooltip: Server-Port und Gegenstelle). Links erscheinen kurze Meldungen.
 
-Das Blatt lässt sich mit dem Mausrad rollen (das beendet *Blatt folgen*) und mit
-**Strg + Mausrad** vergrößern; *Blatt einpassen* passt es der Fensterbreite an. Das Papier ist
+Das Blatt lässt sich mit dem Mausrad oder dem Rollbalken zurückrollen, um den Ausdruck von
+Anfang an zu lesen. Das beendet *Blatt folgen*: der Kopf ist dann nur noch als Dreieck auf der
+Schiene zu sehen, und neue Zeilen verschieben die Ansicht nicht. Wer wieder bis ans Ende rollt
+oder *Folgen* einschaltet, springt auf die neueste Zeile, und der Kopf erscheint wieder. Mit
+**Strg + Mausrad** lässt es sich vergrößern; *Blatt einpassen* passt es der Fensterbreite an. Das Papier ist
 15 Zoll breit. Die Punkte werden in der Größe des Nadelabdrucks gezeichnet und gehen wie auf
 Papier ineinander über; auch eingepasst bleibt die Schrift dadurch schwarz und lesbar. Das
 Blatt erscheint im richtigen Seitenverhältnis, obwohl die Drucker waagerecht feiner auflösen

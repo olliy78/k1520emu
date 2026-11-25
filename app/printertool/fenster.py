@@ -23,6 +23,7 @@ Einspielen von Zeilen moeglich - Abweichung von Entwurf 49 §4.5, dort nachgezog
 from __future__ import annotations
 
 import base64
+import math
 from pathlib import Path
 from typing import Optional
 
@@ -75,18 +76,19 @@ class BlattAnsicht(QWidget):
         if self._sync:
             return
         ox, oy = self.hbar.value(), self.vbar.value()      # vor dem Signal merken: es zieht die Balken nach
-        if self.blatt.folgen():
-            self.blatt.folgen_beendet.emit()
-        self.blatt.rollen_nach(ox, oy)
+        if oy >= self.vbar.maximum():                      # ganz unten = Ausschnitt des Folgens (ganze Zahl gerundet)
+            oy = self.blatt.ende_oy()
+        self.blatt.rollen_nach(ox, oy)                     # schaltet "Blatt folgen" aus bzw. am Ende wieder ein
 
     def _nachziehen(self):
         b = self.blatt
         sb, sh = b.ansicht_masse()
         ox, oy = b.ansicht_ursprung()
         self._sync = True
-        self.vbar.setRange(0, max(0, int(b.blatt_hoehe() + 20 - sh * 0.2)))
+        lo, hi = b.roll_bereich()
+        self.vbar.setRange(math.floor(lo), math.ceil(hi))
         self.vbar.setPageStep(max(1, int(sh)))
-        self.vbar.setValue(int(oy))
+        self.vbar.setValue(self.vbar.maximum() if b.folgen() else round(oy))
         self.hbar.setRange(0, max(0, int(b.blatt_breite() - sb)))
         self.hbar.setPageStep(max(1, int(sb)))
         self.hbar.setValue(int(ox))
@@ -330,6 +332,7 @@ class PrinterWindow(QMainWindow):
         self.blatt = self.ansicht.blatt
         self.setCentralWidget(self.ansicht)
         self.blatt.folgen_beendet.connect(lambda: self.act_folgen.setChecked(False))
+        self.blatt.folgen_begonnen.connect(lambda: self.act_folgen.setChecked(True))
         self.blatt.set_formular_zeilen(self._formular_zeilen())
 
         # ── Rechts: Bedienfeld und Einstellungen ────────────────────────────

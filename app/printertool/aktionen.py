@@ -44,8 +44,8 @@ _SPEC: List[Tuple] = [
      "Das Blatt auf die Fensterbreite einpassen", "_einpassen_aktion", True),
     ("zoom_ein", "Z&oom +", None, None, "Vergrößern (auch Strg + Mausrad)", "_zoom_plus", False),
     ("zoom_aus", "Zoo&m -", None, None, "Verkleinern (auch Strg + Mausrad)", "_zoom_minus", False),
-    ("folgen", "Blatt &folgen", "refresh", "Ctrl+Shift+F",
-     "Das Blatt schiebt sich beim Druck nach oben: die Kopfzeile bleibt im Bild", "_folgen_aktion", True),
+    ("folgen", "Blatt &folgen", "folgen", "Ctrl+Shift+F",
+     "Das Papier läuft beim Druck nach oben, der Druckkopf steht unten auf der neuesten Zeile", "_folgen_aktion", True),
 
     # ── Hilfe ───────────────────────────────────────────────────────────────
     ("hilfe", "&Handbuch…", "help", "Ctrl+Shift+H", "Bedienung, Begriffe und Tastenkürzel", "open_help", False),

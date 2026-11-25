@@ -11,9 +11,12 @@ ausserhalb dieses Bereichs (Papier und Kopf bewegen sich in beschraenkten Schrit
 Kopie wird nur beim ersten Lesen, nach "Blatt leeren" und bei Breitenaenderung neu geholt.
 
 **Ansicht.**  ``zoom`` = Bildschirmpixel je Blattpixel.  Im Modus "Einpassen" folgt der Zoom der
-Fensterbreite.  "Blatt folgen" haelt die Kopfzeile bei 80 % der Hoehe: das Blatt schiebt sich beim
-Druck zeilenweise nach oben.  Der Kopfmarker steht an der x-Position des Wagens (Band ueber den
-neun Nadeln + Dreieck auf der Schiene am unteren Rand).
+Fensterbreite.  "Blatt folgen" (Vorgabe) zeigt den Drucker wie er dasteht: der Druckkopf sitzt
+UNTEN auf der Zeile, die gerade entsteht, und verdeckt sie auf ``KOPF_ZEICHEN`` Zeichen Breite; die
+fertigen Zeilen darueber sind lesbar und wandern mit dem Papier nach oben.  Das Endlospapier reicht
+dabei ueber den Blattanfang hinaus (kein grauer Rest ueber kurzem Ausdruck).  Wer hochrollt, beendet
+das Folgen; dann zeigt nur noch das Dreieck auf der Schiene, wo der Kopf steht.  Wer bis ans Ende
+rollt (der Ausschnitt, den "Folgen" zeigen wuerde), schaltet es wieder ein.
 
 **Masse kommen aus dem Kern** (``printer_geometry``/``printer_sheet_size``): kein Rasterwert ist
 hier fest verdrahtet.
@@ -29,8 +32,11 @@ from PySide6.QtWidgets import QWidget
 
 #: So viele Zeilen oberhalb der Kopfzeile werden bei jeder Abfrage erneut gelesen.
 ZEILEN_VORLAUF = 48
-#: Wohin die Kopfzeile bei "Blatt folgen" faellt (Anteil der Ansichtshoehe von oben).
-FOLGE_ANTEIL = 0.8
+#: Breite des Druckkopfs in Zeichen (10 je Zoll): das gedruckte Zeichen und je drei links und rechts.
+KOPF_ZEICHEN = 7
+#: Ueberstand des Kopfgehaeuses ueber die oberste Nadel und Papier unter der untersten Nadel (Zoll).
+KOPF_UEBER_ZOLL = 0.03
+KOPF_UNTER_ZOLL = 0.10
 #: Hoehe der Schiene (Kopfbahn) am unteren Rand in Bildschirmpixeln.
 SCHIENE = 16
 #: Nadelband des Kopfes: 9 Nadeln im Abstand von 2 Zeilen (Darstellung, keine Mechanikangabe).
@@ -50,6 +56,8 @@ class BlattWidget(QWidget):
     ansicht_geaendert = Signal()
     #: Der Anwender hat von Hand gerollt oder gezoomt: "Blatt folgen" ist damit aus.
     folgen_beendet = Signal()
+    #: Der Anwender hat bis ans Ende gerollt: "Blatt folgen" ist wieder an.
+    folgen_begonnen = Signal()
     #: Kopf bewegt: (x_pixel, y_zeile, lauf) - fuer die Statuszeile.
     kopf_geaendert = Signal(int, int, int)
 
@@ -165,9 +173,42 @@ class BlattWidget(QWidget):
         self.update()
 
     def rollen_nach(self, ox: float, oy: float) -> None:
+        """Von Hand gerollt (Rollbalken): am Ende schaltet das Folgen ein, sonst aus."""
         self._ox, self._oy = float(ox), float(oy)
         self._begrenzen()
+        self._folgen_von_hand(self._oy >= self.ende_oy() - 0.5)
         self.update()
+
+    def _folgen_von_hand(self, an: bool) -> None:
+        if an == self._folgen:
+            return
+        self._folgen = an
+        if an:
+            self._nachfuehren()
+            self.folgen_begonnen.emit()
+        else:
+            self.folgen_beendet.emit()
+        self.ansicht_geaendert.emit()
+
+    def _nadelband(self) -> float:
+        """Hoehe des Nadelbands in Blattzeilen."""
+        return NADELBAND_ZEILEN * self._ydpi / 144.0
+
+    def ende_oy(self) -> float:
+        """Ansichtsursprung bei "Blatt folgen": die Kopfzeile unten, knapp ueber der Schiene.  Auf dem Endlospapier
+        darf das negativ sein (Papier vor dem Blattanfang), auf dem Beleg nicht."""
+        sh = self.ansicht_masse()[1]
+        if self._bahn == 0 or self._kopf_sichtbar:
+            unten = self._kopf[1] + self._nadelband() + KOPF_UNTER_ZOLL * self._ydpi
+        else:
+            unten = self._hoehe
+        e = unten - sh
+        return e if self._bahn == 0 else max(0.0, e)
+
+    def roll_bereich(self) -> tuple:
+        """(kleinster, groesster) Ansichtsursprung senkrecht; der groesste ist der des Folgens."""
+        e = self.ende_oy()
+        return (min(0.0, e), e)
 
     def ansicht_masse(self) -> tuple:
         """(sichtbare Blattbreite, sichtbare Blatthoehe) in Blattpixeln bzw. -zeilen."""
@@ -252,9 +293,9 @@ class BlattWidget(QWidget):
     def _begrenzen(self) -> None:
         sb, sh = self.ansicht_masse()
         max_ox = max(0.0, self._breite - sb)
-        max_oy = max(0.0, self._hoehe + NADELBAND_ZEILEN - sh * 0.2)
+        min_oy, max_oy = self.roll_bereich()
         self._ox = min(max(0.0, self._ox), max_ox)
-        self._oy = min(max(0.0, self._oy), max_oy)
+        self._oy = min(max(min_oy, self._oy), max_oy)
 
     def _nachfuehren(self) -> None:
         """Bei "Blatt folgen" Kopfzeile und -spalte in die Ansicht holen."""
@@ -262,8 +303,8 @@ class BlattWidget(QWidget):
         if not self._folgen or self._breite <= 0:
             self._begrenzen()
             return
-        sb, sh = self.ansicht_masse()
-        self._oy = max(0.0, self._kopf[1] - FOLGE_ANTEIL * sh)
+        sb, _ = self.ansicht_masse()
+        self._oy = self.ende_oy()
         x = self._kopf[0]
         if sb < self._breite and not (self._ox + 0.05 * sb <= x <= self._ox + 0.95 * sb):
             self._ox = x - sb / 2.0
@@ -281,9 +322,9 @@ class BlattWidget(QWidget):
         if ev.modifiers() & Qt.ControlModifier:
             self.set_zoom(self._zoom * (1.15 if delta > 0 else 1 / 1.15), von_hand=True)
         else:
-            self.folgen_beendet.emit()
             self._oy -= (delta / 120.0) * 60.0 / max(self._zoom * self._seitenverhaeltnis(), 0.01)
             self._begrenzen()
+            self._folgen_von_hand(self._oy >= self.ende_oy() - 0.5)     # hoch = aus, bis ans Ende = wieder an
             self.ansicht_geaendert.emit()
             self.update()
         ev.accept()
@@ -297,6 +338,8 @@ class BlattWidget(QWidget):
         if self._breite > 0 and z > 0:
             self._blatt_zeichnen(p, z, z * self._seitenverhaeltnis())
         self._schiene_zeichnen(p, z)
+        if self._folgen and self._kopf_sichtbar and self._breite > 0 and z > 0:
+            self._kopf_zeichnen(p, z, z * self._seitenverhaeltnis())
         p.end()
 
     def _tinte(self) -> tuple:
@@ -343,7 +386,10 @@ class BlattWidget(QWidget):
         # Blatt (weiss): von Zeile 0 bis zur gelesenen Hoehe, sichtbarer Teil
         links = -self._ox * z
         oben = -self._oy * zy
-        blatt = QRectF(links, oben, self._breite * z, max(self._hoehe, 1) * zy)
+        if self._bahn == 0:      # Endlospapier: reicht ueber Blattanfang und gelesene Hoehe hinaus
+            blatt = QRectF(links, 0, self._breite * z, sh)
+        else:
+            blatt = QRectF(links, oben, self._breite * z, max(self._hoehe, 1) * zy)
         sicht = QRectF(0, 0, self.width(), sh)
         p.save()
         p.setClipRect(sicht)
@@ -379,14 +425,33 @@ class BlattWidget(QWidget):
                 y = oben + k * zy
                 if 0 <= y <= self.height():
                     p.drawLine(QPointF(max(0.0, links), y), QPointF(min(self.width(), links + self._breite * z), y))
-        # Kopfband ueber den Nadeln
-        if self._kopf_sichtbar:
-            kx, ky, lauf = self._kopf
-            bx = 3 * self._xdpi / 200.0                                  # Band in Mechanikmass (Raster 200 x 144)
-            band = QRectF(links + (kx - bx) * z, oben + ky * zy, max(2 * bx * z, 6.0),
-                          NADELBAND_ZEILEN * self._ydpi / 144.0 * zy)
-            farbe = QColor(220, 60, 40, 150 if lauf else 90)
-            p.fillRect(band.intersected(sicht), farbe)
+        p.restore()
+
+    def _kopf_zeichnen(self, p: QPainter, z: float, zy: float) -> None:
+        """Der Druckkopf bei "Blatt folgen": undurchsichtiges Gehaeuse, ``KOPF_ZEICHEN`` Zeichen breit, von knapp ueber
+        der obersten Nadel bis auf die Schiene; in der Mitte die Nadelreihe (rot, solange der Kopf druckt).  Er verdeckt
+        die entstehende Zeile wie am Geraet; die Zeilen darueber bleiben frei."""
+        kx, ky, lauf = self._kopf
+        halb = KOPF_ZEICHEN / 2.0 * self._xdpi / 10.0                   # Blattpixel
+        x0 = (kx - halb - self._ox) * z
+        breite = max(2 * halb * z, 14.0)
+        y0 = (ky - KOPF_UEBER_ZOLL * self._ydpi - self._oy) * zy
+        y1 = self.height() - 2
+        if y1 - y0 < 8:
+            y0 = y1 - 8
+        p.save()
+        p.setRenderHint(QPainter.Antialiasing, True)
+        p.setPen(QPen(QColor(20, 20, 22), 1))
+        p.setBrush(QBrush(QColor(78, 80, 86)))
+        p.drawRoundedRect(QRectF(x0, y0, breite, y1 - y0), 3, 3)
+        # Nadelreihe: ein Schlitz ueber dem Nadelband an der x-Position des Wagens
+        sx = (kx - self._ox) * z
+        sw = max(3.0, self._xdpi / 10.0 / 3.0 * z)
+        sy0 = (ky - self._oy) * zy
+        sy1 = sy0 + max(self._nadelband() * zy, 4.0)
+        p.setPen(Qt.NoPen)
+        p.setBrush(QBrush(QColor(230, 70, 45) if lauf else QColor(150, 60, 50)))
+        p.drawRect(QRectF(sx - sw / 2, sy0, sw, sy1 - sy0))
         p.restore()
 
     def _schiene_zeichnen(self, p: QPainter, z: float) -> None:

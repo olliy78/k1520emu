@@ -180,6 +180,15 @@ def test_blatt_folgen_haelt_die_kopfzeile_im_bild_und_rollen_beendet_das_folgen(
     assert b.ansicht_ursprung()[1] == 0
     fenster.act_folgen.setChecked(True)
     assert b.ansicht_ursprung()[1] > 0
+    # Folgen = Kopfzeile unten im Bild, die Zeilen darueber sind zu sehen
+    _, sh = b.ansicht_masse()
+    assert b.kopf()[1] - b.ansicht_ursprung()[1] > 0.7 * sh
+    # Bis ans Ende rollen schaltet "Blatt folgen" wieder ein
+    fenster.ansicht.vbar.setValue(0)
+    assert not b.folgen()
+    fenster.ansicht.vbar.setValue(fenster.ansicht.vbar.maximum())
+    assert b.folgen() and fenster.act_folgen.isChecked()
+    assert abs(b.ansicht_ursprung()[1] - b.ende_oy()) < 1e-6
 
 
 def test_lampen_folgen_dem_kern_fehlerlampe_und_netz_aus(fenster):
