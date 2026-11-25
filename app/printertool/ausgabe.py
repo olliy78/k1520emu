@@ -4,12 +4,16 @@
 (``QPdfWriter``) und Druck (``QPrinter``) rufen dieselbe Funktion, nur der Massstab
 (Painter-Einheiten je Zoll) und der Ausschnitt unterscheiden sich.
 
-**Punkte sind gefuellte Kreise in Mechanikmass, ohne Glaettung der Lage.**  Der Kern liefert
-Pixel (x: 1/200 Zoll, y: 1/144 Zoll, Raster aus ``printer_geometry``).  Ein Nadelpunkt belegt
-dort eine Zeile und zwei Pixel; zwei in der Zeichenzelle benachbarte Punkte liegen Pixel an Pixel.
-Eine Folge gesetzter Pixel wird deshalb in Punkte von ``PUNKT_BREITE_PX`` Pixeln zerlegt und
-jeder als Kreis vom Durchmesser ``Breite / xdpi * PUNKT_FAKTOR`` Zoll gemalt.  Beides ist
-**Darstellung** (Mechanikmass des Punktes ist ``[?]``, Merkposten 3), kein Rasterwert des Kerns.
+**Ein Nadelanschlag = EIN runder Punkt.**  Der Kern stempelt je Anschlag ein Rechteck von
+``punkt_breite`` Pixeln x ``punkt_hoehe`` Zeilen (``printer_dot``: SD 1157 2 x 1, K6313 4 x 2) in sein
+Raster (x: 1/200 bzw. 1/480 Zoll, y: 1/144 bzw. 1/216 Zoll).  ``anschlaege`` findet die Anschlaege
+wieder (Erosion mit dem Stempel: ein Pixel ist linke obere Ecke eines Anschlags, wenn das ganze
+Rechteck ab ihm gesetzt ist; ueberlappende Anschlaege bleiben so getrennt), und jeder wird als
+gefuellter Kreis vom Durchmesser ``Nadelteilung * NADEL_FAKTOR`` gemalt: senkrecht benachbarte
+Nadeln gehen ineinander ueber wie auf Papier.  Frueher wurde jede Pixelfolge in Teilpunkte zerlegt -
+beim K6313 wurden aus einem Anschlag vier kleine Kreise, das Bild wirkte grau.  Pixel, die kein
+ganzer Stempel deckt (Blattrand), werden einzeln als Punkt gemalt, damit nichts verloren geht.
+Durchmesser und Faktor sind **Darstellung** (Mechanikmass des Punktes ``[?]``, Merkposten 3).
 
 **Seitenumbruch** an der Formularlaenge (``formular_zoll``, Vorgabe 12 Zoll wie im Kern); leere
 Seiten am Ende entfallen.
@@ -24,10 +28,9 @@ from PySide6.QtCore import QMarginsF, QPointF, QRectF, QSizeF, Qt
 from PySide6.QtGui import QBrush, QColor, QPageLayout, QPageSize, QPainter, QPdfWriter
 from PySide6.QtPrintSupport import QPrinter
 
-#: Breite eines Nadelpunkts in Blattpixeln (Darstellung).
-PUNKT_BREITE_PX = 2
-#: Durchmesser des Kreises im Verhaeltnis zur Punktbreite (Darstellung).
-PUNKT_FAKTOR = 1.25
+#: Durchmesser des gemalten Punkts im Verhaeltnis zur Nadelteilung (Darstellung): etwas ueber 1, damit sich
+#: senkrecht benachbarte Nadeln beruehren (SD 1157 und K6313: 1/72" * 1,2 = 0,42 mm).
+NADEL_FAKTOR = 1.2
 #: Aufloesung der PDF-Seite in Punkten je Zoll.
 PDF_DPI = 600
 
@@ -40,6 +43,13 @@ class BlattKopie:
     daten: bytes
     xdpi: int = 200
     ydpi: int = 144
+    punkt_breite: int = 2        #: Stempel eines Anschlags (``printer_dot``)
+    punkt_hoehe: int = 1
+    teilung: int = 2             #: Nadelteilung in Zeilen
+
+    def durchmesser_zoll(self) -> float:
+        """Durchmesser des gemalten Punkts in Zoll."""
+        return self.teilung / float(self.ydpi) * NADEL_FAKTOR
 
     @property
     def zb(self) -> int:
@@ -49,40 +59,63 @@ class BlattKopie:
         return max(1, int(round(zoll * self.ydpi)))
 
 
-def punkte(kopie: BlattKopie, y0: int, y1: int) -> Iterator[Tuple[float, int, float]]:
-    """Alle Nadelpunkte der Zeilen ``y0 <= y < y1`` als ``(x_mitte_px, zeile, breite_px)``."""
-    zb = kopie.zb
-    y1 = min(y1, kopie.hoehe)
-    for y in range(max(0, y0), y1):
-        zeile = kopie.daten[y * zb:(y + 1) * zb]
-        if not any(zeile):
+def anschlaege(zeile, breite: int, hoehe: int, y0: int, y1: int, fw: int, fh: int) -> Iterator[Tuple[float, float]]:
+    """Mitten der Nadelanschlaege, die in den Zeilen ``y0 <= y < y1`` beginnen, als ``(x, y)`` in Blattkoordinaten
+    (stetig: Pixel x reicht von x bis x+1).  ``zeile(y)`` liefert Zeile y als ``int`` (Bit ``breite-1`` = Pixel 0).
+
+    Erosion mit dem ``fw`` x ``fh``-Stempel; Pixel ohne ganzen Stempel kommen als eigener Punkt heraus."""
+    fw, fh = max(1, fw), max(1, fh)
+    hoch = breite - 1
+    y0, y1 = max(0, y0), min(y1, hoehe)
+    waag: dict = {}
+    ero: dict = {}
+
+    def w(y: int) -> int:                       # Zeile waagerecht erodiert
+        if y not in waag:
+            r = zeile(y) if 0 <= y < hoehe else 0
+            h = r
+            for k in range(1, fw):
+                h &= r << k
+            waag[y] = h
+        return waag[y]
+
+    def e(y: int) -> int:                       # Anschlaege mit linker oberer Ecke in Zeile y
+        if y not in ero:
+            v = w(y)
+            for dy in range(1, fh):
+                if not v:
+                    break
+                v &= w(y + dy)
+            ero[y] = v
+        return ero[y]
+
+    mx, my = fw / 2.0, fh / 2.0
+    for y in range(y0, y1):
+        r = zeile(y)
+        if not r:
             continue
-        lauf_start = -1
-        for i, b in enumerate(zeile):
-            if b == 0:
-                if lauf_start >= 0:
-                    yield from _zerlegen(lauf_start, i * 8, y)
-                    lauf_start = -1
-                continue
-            for bit in range(8):
-                gesetzt = b & (0x80 >> bit)
-                x = i * 8 + bit
-                if gesetzt and lauf_start < 0:
-                    lauf_start = x
-                elif not gesetzt and lauf_start >= 0:
-                    yield from _zerlegen(lauf_start, x, y)
-                    lauf_start = -1
-        if lauf_start >= 0:
-            yield from _zerlegen(lauf_start, zb * 8, y)
+        v = e(y)
+        deck = 0
+        for dy in range(fh):
+            u = v if dy == 0 else e(y - dy)
+            for k in range(fw):
+                deck |= u >> k
+        rest = r & ~deck
+        while v:
+            b = v & -v
+            v ^= b
+            yield (hoch - (b.bit_length() - 1) + mx, y + my)
+        while rest:
+            b = rest & -rest
+            rest ^= b
+            yield (hoch - (b.bit_length() - 1) + 0.5, y + 0.5)
 
 
-def _zerlegen(x0: int, x1: int, y: int):
-    """Eine Folge gesetzter Pixel [x0, x1) in Punkte zu je etwa ``PUNKT_BREITE_PX``."""
-    laenge = x1 - x0
-    n = max(1, int(round(laenge / PUNKT_BREITE_PX)))
-    breite = laenge / n
-    for k in range(n):
-        yield (x0 + (k + 0.5) * breite, y, breite)
+def punkte(kopie: BlattKopie, y0: int, y1: int) -> Iterator[Tuple[float, float]]:
+    """Alle Nadelanschlaege, die in den Zeilen ``y0 <= y < y1`` beginnen, als Mitte ``(x, y)`` in Blattkoordinaten."""
+    zb, daten = kopie.zb, kopie.daten
+    return anschlaege(lambda y: int.from_bytes(daten[y * zb:(y + 1) * zb], "big"), zb * 8, kopie.hoehe, y0, y1,
+                      kopie.punkt_breite, kopie.punkt_hoehe)
 
 
 def punkte_zaehlen(kopie: BlattKopie, y0: int = 0, y1: int = 1 << 30) -> int:
@@ -101,7 +134,7 @@ def seiten(kopie: BlattKopie, formular_zeilen: int) -> List[Tuple[int, int]]:
 
 def blatt_zeichnen(painter: QPainter, kopie: BlattKopie, y0: int, y1: int,
                    einheiten_je_zoll: float, ursprung: QPointF = QPointF(0, 0)) -> int:
-    """Die Zeilen [y0, y1) als schwarze Kreise malen; Rueckgabe = Zahl der Punkte.
+    """Die Anschlaege der Zeilen [y0, y1) als schwarze Kreise malen; Rueckgabe = Zahl der Punkte.
 
     ``einheiten_je_zoll``: Painter-Einheiten je Zoll (PDF: ``PDF_DPI``; Drucker: Aufloesung mal
     Einpassfaktor).  ``ursprung``: wo die linke obere Ecke des Ausschnitts landet.
@@ -113,9 +146,9 @@ def blatt_zeichnen(painter: QPainter, kopie: BlattKopie, y0: int, y1: int,
     n = 0
     sx = einheiten_je_zoll / kopie.xdpi
     sy = einheiten_je_zoll / kopie.ydpi
-    for x, y, breite in punkte(kopie, y0, y1):
-        d = breite * sx * PUNKT_FAKTOR
-        painter.drawEllipse(QPointF(ursprung.x() + x * sx, ursprung.y() + (y - y0 + 0.5) * sy), d / 2, d / 2)
+    r = kopie.durchmesser_zoll() * einheiten_je_zoll / 2.0
+    for x, y in punkte(kopie, y0, y1):
+        painter.drawEllipse(QPointF(ursprung.x() + x * sx, ursprung.y() + (y - y0) * sy), r, r)
         n += 1
     painter.restore()
     return n

@@ -80,8 +80,10 @@ Stand 2026-11-15 (WP3/WP2b, WP4 Anschluss, Textdruck/Fluss/ROM-Reparatur, WP2a/W
     entstehen nur bei den Nadeln.  Wer die Papierbewegung ändert (Rückzug größer als 48 Zeilen zwischen zwei Abfragen), muss den Vorlauf mitziehen; der Wächter vergleicht die Kopie
     bytegleich mit dem Kern.  **(b) Das Blatt geht beim Typ-/ROM-/Schnittstellenwechsel verloren** (Neuanlage, keine ABI zum Einspielen) — die Rückfrage sagt es.  **(c) Das TEST-Verhalten
     (Nr. 10) steht sichtbar in der Oberfläche** (Dauerhinweis + Warnzeile mit „Neustart jetzt“), nicht wegerklärt; ONLINE ist rastend.  **(d) Netz aus** hält den Takt an, die Maschine
-    bleibt bestehen, Netz ein ist ein `/RESET` (Blatt bleibt).  **(e) Punkte im PDF/Druck:** Pixelfolgen werden in Punkte zu 2 Pixeln zerlegt, Kreisdurchmesser 1,25 × Breite — Darstellung
-    (`ausgabe.PUNKT_*`), kein Mechanikmaß `[?]`; der Wächter rechnet das PDF zurück in ein Bild und prüft jeden Punkt.  **(f)** [überholt durch Nr. 27: die Formularlänge geht jetzt über `SW_FORMULAR1` an den Kern] Seitenlänge (4/6/8/12") ist Oberflächeneinstellung; die
+    bleibt bestehen, Netz ein ist ein `/RESET` (Blatt bleibt).  **(e) Punkte im PDF/Druck und am Bildschirm (2026-11-25):** je Nadelanschlag EIN runder Punkt — `ausgabe.anschlaege` findet die
+    Anschläge per Erosion mit dem Stempel des Kerns (`k1520_printer_dot`: `punkt_breite` × `punkt_hoehe`, SD 1157 2×1, K6313 4×2), Durchmesser
+    Nadelteilung × `ausgabe.NADEL_FAKTOR` (1,2) — Darstellung, kein Mechanikmaß `[?]`.  Nicht zurück zur Zerlegung in Pixelfolgen: daraus wurden
+    beim K6313 vier kleine Kreise je Anschlag (Bild grau), und die Verbreiterung am Bildschirm franste aus; der Wächter rechnet das PDF zurück in ein Bild und prüft jeden Punkt.  **(f)** [überholt durch Nr. 27: die Formularlänge geht jetzt über `SW_FORMULAR1` an den Kern] Seitenlänge (4/6/8/12") ist Oberflächeneinstellung; die
     Formularlänge der Firmware (BCH.5..4) ist über die ABI nicht erreichbar (Vorgabe 12").  **(g)** Gesperrte Typen: `typen.GESPERRT` (/267 — nicht vorgesehen, Entwurf 49 §10 —, K6313, SD 1152/257; K6316 seit WP2a freigeschaltet); wer
     einen Typ freischaltet, verschiebt ihn nach `typen.TYPEN` mit eigener `Typbeschreibung`.  **(h)** Der Test fährt den Kern selbst (`autostart=False`, `lauf`), die Auslieferungsvorgabe
     startet einen Server auf Port 5000 — Tests übergeben `konfig_daten={}`.

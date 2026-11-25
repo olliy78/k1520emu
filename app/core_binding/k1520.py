@@ -455,6 +455,9 @@ _lib.k1520_printer_head.restype = ctypes.c_int
 _lib.k1520_printer_geometry.argtypes = [K1520Handle, ctypes.POINTER(ctypes.c_int), ctypes.POINTER(ctypes.c_int),
                                         ctypes.POINTER(ctypes.c_int)]
 _lib.k1520_printer_geometry.restype = ctypes.c_int
+_lib.k1520_printer_dot.argtypes = [K1520Handle, ctypes.POINTER(ctypes.c_int), ctypes.POINTER(ctypes.c_int),
+                                   ctypes.POINTER(ctypes.c_int)]
+_lib.k1520_printer_dot.restype = ctypes.c_int
 _lib.k1520_printer_key.argtypes = [K1520Handle, ctypes.c_int, ctypes.c_int]
 _lib.k1520_printer_key.restype = ctypes.c_int
 _lib.k1520_printer_switch.argtypes = [K1520Handle, ctypes.c_int, ctypes.c_int]
@@ -3177,6 +3180,13 @@ class K1520Emulator:
         if not _lib.k1520_printer_geometry(self._handle, ctypes.byref(x), ctypes.byref(y), ctypes.byref(b)):
             return None
         return (x.value, y.value, b.value)
+
+    def printer_dot(self) -> Optional[tuple]:
+        """Nadelanschlag (Breite in Pixeln, Hoehe in Zeilen, Nadelteilung in Zeilen); ``None`` ohne Drucker."""
+        b, h, t = ctypes.c_int(), ctypes.c_int(), ctypes.c_int()
+        if not _lib.k1520_printer_dot(self._handle, ctypes.byref(b), ctypes.byref(h), ctypes.byref(t)):
+            return None
+        return (b.value, h.value, t.value)
 
     def printer_sheet_size(self, bahn: int = 0) -> Optional[tuple]:
         """(Breite, Hoehe) des Blatts in Pixeln; die Hoehe waechst.  ``None`` ohne Bahn."""

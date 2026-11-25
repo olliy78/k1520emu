@@ -371,6 +371,10 @@ K1520_API int      k1520_printer_sheet_clear(K1520Handle h);
 K1520_API int      k1520_printer_head(K1520Handle h, int* x_pixel, int* y_zeile, int* lauf);
 /** Raster: Pixel je Zoll in x und y, Zahl der Bahnen.  Zeiger duerfen NULL sein. */
 K1520_API int      k1520_printer_geometry(K1520Handle h, int* x_je_zoll, int* y_je_zoll, int* bahnen);
+/** Nadelanschlag: ein Anschlag setzt ein Rechteck von @p breite Pixeln x @p hoehe Zeilen (links oben = Anschlag),
+ *  die Nadeln stehen @p teilung Zeilen auseinander.  Fuer die Darstellung (ein runder Punkt je Anschlag).
+ *  Zeiger duerfen NULL sein; 0 = kein Drucker. */
+K1520_API int      k1520_printer_dot(K1520Handle h, int* breite, int* hoehe, int* teilung);
 K1520_API int      k1520_printer_key(K1520Handle h, int taste, int gedrueckt);
 K1520_API int      k1520_printer_switch(K1520Handle h, int schalter, int wert);
 /** Schalterstand: 0/1, -1 = kein Drucker/unbekannt. */

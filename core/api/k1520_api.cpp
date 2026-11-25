@@ -615,6 +615,16 @@ int k1520_printer_geometry(K1520Handle h, int* x_je_zoll, int* y_je_zoll, int* b
     return 1;
 }
 
+int k1520_printer_dot(K1520Handle h, int* breite, int* hoehe, int* teilung) {
+    auto* p = printerOf(h);
+    if (!p) return 0;
+    const NadeldruckParameter& q = p->druck().parameter();
+    if (breite) *breite = q.punkt_breite;
+    if (hoehe) *hoehe = q.punkt_hoehe;
+    if (teilung) *teilung = q.nadel_teilung_y;
+    return 1;
+}
+
 int k1520_printer_key(K1520Handle h, int taste, int gedrueckt) {
     auto* p = printerOf(h);
     if (!p) return 0;

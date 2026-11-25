@@ -3,7 +3,8 @@
 Kein ``ScreenWidget`` und kein OpenGL: ein einfaches ``QWidget``, das ein Bitbild zeichnet.
 
 **Datenhaltung.**  Das Widget haelt eine eigene Kopie des Blatts (1 Bit je Punkt, Zeilen auf
-4 Byte aufgefuellt, damit ``QImage.Format_Mono`` sie unmittelbar nimmt).  Der Kern kennt nur
+4 Byte aufgefuellt).  Gezeichnet wird je Nadelanschlag EIN runder Punkt (``ausgabe.anschlaege``, Mitten je Band
+von ``BAND`` Zeilen zwischengespeichert).  Der Kern kennt nur
 einen Versionszaehler, keine Aenderungsliste: holt wird deshalb nicht jedes Mal das ganze
 Blatt, sondern die Zeilen ab ``min(Kopfzeile vorher, Kopfzeile jetzt) - ZEILEN_VORLAUF``.  Punkte
 entstehen nur in der Naehe der Nadeln, und die Nadeln stehen zwischen zwei Abfragen nicht
@@ -27,8 +28,10 @@ from __future__ import annotations
 
 from typing import Optional
 
-from PySide6.QtCore import QPointF, QRect, QRectF, Qt, Signal
-from PySide6.QtGui import QBrush, QColor, QImage, QPainter, QPen, QPolygonF
+from PySide6.QtCore import QPointF, QRectF, Qt, Signal
+from PySide6.QtGui import QBrush, QColor, QPainter, QPen, QPolygonF, QTransform
+
+from app.printertool import ausgabe
 from PySide6.QtWidgets import QWidget
 
 #: So viele Zeilen oberhalb der Kopfzeile werden bei jeder Abfrage erneut gelesen.
@@ -43,12 +46,8 @@ SCHIENE = 16
 #: Nadelband des Kopfes: 9 Nadeln im Abstand von 2 Zeilen (Darstellung, keine Mechanikangabe).
 NADELBAND_ZEILEN = 18
 ZOOM_MIN, ZOOM_MAX = 0.05, 8.0
-#: Darstellung der Punkte (``_tinte_zeichnen``): Verbreiterung in Blattpixeln/-zeilen und Schichten beim Verkleinern.
-#: Durchmesser des Nadelabdrucks in Zoll (Darstellung, wie ausgabe.PUNKT_BREITE_PX * PUNKT_FAKTOR / 200 = 0,32 mm).
-#: Daraus die Verbreiterung im jeweiligen Raster: SD 1157 (200 x 144) 2 x 1, K6316 (300 x 216) 3 x 2, K6313 (480 x 216) 5 x 2.
-NADEL_ZOLL = 0.0125
-TINTE_SCHICHTEN = 3
-
+#: Zeilen je zwischengespeichertem Band von Anschlagsmitten (``_band``).
+BAND = 32
 
 class BlattWidget(QWidget):
     """Zeichnet das Blatt; ``aktualisieren(emu)`` zieht Blatt und Kopf aus dem Kern nach."""
@@ -77,6 +76,8 @@ class BlattWidget(QWidget):
         self._daten = bytearray()
         self._version = -1
         self._xdpi, self._ydpi = 200, 144
+        self._punkt = (2, 1, 2)          # Stempel eines Anschlags (Breite, Hoehe, Nadelteilung) aus printer_dot
+        self._baender: dict = {}         # Bandnummer -> QPolygonF der Anschlagsmitten (Blattkoordinaten)
         self._kopf = (0, 0, 0)
         self._kopf_y_vorher = 0
         self._zoom = 0.5
@@ -129,7 +130,8 @@ class BlattWidget(QWidget):
         zeilen = bytearray()
         for y in range(self._hoehe):
             zeilen += self._daten[y * self._stride:y * self._stride + self._zb]
-        return BlattKopie(self._breite, self._hoehe, bytes(zeilen), self._xdpi, self._ydpi)
+        fw, fh, t = self._punkt
+        return BlattKopie(self._breite, self._hoehe, bytes(zeilen), self._xdpi, self._ydpi, fw, fh, t)
 
     # ── Einstellung ──────────────────────────────────────────────────────────
 
@@ -230,6 +232,7 @@ class BlattWidget(QWidget):
         self._version = -1
         self._kopf_y_vorher = 0
         self._schnitte = []
+        self._baender = {}
         self._oy = 0.0
         self.ansicht_geaendert.emit()
         self.update()
@@ -240,6 +243,10 @@ class BlattWidget(QWidget):
         geom = emu.printer_geometry()
         if geom is not None:
             self._xdpi, self._ydpi = geom[0], geom[1]
+        punkt = emu.printer_dot() if hasattr(emu, "printer_dot") else None
+        if punkt is not None and punkt != self._punkt:
+            self._punkt = punkt
+            self._baender = {}
         kopf = emu.printer_head()
         if self._bahn == 1 and kopf is not None:
             st = emu.printer_beleg_state()
@@ -274,7 +281,12 @@ class BlattWidget(QWidget):
             self._zb = (breite + 7) // 8
             self._stride = (self._zb + 3) & ~3
             self._daten = bytearray()
+            self._baender = {}
         ab = min(self._hoehe, max(0, min(self._kopf_y_vorher, kopf_y) - ZEILEN_VORLAUF))
+        # Baender ab der ersten neu gelesenen Zeile verwerfen (ein Anschlag reicht punkt_hoehe Zeilen nach oben)
+        erstes = max(0, ab - self._punkt[1]) // BAND
+        for i in [i for i in self._baender if i >= erstes]:
+            del self._baender[i]
         zeilen = emu.printer_sheet_rows(ab, hoehe - ab, self._bahn)
         n = len(zeilen) // self._zb if self._zb else 0
         if hoehe > self._hoehe:
@@ -343,43 +355,32 @@ class BlattWidget(QWidget):
             self._kopf_zeichnen(p, z, z * self._seitenverhaeltnis())
         p.end()
 
-    def _tinte(self) -> tuple:
-        """Verbreiterung (Pixel, Zeilen) der Punkte: Abdruck der Nadel (``NADEL_ZOLL``) im Raster des Kerns, abzueglich
-        des einen Pixels/der einen Zeile, die der Punkt schon belegt."""
-        return (max(1, round(NADEL_ZOLL * self._xdpi) - 1), max(1, round(NADEL_ZOLL * self._ydpi) - 1))
+    def _band(self, i: int) -> QPolygonF:
+        """Anschlagsmitten der Zeilen [i*BAND, (i+1)*BAND) - einmal gerechnet, bis neue Zeilen kommen."""
+        poly = self._baender.get(i)
+        if poly is None:
+            daten, stride, zb = self._daten, self._stride, self._zb
+            poly = QPolygonF([QPointF(x, y) for x, y in ausgabe.anschlaege(
+                lambda y: int.from_bytes(daten[y * stride:y * stride + zb], "big"), zb * 8, self._hoehe,
+                i * BAND, (i + 1) * BAND, self._punkt[0], self._punkt[1])])
+            self._baender[i] = poly
+        return poly
 
-    @staticmethod
-    def _tinte_zeichnen(p: QPainter, teil: QImage, ziel: QRectF, z: float, tdx: int, tdy: int) -> None:
-        """Nadelpunkte wie auf Papier: auf Nadelgroesse verbreitert, beim Verkleinern flaechentreu gemittelt und abgedunkelt.
-
-        Ein Blattpixel ist kleiner als der Abdruck der Nadel (ein Punkt = 2 Pixel x 1 Zeile, die Nadeln stehen 2 Zeilen
-        auseinander): als einzelne Pixel verkleinert wird daraus grauer Matsch.  Darum (1) jeder Punkt um ``tdx`` Pixel
-        nach rechts und ``tdy`` Zeilen nach unten verbreitert - die Punkte eines Zeichens gehen ineinander ueber wie
-        beim echten Abdruck; (2) mit Flaechenmittelung (Qt ``SmoothTransformation``) auf Bildschirmgroesse gebracht - der
-        Deckungsgrad wird zur Alpha; (3) ``TINTE_SCHICHTEN``-mal uebereinander gelegt, damit ein teilweise gedecktes
-        Bildschirmpixel kraeftig statt blassgrau erscheint (Alpha a -> 1-(1-a)^n).  Nur Darstellung, das Blatt bleibt.
-        """
-        # getrennt nach Richtungen (tdx+tdy+2 statt (tdx+1)*(tdy+1) Durchgaenge); Ueberlagerung = ODER der Punkte
-        zeile = QImage(teil.width(), teil.height(), QImage.Format_ARGB32_Premultiplied)
-        zeile.fill(0)
-        q = QPainter(zeile)
-        for dx in range(tdx + 1):
-            q.drawImage(dx, 0, teil)
-        q.end()
-        breit = QImage(teil.width(), teil.height(), QImage.Format_ARGB32_Premultiplied)
-        breit.fill(0)
-        q = QPainter(breit)
-        for dy in range(tdy + 1):
-            q.drawImage(0, dy, zeile)
-        q.end()
-        if z < 1.0:
-            w, h = max(1, int(round(ziel.width()))), max(1, int(round(ziel.height())))
-            klein = breit.scaled(w, h, Qt.IgnoreAspectRatio, Qt.SmoothTransformation)
-            for _ in range(TINTE_SCHICHTEN):
-                p.drawImage(ziel, klein)
-        else:
-            p.setRenderHint(QPainter.SmoothPixmapTransform, True)
-            p.drawImage(ziel, breit)
+    def _punkte_zeichnen(self, p: QPainter, z: float, zy: float, y0: int, y1: int) -> None:
+        """Je Nadelanschlag EIN runder Punkt (Durchmesser = Nadelteilung * ``ausgabe.NADEL_FAKTOR``), geglaettet in
+        Bildschirmaufloesung - wie im PDF.  Der Stift ist kosmetisch: rund, obwohl x und y verschieden skaliert sind."""
+        d = self._punkt[2] / float(self._ydpi) * ausgabe.NADEL_FAKTOR * self._xdpi * z     # Bildschirmpixel
+        stift = QPen(QColor(0, 0, 0), max(1.0, d), Qt.SolidLine, Qt.RoundCap)
+        stift.setCosmetic(True)
+        p.save()
+        p.setRenderHint(QPainter.Antialiasing, True)
+        p.setPen(stift)
+        p.setTransform(QTransform(z, 0, 0, zy, -self._ox * z, -self._oy * zy), True)
+        for i in range(max(0, y0) // BAND, (max(0, y1) + BAND - 1) // BAND):
+            poly = self._band(i)
+            if not poly.isEmpty():
+                p.drawPoints(poly)
+        p.restore()
 
     def _blatt_zeichnen(self, p: QPainter, z: float, zy: float) -> None:
         """``z`` = Bildschirmpixel je Blattpixel (waagerecht), ``zy`` = je Blattzeile (senkrecht)."""
@@ -395,21 +396,11 @@ class BlattWidget(QWidget):
         p.save()
         p.setClipRect(sicht)
         p.fillRect(blatt.intersected(sicht), QColor(255, 255, 255))
-        # Punkte: nur der sichtbare Ausschnitt, ohne Glaettung beim Vergroessern, mit Glaettung beim Verkleinern
-        y0 = max(0, int(self._oy))
-        y1 = min(self._hoehe, int(self._oy + sh / zy) + 2)
-        x0 = max(0, int(self._ox))
-        x1 = min(self._breite, int(self._ox + self.width() / z) + 2)
-        if y1 > y0 and x1 > x0:
-            # einen Rand fuer die Verbreiterung mitnehmen (Punkte links/oberhalb des Ausschnitts ragen hinein)
-            tdx, tdy = self._tinte()
-            x0, y0 = max(0, x0 - tdx), max(0, y0 - tdy)
-            roh = QImage(self._daten, self._breite, self._hoehe, self._stride, QImage.Format_Mono)
-            roh.setColorTable([0x00000000, 0xFF000000])                # Papier durchsichtig, Punkt schwarz
-            teil = roh.copy(QRect(x0, y0, x1 - x0, y1 - y0))
-            del roh                                                    # gibt den Puffer wieder frei
-            ziel = QRectF(links + x0 * z, oben + y0 * zy, (x1 - x0) * z, (y1 - y0) * zy)
-            self._tinte_zeichnen(p, teil, ziel, min(z, zy), tdx, tdy)
+        # Punkte: nur die Baender des sichtbaren Ausschnitts (plus eine Zeile Rand fuer angeschnittene Punkte)
+        y0 = int(self._oy) - 4
+        y1 = min(self._hoehe, int(self._oy + sh / zy) + 4)
+        if y1 > y0:
+            self._punkte_zeichnen(p, z, zy, y0, y1)
         # Perforation an den Formulargrenzen
         if self._formular_zeilen > 0:
             p.setPen(QPen(QColor(150, 150, 150), 1, Qt.DashLine))

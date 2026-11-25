@@ -332,26 +332,27 @@ def _pdf_bild(pfad, zoll_hoch, seite=0, dpi=200):
 def test_pdf_enthaelt_alle_punkte_an_ihren_stellen(fenster, tmp_path):
     selbsttest(fenster)
     k = fenster.blatt.kopie()
-    erwartet = sum(bin(b).count("1") for b in k.daten) / 2      # Punkte = Pixelpaare
+    assert (k.punkt_breite, k.punkt_hoehe, k.teilung) == (2, 1, 2)   # SD 1157 (printer_dot)
+    erwartet = sum(bin(b).count("1") for b in k.daten) / 2      # ein Punkt je Anschlag = Pixelpaar
     fenster.einst_drucker.seite.setCurrentIndex(fenster.einst_drucker.seite.findData(4))
     pdf = tmp_path / "blatt.pdf"
     assert fenster._pdf_speichern(str(pdf))
     assert pdf.read_bytes().startswith(b"%PDF")
-    assert ausgabe.punkte_zaehlen(k) == erwartet                 # Zerlegung der Pixelfolgen in Punkte
+    assert ausgabe.punkte_zaehlen(k) == erwartet                 # Zerlegung in Anschlaege
     seiten, bild = _pdf_bild(pdf, 4)
     assert seiten == 1 and (bild.width(), bild.height()) == (3000, 800)
     daten = bytes(bild.constBits())[:bild.bytesPerLine() * bild.height()]
     breite = bild.bytesPerLine()
     # Jeder Punkt des Blatts liegt als dunkler Fleck an seiner Stelle (Raster 200 x 144 -> 200 x 200 dpi)
     dunkel = fehlt = 0
-    for x, y, _b in ausgabe.punkte(k, 0, k.hoehe):
-        px, py = int(x), int((y + 0.5) * 200 / 144)
+    for x, y in ausgabe.punkte(k, 0, k.hoehe):
+        px, py = int(x), int(y * 200 / 144)
         dunkel += 1
         if daten[py * breite + px] > 110:
             fehlt += 1
     assert dunkel == erwartet and fehlt <= dunkel * 0.01, (fehlt, dunkel)
     # Und nirgends sonst: Pixel weit weg von jedem Punkt sind weiss (Stichprobe auf einem Gitter)
-    nah = {(int(x) // 8, int((y + 0.5) * 200 / 144) // 8) for x, y, _ in ausgabe.punkte(k, 0, k.hoehe)}
+    nah = {(int(x) // 8, int(y * 200 / 144) // 8) for x, y in ausgabe.punkte(k, 0, k.hoehe)}
     fremd = 0
     for gy in range(0, 800 // 8):
         for gx in range(0, 3000 // 8):
@@ -360,6 +361,21 @@ def test_pdf_enthaelt_alle_punkte_an_ihren_stellen(fenster, tmp_path):
             if daten[(gy * 8 + 4) * breite + gx * 8 + 4] < 200:
                 fremd += 1
     assert fremd == 0
+
+
+def test_anschlaege_ein_punkt_je_stempel_auch_ueberlappend_und_am_rand():
+    """K6313-Stempel 4 x 2: ein Anschlag = EIN Punkt (frueher vier); ueberlappende Anschlaege bleiben getrennt,
+    Pixel ohne ganzen Stempel gehen als eigener Punkt mit."""
+    breite = 32
+    bild = ["....####....######..............#",
+            "....####....######..............."]
+    zeilen = [int(z[:breite].replace(".", "0").replace("#", "1"), 2) for z in bild]
+    p = sorted(ausgabe.anschlaege(lambda y: zeilen[y], breite, 2, 0, 2, 4, 2))
+    assert p == [(6.0, 1.0), (14.0, 1.0), (15.0, 1.0), (16.0, 1.0)]   # 6 breit = jede Stempellage, die passt
+    bild[0] = bild[0][:31] + "#"
+    zeilen = [int(z[:breite].replace(".", "0").replace("#", "1"), 2) for z in bild]
+    p = sorted(ausgabe.anschlaege(lambda y: zeilen[y], breite, 2, 0, 2, 4, 2))
+    assert p[-1] == (31.5, 0.5)                                  # Einzelpixel: eigener Punkt
 
 
 def test_pdf_dialog_startet_im_arbeitsordner_und_merkt_sich_den_letzten_ordner(fenster, tmp_path, monkeypatch):

@@ -576,6 +576,9 @@ def test_printer_sheet_keys_lamps_and_switches_through_the_c_api():
         xz, yz, bahnen = c.c_int(), c.c_int(), c.c_int()
         assert _lib.k1520_printer_geometry(h, c.byref(xz), c.byref(yz), c.byref(bahnen)) == 1
         assert (xz.value, yz.value, bahnen.value) == (200, 144, 1)
+        pb, ph, pt = c.c_int(), c.c_int(), c.c_int()
+        assert _lib.k1520_printer_dot(h, c.byref(pb), c.byref(ph), c.byref(pt)) == 1
+        assert (pb.value, ph.value, pt.value) == (2, 1, 2)          # SD 1157: 2 Pixel x 1 Zeile, Nadeln 1/72"
         breite, hoehe = c.c_int(), c.c_int()
         assert _lib.k1520_printer_sheet_size(h, 0, c.byref(breite), c.byref(hoehe)) == 1
         assert breite.value == 3000
@@ -642,6 +645,7 @@ def test_printer_sheet_keys_lamps_and_switches_through_the_c_api():
     hm = K1520Handle(m)
     try:
         assert _lib.k1520_printer_geometry(hm, None, None, None) == 0
+        assert _lib.k1520_printer_dot(hm, None, None, None) == 0
         assert _lib.k1520_printer_sheet_size(hm, 0, None, None) == 0
         assert _lib.k1520_printer_sheet_version(hm, 0) == 0
         assert _lib.k1520_printer_sheet_clear(hm) == 0
