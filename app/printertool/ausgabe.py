@@ -9,8 +9,8 @@
 Raster (x: 1/200 bzw. 1/480 Zoll, y: 1/144 bzw. 1/216 Zoll).  ``anschlaege`` findet die Anschlaege
 wieder (Erosion mit dem Stempel: ein Pixel ist linke obere Ecke eines Anschlags, wenn das ganze
 Rechteck ab ihm gesetzt ist; ueberlappende Anschlaege bleiben so getrennt), und jeder wird als
-gefuellter Kreis vom Durchmesser ``Nadelteilung * NADEL_FAKTOR`` gemalt: senkrecht benachbarte
-Nadeln gehen ineinander ueber wie auf Papier.  Frueher wurde jede Pixelfolge in Teilpunkte zerlegt -
+gefuellter Kreis vom Durchmesser ``Nadelteilung * NADEL_FAKTOR`` gemalt: benachbarte Punkte
+ueberlappen leicht, Striche wirken wie Linien.  Frueher wurde jede Pixelfolge in Teilpunkte zerlegt -
 beim K6313 wurden aus einem Anschlag vier kleine Kreise, das Bild wirkte grau.  Pixel, die kein
 ganzer Stempel deckt (Blattrand), werden einzeln als Punkt gemalt, damit nichts verloren geht.
 Durchmesser und Faktor sind **Darstellung** (Mechanikmass des Punktes ``[?]``, Merkposten 3).
@@ -29,8 +29,9 @@ from PySide6.QtGui import QBrush, QColor, QPageLayout, QPageSize, QPainter, QPdf
 from PySide6.QtPrintSupport import QPrinter
 
 #: Durchmesser des gemalten Punkts im Verhaeltnis zur Nadelteilung (Darstellung): etwas ueber 1, damit sich
-#: senkrecht benachbarte Nadeln beruehren (SD 1157 und K6313: 1/72" * 1,2 = 0,42 mm).
-NADEL_FAKTOR = 1.2
+#: benachbarte Punkte leicht ueberlappen und Striche als Linien erscheinen (SD 1157 und K6313: 1/72" * 1,7 = 0,6 mm;
+#: waagerechter Punktabstand im Zeichen SD 1157 0,5 mm).
+NADEL_FAKTOR = 1.7
 #: Aufloesung der PDF-Seite in Punkten je Zoll.
 PDF_DPI = 600
 
