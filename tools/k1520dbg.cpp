@@ -346,7 +346,8 @@ int main(int argc, char** argv){
         if      (e=="em256") mcfg.em = A5120Machine::Config::Em::em256;
         else if (e=="em064") mcfg.em = A5120Machine::Config::Em::em064;
         else if (e=="em1024") mcfg.em = A5120Machine::Config::Em::em1024;
-        else if (e!="none"){ fprintf(stderr,"--em: unbekanntes Modul '%s' (none|em064|em256|em1024)\n",em_opt); return 2; }
+        else if (e=="em1024+mapper"){ mcfg.em = A5120Machine::Config::Em::em1024; mcfg.em_mapper = true; }   // Entwurf 52
+        else if (e!="none"){ fprintf(stderr,"--em: unbekanntes Modul '%s' (none|em064|em256|em1024|em1024+mapper)\n",em_opt); return 2; }
     }
     if (ausf_opt || lw_opt || laderom_opt || tastatur_opt || ram_opt || bildschirm_opt || schalter_opt || k3521_opt || k3521_memdi_opt || k3521_datei_opt){
         if (art!=dbgm::Art::A5120){ fprintf(stderr,"--ausfuehrung/--laufwerke gibt es nur am A5120 (ebenso --laderom/--tastatur/--ram/--bildschirm/--schalter/--k3521*)\n"); return 2; }
@@ -4511,6 +4512,20 @@ int main(int argc, char** argv){
                             em->status16(), em->status8(), em->vector8(), em->viPending()?" (VI anstehend)":"");
                     if (em->config().variante==EM::Variante::EM1024)
                         fprintf(stderr,"  Zusatzlatch MODADR+8: SG3P:SG2P=%u (Fenster-Segment = %u)\n", em->segmentX(), em->segment()|(em->segmentX()<<2));
+                    if (em->mapperPresent()){   // Entwurf 52: Seitenabbildung + Schutz
+                        const uint8_t mr=em->mapperReg(), fs=em->mapperFaultStatus();
+                        fprintf(stderr,"  Mapper (Port %%00C0): Reg=%02X  Kontext=%u MAPEN=%d PROTEN=%d  SEGT=%d\n",
+                                mr, mr&15, (mr>>4)&1, (mr>>6)&1, em->segtPending());
+                        if (fs&EM::kFltValid)
+                            fprintf(stderr,"    Fehlerlatch: %s %s idx=%04X (Kontext %u, %s, Seg %u, Seite %X) Offset=%04X  %s%s%s%s\n",
+                                    (fs&EM::kFltWrite)?"Schreiben":"Lesen", (fs&EM::kFltInstr)?"I":"D",
+                                    em->mapperFaultIndex(), (em->mapperFaultIndex()>>9)&15, (em->mapperFaultIndex()&0x100)?"I":"D",
+                                    (em->mapperFaultIndex()>>4)&15, em->mapperFaultIndex()&15, em->mapperFaultOffset(),
+                                    (fs&EM::kFltNoV)?"V=0 ":"", (fs&EM::kFltNoW)?"W=0 ":"", (fs&EM::kFltWarn)?"X=1 ":"",
+                                    (fs&EM::kFltSegt)?"(SEGT ansteht)":"(quittiert)");
+                        else fprintf(stderr,"    Fehlerlatch: leer\n");
+                        fprintf(stderr,"    (dev emmap [Kontext] [all]: Eintraege dumpen)\n");
+                    }
                     fprintf(stderr,"  PIO B: SG=%u RAMEN=%d STOP=%d RESET16=%d TRQ8=%d PR=%d /PE=%d\n",
                             em->segment(), em->ramEnabled(), em->stop16(), em->reset16(), em->trq8(),
                             em->prLine(), !em->parityError());
@@ -4532,6 +4547,21 @@ int main(int argc, char** argv){
                     for(int i=0;i<2;++i){ auto& pt=p.port[i];
                         fprintf(stderr,"  PIO-A32 %c mode=%u out=%02X in=%02X dir=%02X vec=%02X  INT(en=%d pend=%d ius=%d)\n",
                                 i?'B':'A',pt.mode,pt.out,pt.in,pt.dir,pt.vector,pt.ie,pt.pending,pt.ius); } } }
+            else if (w=="emmap"){   // Mapper-Eintraege eines Kontexts (Vorgabe: der aktuelle); ohne "all" nur Abweichungen vom Anfangsmuster FF/00
+                if (!em || !em->mapperPresent()) fprintf(stderr,"  (kein Mapper - Start mit --em em1024+mapper)\n");
+                else {
+                    unsigned ctx=em->mapperReg()&15; bool all=false;
+                    for (size_t i=2;i<t.size();++i){ if (t[i]=="all") all=true; else ctx=(unsigned)parseNum(t[i])&15; }
+                    fprintf(stderr,"  Mapper Kontext %u (I = Programm, D = Daten; Seite = physische 4-KB-Seite, Schutz V W X):\n",ctx);
+                    int n=0;
+                    for (int id=0; id<2; ++id) for (unsigned sg=0; sg<16; ++sg) for (unsigned pg=0; pg<16; ++pg){
+                        const unsigned idx=EM::mapperIndex(ctx,id==0,sg,(uint16_t)(pg<<12));
+                        const uint8_t me=em->mapperEntry(idx), pr=em->mapperProt(idx);
+                        if (!all && me==0xFF && pr==0x00) continue;
+                        fprintf(stderr,"    %c seg %2u off %X000 -> Seite %02X (phys %05X)  prot=%02X  V=%d W=%d X=%d\n",
+                                id==0?'I':'D', sg, pg, me, me<<12, pr, pr&1, (pr>>1)&1, (pr>>2)&1);
+                        ++n; }
+                    if (!n) fprintf(stderr,"    (alle Eintraege im Anfangsmuster)\n"); } }
             else { auto k=m.k5122State();
                 if (K8) fprintf(stderr,"  (K8915: K5122 im /WAIT-Betrieb - keine ZVE2, kein /BUSRQ;"
                                         " MKE=%d, geschrieben=%zu B, ganze Spuren=%llu)\n",
@@ -4540,7 +4570,7 @@ int main(int argc, char** argv){
                         k.drive, k.mounted?"mounted":"EMPTY", k.cylinder, k.head,
                         k.transferring?"READING":"idle", k.writeMode?"+WRITE":"",
                         k.headPos, k.trackLen, k.sectorSize, k.busrq?"yes":"no");
-                fprintf(stderr,"  (dev ctc | dev pio [all|bs|k5122ctrl|k5122data] | dev sio | dev sio2 | dev em)\n"); } }
+                fprintf(stderr,"  (dev ctc | dev pio [all|bs|k5122ctrl|k5122data] | dev sio | dev sio2 | dev em | dev emmap)\n"); } }
         else if (cmd=="ivt"){    // §6: IM-2-Vektortabelle auf einen Blick
             // Fuer jede Interruptquelle der Daisy-Chain: programmierter Vektor →
             // Tabellenadresse (I<<8 | vec&0xFE) → dort eingetragene ISR-Adresse.
