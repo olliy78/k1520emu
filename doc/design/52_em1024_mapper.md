@@ -1,0 +1,186 @@
+# Entwurf 52: Mapper der EM1024 — Seitenabbildung mit Schutz (Stufe M0)
+
+Stand 2026-12-18.  Baut auf `42_em1024.md` und `17_a5120_16.md` §7 auf.  Code: `core/cards/em/em.{h,cpp}`
+(`Config::mapper`), Tests `tests/unit/cards/test_em_mapper.cpp`, `tests/cli/cases/mutos8000_boot_em1024_mapper.cli`.
+
+> **Neuentwicklung, nicht historisch.**  Der Mapper ist eine Option der ebenfalls neu entworfenen EM1024.
+> Das Modell **legt die Registerschnittstelle fest**, auf die der Kernel (Projekt mutos8k-plus, Stufen M1 ff.)
+> und später die Platine aufbauen.  Alles unten ist **Entwurf** (nicht am Gerät gemessen).
+
+**Quelle der Anforderungen:** Machbarkeitsstudie `mutos8k-plus: doc/plus/mmu_studie.md` (§0 Entscheidungen, §4.7 Schaltung und
+Verträglichkeit, §4.8 Zeitrechnung, §4.5.1 Status `INSTR`/`LDR`) **mit einer Änderung des Projektinhabers vom 2026-12-18**:
+der Programmiermodus `MAPPRG` entfällt, die Tabelle ist als eigene Segmente 64..127 ansprechbar (§5, §9).
+
+## 1. Aufbau in Kürze
+
+```
+ U8001 --SN0..3, A15..A12, Status, N/S--> Segmentweiche A42 (Modus 0/1/2, unveraendert)
+                                             | Segment (4 Bit)
+        Index = Kontext(4) | I/D | Segment(4) | A15..A12   (13 Bit)
+                    |                                  |
+              Abbildungs-SRAM                    Schutz-SRAM (optional bestueckt, wirkt bei PROTEN)
+              8192 x 8: Seite (8 Bit)            8192 x 8: V, W, X
+                    |                                  |
+   Zelle = Seite << 12 | A11..A0  (1 MB)          Verstoss -> /WE sperren, SEGT, Fehlerlatch
+```
+
+* **Abbildung nur für U8001-Speicherzyklen** (Status 1000..1101) im **Normalbetrieb** (N/S = Normal) bei **MAPEN = 1**.
+  Systembetrieb, Refresh, E/A, Quittungen, EPU-Transfer und das ganze **U880-Fenster** laufen nie durch die Abbildung.
+* **Tabellenfenster** (§5): Systembetrieb + SN6 = 1 geht in die SRAMs statt in den Speicher — **unabhängig von MAPEN**.
+* **Option aus (Vorgabe) = bitgleich die EM1024 ohne Mapper** (jede Mapperstelle prüft `map_present_`; Segmente ≥ 16 spiegeln wie bisher auf `SN & 15`).
+  **Option an, MAPEN = 0** = alles identisch zur EM1024, außer Systembetrieb-Zugriffen auf Segmente 64..127 (Fenster).
+* Hauptspeicher dahinter = der vorhandene 1-MB-Speicher der EM1024 (`dram_`); 8 Bit Seitennummer × 4 KB = genau 1 MB.
+
+## 2. Konfiguration und Anschluss
+
+| Ebene | Schreibweise |
+|---|---|
+| C++ | `EM::Config::mapper = true` (nur `Variante::EM1024`, sonst ignoriert), `A5120Machine::Config::em_mapper` (nur mit `em = em1024`) |
+| Konfigurationstext | `em=em1024+mapper` oder `em=em1024` mit `em_mapper=1` |
+| C-ABI | `k1520_create_with_em(..., "em1024+mapper")`; `k1520_em_variant` liefert weiter `"em1024"`, `k1520_em_mapper(h)` fragt die Option |
+| Python | `K1520Emulator(em="em1024+mapper")`, `em_mapper()` |
+| `k1520dbg`, `boot_trace` | `--em em1024+mapper` |
+| Oberfläche | Optionsfeld *Erweiterungsmodul*: *EM1024 + Mapper (Neuentwicklung, Seitenabbildung)* (`app/profil.py`) |
+
+## 3. Schnittstelle für den U8001 (E/A-Ports)
+
+**Bisher** schreibt jeder U8001-Standard-E/A-Zyklus mit **AD7 = 1** A33 und A35 (nur AD7 wird dekodiert, `17_a5120_16.md` §7.3).
+**Mit Mapper** wird zusätzlich AD6 ausgewertet:
+
+| Port (AD7, AD6) | Schreiben (OUT) | Lesen (IN) |
+|---|---|---|
+| `%0080` (1, 0): alle Ports mit AD7 = 1, AD6 = 0 | A33 (AD0–7) und A35 (AD8–15), **wie bisher** | Status-8 auf AD8–15, **wie bisher** |
+| `%00C0` (1, 1): alle Ports `%00C0..%00FF` (auch `%FFC0`) | **Mapper-Register** (AD0–7) | Lesewahl nach AD2..AD1, siehe §3.2 |
+| AD7 = 0 | unbelegt | unbelegt |
+
+**Prüfung der vorhandenen Software (2026-12-18):** die Firmware/Prüfprogramme im Repo (`tools/em256/src/fw16abl.s`, `fw_march.s`, `em16abl`/`em256ful`/`em256adr`)
+und die Unit-Tests schreiben ausschließlich `%0080`/`%0081` (AD6 = 0); `%017F` hat AD7 = 0; das originale MUTOS 8000 nutzt nur `%0080` (Studie §4.7).
+Es gibt also **keinen** Schreiber mit AD7 = AD6 = 1: die Studienvorgabe (A33/A35 bei AD6 = 0, Mapper bei AD6 = 1) gilt unverändert.
+**Segmente ≥ 64:** die U8001-Programme im Repo (`tools/em256/src/*.s`, Unit-/Integrationstests) benutzen nur Segmente 0..5 (Unit-Tests der EM1024 ohne Mapper bis 17, ohne Mapper unverändert);
+der Original-MUTOS-Kernel prüft den Speicher nur bis 0x400 Klicks = Segmente 0..3 (`42_em1024.md` §3).  Wächter: CLI-Fall `mutos8000_boot_em1024_mapper` (bootet bis `mem = 196608` und Anmeldung mit Option an).
+
+Empfohlene Adresse für Software: **`%00C0`**.  Wort-`OUT`: die untere Hälfte AD0–7 ist das Register; auch `OUTB` genügt (der Kern legt ein Byte-OUT auf beide Hälften).
+
+### 3.1 Mapper-Register (Schreiben)
+
+| Bit | Name | Bedeutung |
+|---|---|---|
+| 0..3 | `CTX` | Kontext 0..15 (Index-Bits 12..9; gilt auch für das Tabellenfenster) |
+| 4 | `MAPEN` (`0x10`) | 1 = Normalbetrieb wird abgebildet; **RESET16 löscht** |
+| 5 | — | reserviert (früher `MAPPRG`), wird nicht gespeichert, liest 0 |
+| 6 | `PROTEN` (`0x40`) | 1 = Schutzprüfung bei abgebildeten Zugriffen (§6) |
+| 7 | — | reserviert, liest 0 |
+
+Das Register wird wie A33 von **RESET16** gelöscht (74HCT273 `/MR`); der SEGT-Latch ebenso.  Ein System-/RESET der Karte (PIO) ohne RESET16 ändert es nicht.
+Es ist unabhängig von der Betriebsart der Segmentweiche (A33 Bit 5..7).
+
+### 3.2 Lesen (Register, Status, Fehlerlatch)
+
+Lesewahl nach **AD2..AD1** des Ports (nur Lesen; Schreiben ignoriert diese Bits):
+
+| Port | AD2..AD1 | Inhalt (16 Bit, an AD0–15) |
+|---|---|---|
+| `%00C0` | 00 | **AD8–15 = Fehlerstatus, AD0–7 = Mapper-Register** |
+| `%00C2` | 01 | **Fehleroffset**: Offset A15..A0 des (ersten) Verstoßes |
+| `%00C4` | 10 | **Fehlerindex**: 13 Bit (Bits 15..13 = 0): Kontext Bit 12..9, I/D Bit 8, Segment 7..4, Seite 3..0 |
+| `%00C6` | 11 | nicht belegt, liest `FFFFH` |
+
+Fehlerstatus (AD8–15): Bit 0 `VALID` (seit Netz-Ein mindestens ein Verstoß; RESET16 löscht nicht), 1 `WRITE`, 2 `INSTR` (Programmraum, sonst Daten),
+3 `NOV` (Ursache V = 0), 4 `NOW` (Schreiben bei W = 0), 5 `WARN` (X = 1, Zugriff ausgeführt), 6 `SEGT` (steht noch an, nicht quittiert), 7 = 0.
+Hinweis: die CPU quittiert vor Eintritt in die Routine; die Routine sieht `SEGT` daher schon zurückgenommen, die übrigen Bits bleiben.
+
+(Der Lesepfad für Fehleroffset/-index braucht auf der Platine einen kleinen Multiplexer/Latch — der „Latch für die Fehleradresse (+1)" der Studie §4.7.)
+
+## 4. Abbildung
+
+Nur Normalbetrieb, MAPEN = 1, Status 1000 `MemData`, 1001 `MemStack`, 1010/1011 EPU-Daten/-Stapel, 1100 `MemInstr`, 1101 `MemInstrFirst`:
+
+```
+Index (13 Bit) = CTX (4) << 9 | I (1) << 8 | Segment (4) << 4 | A15..A12
+Zelle          = SRAM_Seite[Index] << 12 | A11..A0          (Seite 8 Bit -> 1 MB)
+```
+
+* **I** = Befehlsholen (Status 1100/1101).  Auch `LDR`/`LDAR`-Datenzugriffe laufen mit Programmraumstatus und zählen als **I** (der CPU-Test belegt es).
+* **Segment** = die Nummer, die die **Segmentweiche A42** liefert: Modus 2 → SN0..SN3 (`seg & 15`), Modus 0/1 → 0..3.  Der Mapper sitzt *hinter* der Weiche.  **SN6 hat im Normalbetrieb keine besondere Bedeutung** (SN & 15 wie bisher).
+* `cellFor16()` (Debugger, `boot_trace`) liefert im Normalbetrieb bei MAPEN = 1 die abgebildete Zelle ohne Schutz und ohne Nebenwirkung; `cellForSeg16()` ist die reine Segmentweiche.
+
+## 5. Tabellenfenster (Segmente 64..127, nur Systembetrieb)
+
+Ein **Speicherzyklus (Status 1000..1101) im Systembetrieb mit SN6 = 1** geht nicht in den Hauptspeicher, sondern in die Mapper-SRAMs.
+Es gibt **keinen Programmiermodus**: das Fenster ist ein gewöhnlicher Speicherzugriff, Stapel (Push/Call/Trap-Rahmen im Segment 0), Unterbrechungen und Befehlsholen sind nicht betroffen.
+Es gilt immer, wenn die Option bestückt ist — **auch bei MAPEN = 0** (der Kernel füllt die Tabelle vor dem Einschalten).
+
+| Teil des Zugriffs | Bedeutung |
+|---|---|
+| Segment `64 + s` (SN6 = 1, SN4 = SN5 = 0, SN0..3 = s) | Tabelle des **Zielsegments s** im **aktuellen Kontext** (Register `CTX`) |
+| SN4/SN5 ≠ 0 (Segmente 80..127) | **Entscheidung:** dasselbe Fenster, SN4/SN5 werden ignoriert (Segment 64 + 16k + s = 64 + s) — spart eine Dekodierung |
+| A15..A12 | Seite im Zielsegment |
+| A11 | I/D: **1 = Eintrag für Befehlsholen (I)**, 0 = Daten (D) (statt des Befehlsholen-Status) |
+| A10..A1 | ohne Bedeutung (bitte 0) |
+| A0 = 0 (gerades Byte, AD8–15) | **Abbildungseintrag** = physische 4-KB-Seite |
+| A0 = 1 (ungerades Byte, AD0–7) | **Schutzbyte** |
+| Wort (gerade Adresse) | beide Einträge: oberes Byte Seite, unteres Schutz — Lesen und Schreiben |
+
+Das Fenster nutzt SN0..3 direkt, unabhängig von der Betriebsart der Segmentweiche.  Im Normalbetrieb wird SN6 ignoriert.
+
+Beispiel (Kontext 1; Segment 1, Seite 0; Code → Seite `20H` mit V|W; I-Eintrag bei A11 = 1):
+
+```
+LD   R0,#%0001        ! Kontext 1, MAPEN noch aus
+OUT  %00C0,R0
+LD   R1,#%2003        ! Seite 20H, Schutz V|W
+LD   <<65>>%0800,R1   ! Segment 64+1, A11 = 1 (I), A15..A12 = 0
+LD   R1,#%3003
+LD   <<65>>%0000,R1   ! D-Eintrag Seite 0 -> 30H
+LD   R0,#%0051        ! MAPEN | PROTEN | Kontext 1
+OUT  %00C0,R0
+```
+
+**Power-on:** die SRAMs der Platine sind undefiniert; das Modell setzt ein *definiertes* Muster: **Seite `FFH`, Schutz `00H`**
+(letzte 4-KB-Seite, V = 0 — ein vergessener Eintrag fällt mit `PROTEN` als Verstoß auf).  Bei **MAPEN = 0** liest niemand die SRAMs.
+RESET16 verändert die SRAMs nicht (nur Netz-Ein).  Software darf sich auf das Muster **nicht** verlassen.
+
+## 6. Schutz
+
+Wirkt nur bei `PROTEN = 1` und **abgebildeten** Zugriffen (Normalbetrieb, MAPEN = 1).  Schutzbyte: Bit 0 `V` (0 = ungültig: Zugriff unterdrückt, SEGT),
+Bit 1 `W` (0 = Schreiben unterdrückt, SEGT; Lesen ok), Bit 2 `X` (1 = Warnzone: Zugriff ausgeführt, trotzdem SEGT), Bit 3..7 reserviert (werden gespeichert, ohne Wirkung).
+
+* Unterdrücktes Schreiben: Zelle unverändert.  Unterdrücktes **Lesen liefert `FFFFH`** (Annahme: der Speicher treibt den Bus nicht, Pull-ups).
+* Reihenfolge `V = 0` vor `W = 0` vor `X`; `X` zählt nur, wenn der Zugriff sonst durchginge (Lesen wie Schreiben).
+* **SEGT-Latch:** der Mapper hält `SEGT` an der CPU bis zur **Segmenttrap-Quittung (Status 0100)**; die Quittung (`Z8kStatus::SegTrapAck`, Kennwort `FFFFH`) nimmt ihn zurück.  Die CPU tastet `SEGT` am **Befehlsende** ab
+  (`Z8000::checkInterrupts`, Rang NMI > SEGT > VI > NVI) und tritt über den PSA-Eintrag **SEGT** ein (Z8001: PSA-Basis + `0x22`: FCW, PC-Segment, PC-Offset).  `Z8000::setSEGT` ist der vorhandene Mechanismus der P8000-MMU, unverändert.
+* **Fehlerlatch:** der **erste** Verstoß seit der letzten Quittung wird festgehalten (Index, Offset, R/W, I/D, Grund); weitere ändern ihn nicht.  Nach der Quittung bleibt der Inhalt lesbar, bis der nächste Verstoß ihn überschreibt.
+* Der verletzende Befehl **läuft zu Ende** (Abtastung am Befehlsende, kein Abbruch mitten im Befehl).  Mehrzugriffsbefehle (`LDM`, `LDIR`) können mehrere unterdrückte Zugriffe haben; gemerkt wird der erste.
+* Die A5120.16 hatte `SEGT` fest H; mit Option treibt der Mapper den Pin.  Ohne Mapper wird er nicht angefasst.
+
+## 7. Reset, Save-State, Ereignisse
+
+* **RESET16:** Register und SEGT-Latch gelöscht (`EM::updateMode`, wie A33).  SRAMs und Fehlerlatch bleiben.  **Netz-Ein:** SRAMs = Muster, Fehlerlatch leer.
+* **Save-State:** bei Mapper trägt das **Variantenbyte Bit 7**; danach (nach dem EM1024-Zusatzbyte): Register, SEGT-Latch, Fehlerflags, Fehlerindex (u16), Fehleroffset (u16), Abbildungs-SRAM (8192), Schutz-SRAM (8192).
+  Ohne Mapper **bitgleich** zu vorher (EM064/EM256/EM1024); Blöcke der anderen Bestückung werden abgewiesen.  Beim Laden wird der `SEGT`-Pegel der CPU aus dem Latch wiederhergestellt.
+* **Ereignisse:** `MapperReg` (U8001-OUT ins Register), `MapperFehler` (Verstoß bzw. Quittung).  Der Zugriffs-Rückruf meldet unterdrückte Zugriffe mit `wirksam = false`; Tabellenfenster-Zugriffe werden nicht als Speicherzugriff gemeldet.
+
+## 8. Debugger
+
+* `dev em` (k1520dbg): Zeile **Mapper** mit Register (Kontext, MAPEN, PROTEN), SEGT-Zustand und Fehlerlatch (R/W, I/D, Index zerlegt, Offset, Ursache).
+* `dev emmap [Kontext] [all]`: dumpt die Einträge eines Kontexts (Vorgabe: der aktuelle); ohne `all` nur Abweichungen vom Anfangsmuster (`FF`/`00`).
+* Speicheransicht/Disassembler am U8001 nutzen `cellFor16` mit dem tatsächlichen N/S → im Normalbetrieb die abgebildete Zelle.  Das Tabellenfenster zeigen sie nicht (dafür `dev emmap`).
+
+## 9. Abweichungen von der Studie und Entscheidungen
+
+1. **Kein `MAPPRG`** (Vorgabe Projektinhaber): im Programmiermodus hätte jeder Systemschreibzugriff (Push, Call, Unterbrechungsrahmen) in die SRAMs gehen können.  Stattdessen Tabellenfenster Segmente 64..127 (§5); Register-Bit 5 reserviert.
+2. **Fenster unabhängig von MAPEN**, damit die Tabelle vor dem Einschalten gefüllt werden kann.  Folge: mit Option an und MAPEN = 0 ist das Verhalten nur für Systemzugriffe auf Segmente 64..127 anders als ohne Option.
+3. **SN4/SN5 ≠ 0 im Fenster** wie SN4 = SN5 = 0 behandelt (Spiegel); Segmente 16..63 im Systembetrieb ohne SN6 spiegeln unverändert auf `SN & 15`.
+4. **Kontext des Fensters = das Register** (kein Zusatzregister): Kernel setzt `CTX` des Ziel-Kontexts, schreibt, stellt zurück.
+5. **I/D im Fenster aus Offsetbit A11**, daher liegen I-Einträge im Fenster bei Seitenoffset ≥ 800H.  Der MUTOS-Kernel läuft nichtsegmentiert; für die Fensterzugriffe braucht er segmentierte Adressen (`<<64+s>>…`), also Assemblerhilfe im Kernel (M1).
+6. **Lesepfad** neu festgelegt (Studie offen): Port `%00C0..` mit Lesewahl AD2..AD1 (§3.2); kollidiert mit nichts (AD7 = AD6 = 1 las vorher nur Status-8, jetzt bei AD6 = 0).
+7. **Latch „erster Verstoß bis zur Quittung"** und **Quittung löscht SEGT** sind Modellannahmen; **RESET16 löscht den Fehlerlatch nicht**.
+8. **Speicher hinter dem Mapper** = DRAM-Modell der EM1024; Timing der Studie §4.8 nicht nachgebildet (ohne Wartetakt).
+
+## 10. Tests
+
+`EMMapper.*` (`tests/unit/cards/test_em_mapper.cpp`): Option aus/an, Dekodierung AD6, Reset, MAPEN = 0, Abbildung mit I/D-Trennung (Kontexte, Segmentweiche Modus 0), Systembetrieb nie abgebildet,
+Tabellenfenster Schreiben/Lesen (Stapel/Normalbetrieb/Segmente ohne SN6 unberührt, SN4/SN5, Option aus = Spiegelung), Schutz V/W/X mit SEGT/Latch/Quittung, U880-Fenster, Save-State, und ein Z8001-Programm
+(`Z8001_Normalbetrieb_CodeUndDatenGetrennt_SegtBeiSchreibschutz`): der System-Teil füllt die Tabelle über Segment 65 und springt per `IRET` in ein nichtsegmentiertes Normalprogramm, das Code
+von einer und Daten von einer anderen Seite holt, `LDR` auf die Code-Seite trifft und dann eine schreibgeschützte Seite beschreibt — der Segmenttrap kommt am Befehlsende, die Routine liest den Latch.
+CLI: `mutos8000_boot_em1024_mapper` (Original-MUTOS 8000 bootet mit Option an, `mem = 196608`).

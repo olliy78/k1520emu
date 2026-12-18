@@ -105,6 +105,10 @@ public:
         /// **Am Geraet gemessen (2026-09-29, `em16abl` G3): 4 Stapelzugriffe ⇒ 11.**
         /// Werte unter 8 sind nicht beschaltbar (A3 = H) und werden zu 8 angehoben.
         uint8_t   a53_vorlast = 11;
+        /// **Mapper** (Entwurf 52, Option der EM1024; bei EM064/EM256 ohne Wirkung): Abbildungs-SRAM
+        /// mit 4-KB-Seiten und optionalem Schutz im U8001-Pfad.  Aus (Vorgabe) ist die Karte
+        /// bitgleich der EM1024 ohne Mapper.
+        bool      mapper = false;
     };
 
     explicit EM(K1520Bus& bus);
@@ -174,8 +178,11 @@ public:
     const Z8000& u8001() const { return u8k_; }
     /// Segmentweiche A42: 0 = Segment aus A33 Bit 5/6, 1 = INSTR × N/S, 2 = SN0/SN1.
     uint8_t  segMode() const   { return (a33_ & 0x80) ? ((a33_ & 0x40) ? 2 : 1) : 0; }
-    /// DRAM-Zelle eines U8001-Speicherzyklus (Segmentweiche + Umschalter A41, §7.3/§7.5).
+    /// DRAM-Zelle eines U8001-Speicherzyklus (Segmentweiche + Umschalter A41, §7.3/§7.5),
+    /// mit Mapper: Normalbetrieb hinter der Abbildung (ohne Schutz, ohne Nebenwirkung).
     uint32_t cellFor16(const Z8kBusCycle& c) const;
+    /// Wie cellFor16, aber nur Segmentweiche + A41 (ohne Mapper).
+    uint32_t cellForSeg16(const Z8kBusCycle& c) const;
     uint8_t  a53() const       { return a53_; }       ///< Einzelbefehlszaehler A53
     /// NVI am U8001 = ¬QD von A53 (Pegel, Handbuch Abb. 8: A53/07 direkt an NVI).
     bool     nviLine() const   { return !(a53_ & 0x08); }
@@ -215,6 +222,8 @@ public:
         Reset16,        ///< RESET16 (value = neuer Pegel)
         Nvi,            ///< NVI-Anforderung aus A53 (value = neuer Pegel)
         Stop,           ///< STOP (PIO B3, value = neuer Pegel)
+        MapperReg,      ///< U8001 OUT ins Mapper-Register (addr = Port, value = Byte)
+        MapperFehler,   ///< Mapper: Verstoss, SEGT gesetzt (addr = Offset, value = SRAM-Index)
     };
     /**
      * @brief Ein Ereignis und wer es ausgeloest hat.
@@ -301,6 +310,34 @@ public:
      */
     void setInt16(bool level);
 
+    // ─── Mapper (Entwurf 52) ────────────────────────────────────────────────
+    /// Mapper-Register: Bit 0..3 Kontext, 4 MAPEN, 5 und 7 reserviert (lesen 0), 6 PROTEN.
+    static constexpr uint8_t kMapCtx = 0x0F, kMapEn = 0x10, kMapProt = 0x40, kMapMask = 0x5F;
+    /// Schutzbyte: Bit 0 V (gueltig), 1 W (beschreibbar), 2 X (Warnzone), 3..7 reserviert.
+    static constexpr uint8_t kProtV = 0x01, kProtW = 0x02, kProtX = 0x04;
+    /// Fehlerstatus (Lesewort an Port %00C0, oberes Byte).
+    static constexpr uint8_t kFltValid = 0x01,   ///< Latch gueltig (seit Netz-Ein mindestens ein Verstoss)
+                             kFltWrite = 0x02,   ///< Verstoss bei einem Schreibzugriff
+                             kFltInstr = 0x04,   ///< Programmraum (I), sonst Datenraum (D)
+                             kFltNoV   = 0x08,   ///< V = 0
+                             kFltNoW   = 0x10,   ///< Schreiben bei W = 0
+                             kFltWarn  = 0x20,   ///< X = 1 (Zugriff wurde ausgefuehrt)
+                             kFltSegt  = 0x40;   ///< SEGT steht an (noch nicht quittiert)
+    bool    mapperPresent() const { return map_present_; }
+    uint8_t mapperReg() const     { return map_reg_; }
+    bool    mapperEnabled() const { return map_present_ && (map_reg_ & kMapEn); }
+    uint8_t mapperEntry(unsigned index) const { return map_sram_.empty() ? 0 : map_sram_[index & 0x1FFF]; }
+    uint8_t mapperProt(unsigned index) const  { return prot_sram_.empty() ? 0 : prot_sram_[index & 0x1FFF]; }
+    /// Fehlerlatch: Status (kFlt*), Index (13 Bit) und Offset des ersten Verstosses seit der letzten Quittung.
+    uint8_t  mapperFaultStatus() const;
+    uint16_t mapperFaultIndex() const  { return flt_index_; }
+    uint16_t mapperFaultOffset() const { return flt_off_; }
+    bool     segtPending() const       { return segt_pending_; }
+    /// Index des Abbildungs-SRAM: Kontext(4) | I/D(1) | Segment(4) | A15..A12.
+    static unsigned mapperIndex(unsigned ctx, bool instr, unsigned seg, uint16_t off) {
+        return ((ctx & 15u) << 9) | (instr ? 0x100u : 0u) | ((seg & 15u) << 4) | (off >> 12);
+    }
+
     // ─── Zustand (Tests, Debugger, spaeter Oberflaeche) ───────────────────────
     const Config& config() const { return cfg_; }
     const Z80PIO& pio() const    { return pio_; }
@@ -351,6 +388,25 @@ private:
     /// RESET16/µI/STOP/BUSRQ an den U8001 legen.
     void pinsToCpu();
     // U8001-Busrueckrufe
+    /// Segmentnummer, die die Segmentweiche A42 liefert (4 Bit; Modus 0/1 nur 0..3).
+    uint32_t segment16(const Z8kBusCycle& c) const;
+    /// Mapper: gehoert der Zyklus in den Abbildungspfad (Option, MAPEN, Normalbetrieb, Speicherstatus 8..D)?
+    bool mapTranslates(const Z8kBusCycle& c) const {
+        return map_present_ && (map_reg_ & kMapEn) && !c.system && uint8_t(c.st) >= 8 && uint8_t(c.st) <= 0xD;
+    }
+    /// Tabellenfenster: Systembetrieb, Speicherzyklus mit SN6 = 1 (Segment 64..127) -> SRAMs statt Speicher.
+    bool mapWindow(const Z8kBusCycle& c) const {
+        return map_present_ && c.system && (c.seg & 0x40) && uint8_t(c.st) >= 8 && uint8_t(c.st) <= 0xD;
+    }
+    unsigned mapIndex(const Z8kBusCycle& c) const {
+        return mapperIndex(map_reg_ & kMapCtx, c.isInstructionFetch(), segment16(c), c.addr);
+    }
+    /// Zelle samt Schutzpruefung; false = Zugriff unterdrueckt.  Meldet Verstoesse (SEGT, Latch).
+    bool mapResolve(const Z8kBusCycle& c, bool write, uint32_t& cell);
+    uint16_t mapWinRead(const Z8kBusCycle& c) const;
+    void     mapWinWrite(const Z8kBusCycle& c, uint16_t v);
+    uint16_t mapperRead(const Z8kBusCycle& c);
+    void     mapperWrite(const Z8kBusCycle& c, uint16_t v);
     uint16_t read16(const Z8kBusCycle& c);
     uint16_t read16Io(const Z8kBusCycle& c);   ///< alles ausser Speicher
     void     write16(const Z8kBusCycle& c, uint16_t v);
@@ -412,4 +468,14 @@ private:
     /// inaktiv, A53 zaehlt jeden Stapelzugriff), die NVI-Quittung laedt A53 und haelt ihn
     /// geladen (Q10 = L), sofern Bit 3 dann 0 ist.  RESET16 wirkt auf beide nicht.
     bool    a54_zaehlt_ = false;
+
+    // Mapper (nur EM1024 mit Config::mapper)
+    bool    map_present_ = false;
+    uint8_t map_reg_     = 0;                  ///< RESET16 loescht
+    std::vector<uint8_t> map_sram_;            ///< 8192 Eintraege: physische 4-KB-Seite
+    std::vector<uint8_t> prot_sram_;           ///< 8192 Eintraege: V/W/X
+    bool     segt_pending_ = false;            ///< SEGT-Latch (bis zur Quittung Status 0100)
+    uint8_t  flt_flags_ = 0;                   ///< kFlt* ohne kFltSegt
+    uint16_t flt_index_ = 0;
+    uint16_t flt_off_   = 0;
 };
