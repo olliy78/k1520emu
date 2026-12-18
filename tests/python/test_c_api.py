@@ -969,3 +969,16 @@ def test_machine_with_em_after_power_on(variant, model):
         assert emu.em_leds()[1]
     finally:
         del emu
+
+
+def test_em1024_mapper_option():
+    """EM1024 mit Mapper (Entwurf 52): Option ueber den EM-Namen, k1520_em_variant bleibt "em1024"."""
+    from app.core_binding.k1520 import K1520Emulator
+    for name, mapper in (("em1024", False), ("em1024+mapper", True)):
+        emu = K1520Emulator(em=name)
+        try:
+            emu.power_on()
+            assert emu.em_variant() == "em1024"
+            assert emu.em_mapper() is mapper
+        finally:
+            del emu

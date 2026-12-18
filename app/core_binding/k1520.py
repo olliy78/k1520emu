@@ -822,6 +822,10 @@ _lib.k1520_raf_save.restype = ctypes.c_bool
 _lib.k1520_em_variant.argtypes = [K1520Handle]
 _lib.k1520_em_variant.restype = ctypes.c_char_p
 
+# k1520_em_mapper(K1520Handle) -> bool   (EM1024 mit Mapper, Entwurf 52)
+_lib.k1520_em_mapper.argtypes = [K1520Handle]
+_lib.k1520_em_mapper.restype = ctypes.c_bool
+
 # k1520_em_led_v1 / _v2 / k1520_em_mode16 (K1520Handle) -> bool
 _lib.k1520_em_led_v1.argtypes = [K1520Handle]
 _lib.k1520_em_led_v1.restype = ctypes.c_bool
@@ -1092,7 +1096,7 @@ A5120_KONFIG_WERTE = {
     "tastatur": ("k7637", "k7636"),
     "laderom": ("v09_2", "v09_1", "v06", "ul4"),
     "kassette": ("0", "1"),
-    "em": ("none", "em064", "em256", "em1024"),
+    "em": ("none", "em064", "em256", "em1024", "em1024+mapper"),
     # K3521.30 (N10b): "aus" oder die Startadresse als 4-stellige Hex-Zahl im 4-KB-Raster;
     # bis zu vier Basen mit '+' verbunden (N10h, a5120_konfig_text prueft jeden Teil).
     "k3521": ("aus",) + tuple(f"{i * 0x1000:04x}" for i in range(16)),
@@ -1473,7 +1477,8 @@ class K1520Emulator:
                 Bei ``machine="p8000-terminal"`` (Originalterminal ohne Rechner) die Schlüssel
                 von ``k1520_create_p8000_terminal``, z. B. ``{"rolle": "client", "port": 5001}``.
             em: Erweiterungsmodul des A5120.16 — ``None``/``"none"`` = ohne EM,
-                ``"em064"``, ``"em256"`` oder ``"em1024"`` (Neuentwicklung, 1 MB).  Nur am A5120 (sonst ValueError).
+                ``"em064"``, ``"em256"``, ``"em1024"`` (Neuentwicklung, 1 MB) oder ``"em1024+mapper"``
+                (EM1024 mit Seitenabbildung und Schutz, Entwurf 52).  Nur am A5120 (sonst ValueError).
             raf: RAM-Floppy — ``None``/``"none"`` = ohne, ``"raf128"``, ``"raf512"``
                 oder ``"raf2m"``; an jeder Maschine.  Wird direkt nach dem Anlegen
                 gesteckt (vor dem ersten Lauf); Fehler → ValueError.
@@ -3051,6 +3056,10 @@ class K1520Emulator:
         """Bestückung des Erweiterungsmoduls: "" (keins), "em064", "em256" oder "em1024"."""
         v = _lib.k1520_em_variant(self._handle)
         return v.decode("ascii") if v else ""
+
+    def em_mapper(self) -> bool:
+        """True, wenn die EM1024 mit Mapper bestückt ist (``em="em1024+mapper"``, Entwurf 52)."""
+        return bool(_lib.k1520_em_mapper(self._handle))
 
     def em_leds(self) -> tuple:
         """(V1, V2) der Steuerkarte: V1 = RAMEN, V2 = 8-Bit-Mode."""

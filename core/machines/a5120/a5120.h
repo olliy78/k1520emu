@@ -50,6 +50,8 @@ public:
         /// `none`: ohne EM ist die Maschine bitgleich der A5120 von vorher.
         enum class Em { none, em064, em256, em1024 /* Neuentwicklung */ };
         Em em = Em::none;
+        /// Mapper (Seitenabbildung mit Schutz, Entwurf 52) auf der EM1024; sonst ohne Wirkung.
+        bool em_mapper = false;
         /// Leseadresse des Attributspeichers A22 (EM::A22Lesart).  Vorgabe = belegte
         /// Lesart (Scan 9005/2); die Handbuchlesart nur als Gegenprobe (G1-Test).
         EM::A22Lesart em_a22_lesart = EM::A22Lesart::ZyklusAdresse;
