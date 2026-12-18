@@ -92,7 +92,7 @@ void EM::powerOn() {
     if (map_present_) {
         std::fill(map_sram_.begin(), map_sram_.end(), kMapPowerOn);
         std::fill(prot_sram_.begin(), prot_sram_.end(), kProtPowerOn);
-        flt_flags_ = 0; flt_index_ = 0; flt_off_ = 0;
+        flt_word_ = 0;
     }
     reset();
 }
@@ -407,30 +407,23 @@ uint32_t EM::cellFor16(const Z8kBusCycle& c) const {
 }
 
 // ─── Mapper (Entwurf 52) ─────────────────────────────────────────────────────
-uint8_t EM::mapperFaultStatus() const {
-    return uint8_t(flt_flags_ | (segt_pending_ ? kFltSegt : 0));
-}
-
 bool EM::mapResolve(const Z8kBusCycle& c, bool write, uint32_t& cell) {
     const unsigned idx = mapIndex(c);
     cell = ((uint32_t(map_sram_[idx]) << 12) | (c.addr & 0x0FFFu)) % uint32_t(dram_.size());
     if (!(map_reg_ & kMapProt)) return true;
     const uint8_t pr = prot_sram_[idx];
-    uint8_t f = 0;
-    bool block = false;
-    if (!(pr & kProtV))              { f |= kFltNoV; block = true; }
-    else if (write && !(pr & kProtW)) { f |= kFltNoW; block = true; }
-    else if (pr & kProtX)            { f |= kFltWarn; }
-    if (!f) return true;
-    if (!segt_pending_) {                        // erster Verstoss bis zur Quittung gewinnt
-        flt_flags_ = uint8_t(f | kFltValid | (write ? kFltWrite : 0) | (c.isInstructionFetch() ? kFltInstr : 0));
-        flt_index_ = uint16_t(idx);
-        flt_off_   = c.addr;
-        segt_pending_ = true;
-        u8k_.setSEGT(true);
-        emit(Ereignis::MapperFehler, c.addr, uint16_t(idx), true);
-        LOG_DEBUG("EM", "Mapper: SEGT idx=%04X off=%04X flags=%02X", idx, c.addr, flt_flags_);
-    }
+    const bool block = !(pr & kProtV) || (write && !(pr & kProtW));
+    if (!block && !(pr & kProtX)) return true;
+    // Fehlerlatch (2 x 574 auf der Platine): der LETZTE Verstoss vor der Quittung steht darin.
+    flt_word_ = uint16_t(((idx >> 4) & 15u) << 4 | (c.addr >> 12)            // Segment, A15..A12
+                       | 0x0100u | (write ? 0 : 0x0200u)                      // Bit 8 = 1, Bit 9 = R/W (1 = Lesen)
+                       | (c.isInstructionFetch() ? 0x0400u : 0)               // Bit 10 = I
+                       | ((pr & kProtV) ? 0x0800u : 0) | ((pr & kProtW) ? 0x1000u : 0)
+                       | ((pr & kProtX) ? 0x2000u : 0));                      // Bit 11..13 = PV, PW, PX
+    segt_pending_ = true;
+    u8k_.setSEGT(true);
+    emit(Ereignis::MapperFehler, c.addr, uint16_t(idx), true);
+    LOG_DEBUG("EM", "Mapper: SEGT idx=%04X off=%04X word=%04X", idx, c.addr, flt_word_);
     return !block;
 }
 
@@ -448,15 +441,8 @@ void EM::mapWinWrite(const Z8kBusCycle& c, uint16_t v) {
     else                 map_sram_[idx] = uint8_t(v >> 8);
 }
 
-uint16_t EM::mapperRead(const Z8kBusCycle& c) {
-    // Lesewahl AD2..AD1 (nur Lesen; Schreiben ignoriert sie): 0 Register + Status, 1 Fehleroffset,
-    // 2 Fehlerindex, 3 nicht belegt.
-    switch ((c.addr >> 1) & 3) {
-        case 0:  return uint16_t((mapperFaultStatus() << 8) | map_reg_);
-        case 1:  return flt_off_;
-        case 2:  return flt_index_;
-        default: return 0xFFFF;
-    }
+uint16_t EM::mapperRead(const Z8kBusCycle&) {
+    return flt_word_;                            // SIN, jede Portadresse: nur das Fehlerwort
 }
 
 void EM::mapperWrite(const Z8kBusCycle& c, uint16_t v) {
@@ -656,8 +642,7 @@ void EM::serialize(std::vector<uint8_t>& o) const {
     put(o, u8k_.runState());
     if (cfg_.variante == Variante::EM1024) put(o, segx_);   // nur die Neuentwicklung; EM064/256 bitgleich
     if (map_present_) {                                      // Mapper: Register, Latches, beide SRAMs
-        put(o, map_reg_); put(o, uint8_t(segt_pending_)); put(o, flt_flags_);
-        put(o, flt_index_); put(o, flt_off_);
+        put(o, map_reg_); put(o, uint8_t(segt_pending_)); put(o, flt_word_);
         o.insert(o.end(), map_sram_.begin(), map_sram_.end());
         o.insert(o.end(), prot_sram_.begin(), prot_sram_.end());
     }
@@ -692,12 +677,11 @@ bool EM::deserialize(const uint8_t*& p, const uint8_t* end) {
         return false;
     uint8_t segx = 0;
     if (cfg_.variante == Variante::EM1024 && !get(q, end, segx)) return false;
-    uint8_t mreg = 0, mseg = 0, mflags = 0;
-    uint16_t mindex = 0, moff = 0;
+    uint8_t mreg = 0, mseg = 0;
+    uint16_t mword = 0;
     const uint8_t *msram = nullptr, *mprot = nullptr;
     if (map_present_) {
-        if (!get(q, end, mreg) || !get(q, end, mseg) || !get(q, end, mflags) ||
-            !get(q, end, mindex) || !get(q, end, moff) || size_t(end - q) < 2u * kMapEntries) return false;
+        if (!get(q, end, mreg) || !get(q, end, mseg) || !get(q, end, mword) || size_t(end - q) < 2u * kMapEntries) return false;
         msram = q; q += kMapEntries;
         mprot = q; q += kMapEntries;
     }
@@ -713,8 +697,7 @@ bool EM::deserialize(const uint8_t*& p, const uint8_t* end) {
     guthaben_ = guthaben;
     segx_ = segx & 0x03;
     if (map_present_) {
-        map_reg_ = mreg & kMapMask; segt_pending_ = mseg != 0; flt_flags_ = mflags;
-        flt_index_ = mindex & 0x1FFF; flt_off_ = moff;
+        map_reg_ = mreg & kMapMask; segt_pending_ = mseg != 0; flt_word_ = mword;
         std::memcpy(map_sram_.data(), msram, kMapEntries);
         std::memcpy(prot_sram_.data(), mprot, kMapEntries);
     }

@@ -4513,17 +4513,13 @@ int main(int argc, char** argv){
                     if (em->config().variante==EM::Variante::EM1024)
                         fprintf(stderr,"  Zusatzlatch MODADR+8: SG3P:SG2P=%u (Fenster-Segment = %u)\n", em->segmentX(), em->segment()|(em->segmentX()<<2));
                     if (em->mapperPresent()){   // Entwurf 52: Seitenabbildung + Schutz
-                        const uint8_t mr=em->mapperReg(), fs=em->mapperFaultStatus();
+                        const uint8_t mr=em->mapperReg(); const unsigned fw=em->mapperFaultWord();
                         fprintf(stderr,"  Mapper (Spezial-E/A): Reg=%02X  Kontext=%u MAPEN=%d PROTEN=%d  SEGT=%d\n",
                                 mr, mr&15, (mr>>4)&1, (mr>>6)&1, em->segtPending());
-                        if (fs&EM::kFltValid)
-                            fprintf(stderr,"    Fehlerlatch: %s %s idx=%04X (Kontext %u, %s, Seg %u, Seite %X) Offset=%04X  %s%s%s%s\n",
-                                    (fs&EM::kFltWrite)?"Schreiben":"Lesen", (fs&EM::kFltInstr)?"I":"D",
-                                    em->mapperFaultIndex(), (em->mapperFaultIndex()>>9)&15, (em->mapperFaultIndex()&0x100)?"I":"D",
-                                    (em->mapperFaultIndex()>>4)&15, em->mapperFaultIndex()&15, em->mapperFaultOffset(),
-                                    (fs&EM::kFltNoV)?"V=0 ":"", (fs&EM::kFltNoW)?"W=0 ":"", (fs&EM::kFltWarn)?"X=1 ":"",
-                                    (fs&EM::kFltSegt)?"(SEGT ansteht)":"(quittiert)");
-                        else fprintf(stderr,"    Fehlerlatch: leer\n");
+                        if (fw) fprintf(stderr,"    Fehlerwort %04X (letzter Verstoss): %s %s Seg %u Seite %X  PV=%u PW=%u PX=%u\n",
+                                fw, (fw&0x200)?"Lesen":"Schreiben", (fw&0x400)?"I":"D", (fw>>4)&15, fw&15,
+                                (fw>>11)&1, (fw>>12)&1, (fw>>13)&1);
+                        else fprintf(stderr,"    Fehlerwort 0000 (noch kein Verstoss)\n");
                         fprintf(stderr,"    (dev emmap [Kontext] [all]: Eintraege dumpen)\n");
                     }
                     fprintf(stderr,"  PIO B: SG=%u RAMEN=%d STOP=%d RESET16=%d TRQ8=%d PR=%d /PE=%d\n",

@@ -121,7 +121,7 @@ TEST(EMMapper, OptionNurAmEM1024) {
  * @brief Mit Mapper: Standard-E/A (Status 2, AD7 = 1) schreibt A33/A35 EXAKT wie bisher, auch bei AD6 = 1;
  *   das Mapper-Register liegt im Spezial-E/A (Status 3, jede Portadresse, nur Schreiben dekodiert AD0..7;
  *   Bits 5 und 7 reserviert).  Standard-E/A beruehrt den Mapper nie, Spezial-E/A nie A33/A35.
- *   Lesen (SIN): Lesewahl nach AD2..AD1 des Ports.
+ *   Lesen (SIN, jede Adresse): nur das Fehlerwort.
  */
 TEST(EMMapper, IODekodierung_SpezialEA) {
     Rig r;
@@ -146,8 +146,8 @@ TEST(EMMapper, IODekodierung_SpezialEA) {
     // Lesen: Standard-E/A weiter Status-8 (AD7); Spezial-E/A liefert Register/Latch.
     r.bus.ioWrite(0xAC, 0x5C);
     EXPECT_EQ(r.ioRd(0x00C0) >> 8, 0x5C);
-    EXPECT_EQ(r.sioRd(0x0000) & 0xFF, 0x01);      // Register in AD0-7, Status in AD8-15
-    EXPECT_EQ(r.sioRd(0x0006), 0xFFFF);           // Lesewahl 3 nicht belegt
+    // SIN: jede Adresse liefert dasselbe Wort, das Fehlerlatch (kein Register-Ruecklesen, keine Lesewahl).
+    for (uint16_t a : {0x0000, 0x0002, 0x0004, 0x0006, 0x1234, 0xFFFF}) EXPECT_EQ(r.sioRd(a), 0x0000) << a;
 }
 
 /**
@@ -174,10 +174,10 @@ TEST(EMMapper, Reset16_LoeschtRegisterNichtSram) {
     EXPECT_FALSE(r.em.u8001().segtLine());
     EXPECT_EQ(r.em.mapperEntry(idx), 0x30);                         // SRAM bleibt
     EXPECT_EQ(r.em.mapperProt(idx), EM::kProtV | EM::kProtW);
-    EXPECT_TRUE(r.em.mapperFaultStatus() & EM::kFltValid);          // Latch bleibt lesbar
+    EXPECT_EQ(r.em.mapperFaultWord(), 0x0911);                      // Latch bleibt (RESET16 loescht ihn nicht)
     r.em.powerOn();                                                 // Netz-Ein: Muster
     EXPECT_EQ(r.em.mapperEntry(idx), 0xFF);
-    EXPECT_EQ(r.em.mapperFaultStatus(), 0);
+    EXPECT_EQ(r.em.mapperFaultWord(), 0);
 }
 
 // ─── Abbildung ───────────────────────────────────────────────────────────────
@@ -362,44 +362,40 @@ TEST(EMMapper, Schutz_V_W_X_SegtUndLatch) {
     EXPECT_EQ(r.w(0x31002), 0xFFFF);                                        // nicht geschrieben
     EXPECT_TRUE(r.em.segtPending());
     EXPECT_TRUE(r.em.u8001().segtLine());
-    const uint8_t fs = r.em.mapperFaultStatus();
-    EXPECT_EQ(fs, EM::kFltValid | EM::kFltWrite | EM::kFltNoW | EM::kFltSegt);
-    EXPECT_EQ(r.em.mapperFaultOffset(), 0x1002);
-    EXPECT_EQ(r.em.mapperFaultIndex(), EM::mapperIndex(1, false, 1, 0x1000));
-    // Weiterer Verstoss vor der Quittung: der erste bleibt im Latch.
-    EXPECT_EQ(r.rd(Z8kStatus::MemData, false, 1, 0x2004), 0xFFFF);          // V = 0: Lesen liefert FFFFH
-    EXPECT_EQ(r.em.mapperFaultOffset(), 0x1002);
+    // Fehlerwort: unten Segment<<4 | A15..A12, oben Bit 8 = 1, 9 = R/W (1 = Lesen), 10 = I, 11..13 = PV PW PX.
+    EXPECT_EQ(r.em.mapperFaultWord(), 0x0911);                              // Schreiben, D, PV = 1, PW = 0, Seg 1, Seite 1
+    EXPECT_EQ(r.sioRd(0x0000), 0x0911);
+    EXPECT_EQ(r.sioRd(0x7776), 0x0911);                                     // jede Adresse
+    // Weiterer Verstoss vor der Quittung: der LETZTE gewinnt.
+    EXPECT_EQ(r.rd(Z8kStatus::MemData, false, 1, 0x2004), 0xFFFF);          // V = 0: Lesen liefert FFFFH (auf der Platine undefiniert)
+    EXPECT_EQ(r.em.mapperFaultWord(), 0x0312);                              // Lesen, PV = PW = PX = 0, Seite 2
+    EXPECT_TRUE(r.em.segtPending());
     // Quittung (Status 0100) nimmt SEGT zurueck, Latch bleibt lesbar.
     EXPECT_EQ(r.rd(Z8kStatus::SegTrapAck, true, 0, 0), 0xFFFF);
     EXPECT_FALSE(r.em.segtPending());
     EXPECT_FALSE(r.em.u8001().segtLine());
-    EXPECT_EQ(r.em.mapperFaultStatus(), EM::kFltValid | EM::kFltWrite | EM::kFltNoW);
-    // V = 0, Schreiben: nicht ausgefuehrt; Latch neu.
+    EXPECT_EQ(r.em.mapperFaultWord(), 0x0312);
+    // V = 0, Schreiben: nicht ausgefuehrt.
     r.wr(Z8kStatus::MemData, false, 1, 0x2000, 0x5555);
     EXPECT_EQ(r.w(0x32000), 0x1032);
-    EXPECT_EQ(r.em.mapperFaultStatus(), EM::kFltValid | EM::kFltWrite | EM::kFltNoV | EM::kFltSegt);
-    EXPECT_EQ(r.em.mapperFaultOffset(), 0x2000);
+    EXPECT_EQ(r.em.mapperFaultWord(), 0x0112);
     r.rd(Z8kStatus::SegTrapAck, true, 0, 0);
-    // V = 0, Lesen (Programm): FFFFH, Latch zeigt I und Lesen.
-    EXPECT_EQ(r.rd(Z8kStatus::MemInstrFirst, false, 1, 0x0000), 0x1034);    // I-Seite 0: nur lesbar, ok
+    // Programm-Seite, nur lesbar: Befehlsholen ok, Schreiben (I) verletzt W.
+    EXPECT_EQ(r.rd(Z8kStatus::MemInstrFirst, false, 1, 0x0000), 0x1034);
     EXPECT_FALSE(r.em.segtPending());
-    r.wr(Z8kStatus::MemInstr, false, 1, 0x0000, 0x1111);                    // Schreiben auf Code: W = 0
+    r.wr(Z8kStatus::MemInstr, false, 1, 0x0000, 0x1111);
     EXPECT_EQ(r.w(0x34000), 0x1034);
-    EXPECT_TRUE(r.em.mapperFaultStatus() & EM::kFltInstr);
+    EXPECT_EQ(r.em.mapperFaultWord(), 0x0D10);                              // Schreiben, I, PV
     r.rd(Z8kStatus::SegTrapAck, true, 0, 0);
     // X = 1: ausgefuehrt und SEGT.
     r.wr(Z8kStatus::MemData, false, 1, 0x3000, 0x2468);
     EXPECT_EQ(r.w(0x33000), 0x2468);
     EXPECT_TRUE(r.em.segtPending());
-    EXPECT_EQ(r.em.mapperFaultStatus(), EM::kFltValid | EM::kFltWrite | EM::kFltWarn | EM::kFltSegt);
+    EXPECT_EQ(r.em.mapperFaultWord(), 0x3913);                              // PV PW PX
     r.rd(Z8kStatus::SegTrapAck, true, 0, 0);
     EXPECT_EQ(r.rd(Z8kStatus::MemData, false, 1, 0x3000), 0x2468);          // Lesen in der Warnzone: Wert + SEGT
     EXPECT_TRUE(r.em.segtPending());
-    EXPECT_EQ(r.em.mapperFaultStatus() & EM::kFltWrite, 0);
-    // Lesewege des Latches ueber E/A.
-    EXPECT_EQ(r.sioRd(0x0000), uint16_t(((EM::kFltValid | EM::kFltWarn | EM::kFltSegt) << 8) | (EN | PROT | 1)));
-    EXPECT_EQ(r.sioRd(0x0002), 0x3000);
-    EXPECT_EQ(r.sioRd(0x0004), EM::mapperIndex(1, false, 1, 0x3000));
+    EXPECT_EQ(r.em.mapperFaultWord(), 0x3B13);
 }
 
 /**
@@ -450,9 +446,8 @@ TEST(EMMapper, SaveState_Rundlauf_UndAbweisung) {
     EXPECT_EQ(b.em.mapperReg(), uint8_t(EN | PROT | 9));
     EXPECT_TRUE(b.em.segtPending());
     EXPECT_TRUE(b.em.u8001().segtLine());                                   // Pegel aus dem Latch wiederhergestellt
-    EXPECT_EQ(b.em.mapperFaultStatus(), r.em.mapperFaultStatus());
-    EXPECT_EQ(b.em.mapperFaultOffset(), 0xC123);
-    EXPECT_EQ(b.em.mapperFaultIndex(), EM::mapperIndex(9, false, 3, 0xC123));
+    EXPECT_EQ(b.em.mapperFaultWord(), r.em.mapperFaultWord());
+    EXPECT_EQ(b.em.mapperFaultWord(), 0x093C);                              // Schreiben, D, PV, Seg 3, Seite C
     EXPECT_EQ(b.em.mapperEntry(EM::mapperIndex(9, true, 3, 0xC000)), 0x7E);
     EXPECT_EQ(b.em.mapperProt(EM::mapperIndex(9, true, 3, 0xC000)), 0x07);
     EXPECT_EQ(b.em.mapperEntry(EM::mapperIndex(9, false, 3, 0xC000)), 0x7F);
@@ -462,7 +457,7 @@ TEST(EMMapper, SaveState_Rundlauf_UndAbweisung) {
     EXPECT_FALSE(ohne.em.deserialize(p, blob.data() + blob.size()));
     std::vector<uint8_t> blob0;
     ohne.em.serialize(blob0);
-    EXPECT_EQ(blob.size(), blob0.size() + 7 + 2 * 8192);                    // Register, SEGT, Flags, Index, Offset + 2 SRAMs
+    EXPECT_EQ(blob.size(), blob0.size() + 4 + 2 * 8192);                    // Register, SEGT, Fehlerwort (u16) + 2 SRAMs
     p = blob0.data();
     EXPECT_FALSE(b.em.deserialize(p, blob0.data() + blob0.size()));
 }
@@ -510,8 +505,7 @@ TEST(EMMapper, Z8001_Normalbetrieb_CodeUndDatenGetrennt_SegtBeiSchreibschutz) {
         // Segmenttrap-Routine: Fehlerlatch lesen, Mapper aus, anhalten.
         "  ORG <<0>>%0300\n"
         "  SIN R3,%0000\n  LD <<0>>%0080,R3\n"
-        "  SIN R3,%0002\n  LD <<0>>%0082,R3\n"
-        "  SIN R3,%0004\n  LD <<0>>%0084,R3\n"
+        "  SIN R3,%7776\n  LD <<0>>%0082,R3\n"
         "  LD R0,#%0000\n  SOUT %0000,R0\n"
         "  HALT\n"
         "  ORG <<0>>%0400+%22\n  DW %C000,%0000,%0300\n";    // PSA SEGT (Z8001: Eintrag * 2 + 2)
@@ -551,9 +545,33 @@ TEST(EMMapper, Z8001_Normalbetrieb_CodeUndDatenGetrennt_SegtBeiSchreibschutz) {
     EXPECT_EQ(r.w(0x31000), 0xEEEE);                          // Schreiben unterdrueckt
     // Fehlerlatch aus der Trap-Routine: Schreiben, W = 0, SEGT anstehend beim ersten Lesen.
     // (Die CPU quittiert vor der Routine: SEGT ist beim Lesen schon zurueckgenommen.)
-    EXPECT_EQ(r.w(0x0080), uint16_t(((EM::kFltValid | EM::kFltWrite | EM::kFltNoW) << 8) | 0x51));
-    EXPECT_EQ(r.w(0x0082), 0x1000);
-    EXPECT_EQ(r.w(0x0084), EM::mapperIndex(1, false, 1, 0x1000));
+    EXPECT_EQ(r.w(0x0080), 0x0911);
+    EXPECT_EQ(r.w(0x0082), 0x0911);                                          // andere Portadresse, dasselbe Wort
     EXPECT_FALSE(r.em.u8001().segtLine());
     EXPECT_EQ(r.em.u8001().lastException().kind, Z8kException::SegmentTrap);
+}
+
+/**
+ * @test EMMapper/SinSout_ImNormalbetrieb_PrivilegierterBefehlstrap
+ * @brief SOUT und SIN sind privilegiert: im Normalbetrieb loesen sie den Privileged-Instruction-Trap aus
+ *   und aendern das Mapper-Register nicht.
+ */
+TEST(EMMapper, SinSout_ImNormalbetrieb_PrivilegierterBefehlstrap) {
+    Rig r(cfgMapper(), false);
+    std::string sys = std::string(kKopf) +
+        "  LD R0,#%00C0\n  OUT %0080,R0\n"
+        "  LD R0,#%0003\n  SOUT %0000,R0\n"                     // Kontext 3
+        "  LDL RR2,#<<1>>%0000\n  LD R4,#%0000\n  LD R5,#%0000\n"
+        "  PUSHL @RR14,RR2\n  PUSH @RR14,R4\n  PUSH @RR14,R5\n  IRET\n"
+        "  ORG <<0>>%0300\n  LD R3,#%1111\n  LD <<0>>%0080,R3\n  HALT\n"
+        "  ORG <<0>>%0400+%12\n  DW %C000,%0000,%0300\n";           // PSA PRIV (Z8001: %08 * 2 + 2)
+    ladeAssembler(r, sys, true, 0, 0);
+    ladeAssembler(r, "  NONSEG\n  ORG %0000\n  LD R0,#%0010\n  SOUT %0000,R0\n  SIN R1,%0000\n  HALT\n", false, 0x10000, 0);
+    r.setW(0x00002, 0xC000); r.setW(0x00004, 0x0000); r.setW(0x00006, 0x0100);
+    r.portB(N_TRQ8 | N_STOP);
+    for (int i = 0; i < 3000 && !r.em.u8001().halted(); ++i) { r.em.onU880M1(); r.em.advance(8); }
+    ASSERT_TRUE(r.em.u8001().halted());
+    EXPECT_EQ(r.em.u8001().lastException().kind, Z8kException::Privileged);
+    EXPECT_EQ(r.w(0x0080), 0x1111);                                          // Trap-Routine lief
+    EXPECT_EQ(r.em.mapperReg(), 0x03);                                       // SOUT im Normalbetrieb ohne Wirkung
 }

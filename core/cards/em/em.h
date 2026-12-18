@@ -315,23 +315,15 @@ public:
     static constexpr uint8_t kMapCtx = 0x0F, kMapEn = 0x10, kMapProt = 0x40, kMapMask = 0x5F;
     /// Schutzbyte: Bit 0 V (gueltig), 1 W (beschreibbar), 2 X (Warnzone), 3..7 reserviert.
     static constexpr uint8_t kProtV = 0x01, kProtW = 0x02, kProtX = 0x04;
-    /// Fehlerstatus (Lesewort per SIN, Lesewahl 0, oberes Byte).
-    static constexpr uint8_t kFltValid = 0x01,   ///< Latch gueltig (seit Netz-Ein mindestens ein Verstoss)
-                             kFltWrite = 0x02,   ///< Verstoss bei einem Schreibzugriff
-                             kFltInstr = 0x04,   ///< Programmraum (I), sonst Datenraum (D)
-                             kFltNoV   = 0x08,   ///< V = 0
-                             kFltNoW   = 0x10,   ///< Schreiben bei W = 0
-                             kFltWarn  = 0x20,   ///< X = 1 (Zugriff wurde ausgefuehrt)
-                             kFltSegt  = 0x40;   ///< SEGT steht an (noch nicht quittiert)
     bool    mapperPresent() const { return map_present_; }
     uint8_t mapperReg() const     { return map_reg_; }
     bool    mapperEnabled() const { return map_present_ && (map_reg_ & kMapEn); }
     uint8_t mapperEntry(unsigned index) const { return map_sram_.empty() ? 0 : map_sram_[index & 0x1FFF]; }
     uint8_t mapperProt(unsigned index) const  { return prot_sram_.empty() ? 0 : prot_sram_[index & 0x1FFF]; }
-    /// Fehlerlatch: Status (kFlt*), Index (13 Bit) und Offset des ersten Verstosses seit der letzten Quittung.
-    uint8_t  mapperFaultStatus() const;
-    uint16_t mapperFaultIndex() const  { return flt_index_; }
-    uint16_t mapperFaultOffset() const { return flt_off_; }
+    /// Fehlerwort (SIN, jede Portadresse): unteres Byte = Segment << 4 | A15..A12; oberes Byte: Bit 8 = 1,
+    /// Bit 9 = R/W (1 = Lesen), Bit 10 = I (Programmraum), Bit 11..13 = PV, PW, PX der Eintrags, Bit 14/15 = 0.
+    /// Der LETZTE Verstoss gewinnt; vor dem ersten nach Netz-Ein 0 (auf der Platine undefiniert).
+    uint16_t mapperFaultWord() const   { return flt_word_; }
     bool     segtPending() const       { return segt_pending_; }
     /// Index des Abbildungs-SRAM: Kontext(4) | I/D(1) | Segment(4) | A15..A12.
     static unsigned mapperIndex(unsigned ctx, bool instr, unsigned seg, uint16_t off) {
@@ -475,7 +467,5 @@ private:
     std::vector<uint8_t> map_sram_;            ///< 8192 Eintraege: physische 4-KB-Seite
     std::vector<uint8_t> prot_sram_;           ///< 8192 Eintraege: V/W/X
     bool     segt_pending_ = false;            ///< SEGT-Latch (bis zur Quittung Status 0100)
-    uint8_t  flt_flags_ = 0;                   ///< kFlt* ohne kFltSegt
-    uint16_t flt_index_ = 0;
-    uint16_t flt_off_   = 0;
+    uint16_t flt_word_  = 0;                   ///< Fehlerlatch (2 x 574)
 };
