@@ -413,7 +413,9 @@ bool EM::mapResolve(const Z8kBusCycle& c, bool write, uint32_t& cell) {
     if (!(map_reg_ & kMapProt)) return true;
     const uint8_t pr = prot_sram_[idx];
     const bool block = !(pr & kProtV) || (write && !(pr & kProtW));
-    if (!block && !(pr & kProtX)) return true;
+    // Ausloeser = BAD | (PX & !SEGT_ansteht): eine reine X-Warnung laedt das Latch nur, wenn noch keine
+    // SEGT ansteht; ein gesperrter Zugriff laedt es immer (der letzte gesperrte gewinnt).
+    if (!block && (!(pr & kProtX) || segt_pending_)) return true;
     // Fehlerlatch (2 x 574 auf der Platine): der LETZTE Verstoss vor der Quittung steht darin.
     flt_word_ = uint16_t(((idx >> 4) & 15u) << 4 | (c.addr >> 12)            // Segment, A15..A12
                        | 0x0100u | (write ? 0 : 0x0200u)                      // Bit 8 = 1, Bit 9 = R/W (1 = Lesen)

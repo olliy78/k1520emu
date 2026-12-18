@@ -552,6 +552,29 @@ TEST(EMMapper, Z8001_Normalbetrieb_CodeUndDatenGetrennt_SegtBeiSchreibschutz) {
 }
 
 /**
+ * @test EMMapper/Schutz_XWarnung_UeberschreibtGesperrtenNicht
+ * @brief Eine reine X-Warnung laedt das Fehlerlatch nur ohne anstehende SEGT; ein gesperrter Zugriff
+ *   laedt es immer.
+ */
+TEST(EMMapper, Schutz_XWarnung_UeberschreibtGesperrtenNicht) {
+    Rig r;
+    r.prog(1, false, 1, 1, 0x31, EM::kProtV);                               // nur lesbar
+    r.prog(1, false, 1, 3, 0x33, EM::kProtV | EM::kProtW | EM::kProtX);     // Warnzone
+    r.mapReg(uint8_t(EN | PROT | 1));
+    r.wr(Z8kStatus::MemData, false, 1, 0x1000, 1);                          // gesperrt
+    ASSERT_EQ(r.em.mapperFaultWord(), 0x0911);
+    r.wr(Z8kStatus::MemData, false, 1, 0x3000, 2);                          // X-Warnung bei anstehender SEGT
+    EXPECT_EQ(r.w(0x33000), 0x0002);                                        // ausgefuehrt
+    EXPECT_EQ(r.em.mapperFaultWord(), 0x0911);                              // Latch unveraendert
+    r.rd(Z8kStatus::SegTrapAck, true, 0, 0);
+    r.wr(Z8kStatus::MemData, false, 1, 0x3000, 3);                          // X-Warnung zuerst
+    EXPECT_EQ(r.em.mapperFaultWord(), 0x3913);
+    r.wr(Z8kStatus::MemData, false, 1, 0x1000, 1);                          // dann gesperrt: gewinnt
+    EXPECT_EQ(r.em.mapperFaultWord(), 0x0911);
+    EXPECT_TRUE(r.em.segtPending());
+}
+
+/**
  * @test EMMapper/SinSout_ImNormalbetrieb_PrivilegierterBefehlstrap
  * @brief SOUT und SIN sind privilegiert: im Normalbetrieb loesen sie den Privileged-Instruction-Trap aus
  *   und aendern das Mapper-Register nicht.
