@@ -62,7 +62,9 @@ struct Rig {
     }
     void io(uint16_t port, uint16_t v) { wr(Z8kStatus::Io, true, 0, port, v); }
     uint16_t ioRd(uint16_t port) { return rd(Z8kStatus::Io, true, 0, port); }
-    void mapReg(uint8_t v) { io(kPortMap, v); }
+    void sio(uint16_t port, uint16_t v) { wr(Z8kStatus::SpecialIo, true, 0, port, v); }
+    uint16_t sioRd(uint16_t port) { return rd(Z8kStatus::SpecialIo, true, 0, port); }
+    void mapReg(uint8_t v) { sio(0x0000, v); }
 
     /// Eintrag programmieren: Systembetrieb, Wortschreiben ins Tabellenfenster <<64+seg>>(page<<12 | instr<<11);
     /// der Kontext kommt aus dem Register (danach wiederhergestellt).
@@ -90,6 +92,8 @@ TEST(EMMapper, OptionAus_PortC0SchreibtA33UndA35) {
     Rig r(cfgMapper(false));
     EXPECT_FALSE(r.em.mapperPresent());
     r.io(kPortMap, 0x5AD0);
+    r.sio(0x0000, 0x0010);                        // Spezial-E/A: nicht dekodiert
+    EXPECT_EQ(r.em.steuer16(), 0xD0);
     EXPECT_EQ(r.em.steuer16(), 0xD0);
     EXPECT_EQ(r.em.status16(), 0x5A);
     EXPECT_EQ(r.em.mapperReg(), 0);
@@ -113,31 +117,37 @@ TEST(EMMapper, OptionNurAmEM1024) {
 }
 
 /**
- * @test EMMapper/IODekodierung_AD6_MitOption
- * @brief Mit Mapper: AD7 = 1, AD6 = 0 -> A33/A35 (wie bisher), AD7 = AD6 = 1 -> Mapper-Register
- *   (alle Ports %00C0..%00FF, auch %FFC0).  AD7 = 0 bleibt unbelegt.  Bits 5 und 7 sind reserviert.
+ * @test EMMapper/IODekodierung_SpezialEA
+ * @brief Mit Mapper: Standard-E/A (Status 2, AD7 = 1) schreibt A33/A35 EXAKT wie bisher, auch bei AD6 = 1;
+ *   das Mapper-Register liegt im Spezial-E/A (Status 3, jede Portadresse, nur Schreiben dekodiert AD0..7;
+ *   Bits 5 und 7 reserviert).  Standard-E/A beruehrt den Mapper nie, Spezial-E/A nie A33/A35.
+ *   Lesen (SIN): Lesewahl nach AD2..AD1 des Ports.
  */
-TEST(EMMapper, IODekodierung_AD6_MitOption) {
+TEST(EMMapper, IODekodierung_SpezialEA) {
     Rig r;
-    r.io(kPortA33, 0x4AA0);
+    r.io(0x00C0, 0x4AA0);                         // Standard-E/A mit AD7 = AD6 = 1: A33/A35 wie bisher
     EXPECT_EQ(r.em.steuer16(), 0xA0);
     EXPECT_EQ(r.em.status16(), 0x4A);
     EXPECT_EQ(r.em.mapperReg(), 0);
-    r.io(0x0081, 0x00C0);                         // A33 zurueck auf Modus 2 (Byte-Port ungerade, Wort: gleiche Dekodierung)
-    r.io(0x00C0, 0x0035);
-    EXPECT_EQ(r.em.mapperReg(), 0x15);   // Bit 5 reserviert
-    EXPECT_EQ(r.em.steuer16(), 0xC0);             // A33 unberuehrt
-    r.io(0xFFC6, 0xFFFF);                         // beliebiger Port mit AD7 = AD6 = 1
-    EXPECT_EQ(r.em.mapperReg(), 0x5F);            // Bit 5 und 7 reserviert
-    r.io(0x0040, 0x0001);                         // AD7 = 0: nichts
-    r.io(0x0000, 0x0001);
-    EXPECT_EQ(r.em.mapperReg(), 0x5F);            // Bit 5 und 7 reserviert
+    r.io(0xFFFF, 0x00C0);                         // A33 zurueck auf Modus 2 (Byte-Adresse ungerade, nur AD7 zaehlt)
     EXPECT_EQ(r.em.steuer16(), 0xC0);
-    // Lesen: AD7 = 1, AD6 = 0 -> Status-8 (hoehere Haelfte); AD6 = 1 -> Mapper.
+    r.sio(0x0000, 0x0035);                        // Spezial-E/A: Mapper-Register
+    EXPECT_EQ(r.em.mapperReg(), 0x15);            // Bit 5 reserviert
+    EXPECT_EQ(r.em.steuer16(), 0xC0);             // A33 unberuehrt
+    EXPECT_EQ(r.em.status16(), 0x00);
+    r.sio(0x1234, 0xFFFF);                        // beliebige Portadresse
+    EXPECT_EQ(r.em.mapperReg(), 0x5F);            // Bit 5 und 7 reserviert
+    r.io(0x0040, 0x0001);                         // Standard-E/A AD7 = 0: nichts
+    EXPECT_EQ(r.em.mapperReg(), 0x5F);
+    r.wr(Z8kStatus::SpecialIo, true, 0, 0x0000, 0x0020, false);   // SOUTB: Byte auf beiden Haelften
+    EXPECT_EQ(r.em.mapperReg(), 0x00);
+    r.wr(Z8kStatus::SpecialIo, true, 0, 0x0001, 0x2121, false);
+    EXPECT_EQ(r.em.mapperReg(), 0x21 & 0x5F);
+    // Lesen: Standard-E/A weiter Status-8 (AD7); Spezial-E/A liefert Register/Latch.
     r.bus.ioWrite(0xAC, 0x5C);
-    EXPECT_EQ(r.ioRd(0x0080) >> 8, 0x5C);
-    EXPECT_EQ(r.ioRd(0x00C0) & 0xFF, 0x5F);       // Register in AD0-7, Status in AD8-15
-    EXPECT_EQ(r.ioRd(0x00C6), 0xFFFF);            // Lesewahl 3 nicht belegt
+    EXPECT_EQ(r.ioRd(0x00C0) >> 8, 0x5C);
+    EXPECT_EQ(r.sioRd(0x0000) & 0xFF, 0x01);      // Register in AD0-7, Status in AD8-15
+    EXPECT_EQ(r.sioRd(0x0006), 0xFFFF);           // Lesewahl 3 nicht belegt
 }
 
 /**
@@ -387,9 +397,9 @@ TEST(EMMapper, Schutz_V_W_X_SegtUndLatch) {
     EXPECT_TRUE(r.em.segtPending());
     EXPECT_EQ(r.em.mapperFaultStatus() & EM::kFltWrite, 0);
     // Lesewege des Latches ueber E/A.
-    EXPECT_EQ(r.ioRd(0x00C0), uint16_t(((EM::kFltValid | EM::kFltWarn | EM::kFltSegt) << 8) | (EN | PROT | 1)));
-    EXPECT_EQ(r.ioRd(0x00C2), 0x3000);
-    EXPECT_EQ(r.ioRd(0x00C4), EM::mapperIndex(1, false, 1, 0x3000));
+    EXPECT_EQ(r.sioRd(0x0000), uint16_t(((EM::kFltValid | EM::kFltWarn | EM::kFltSegt) << 8) | (EN | PROT | 1)));
+    EXPECT_EQ(r.sioRd(0x0002), 0x3000);
+    EXPECT_EQ(r.sioRd(0x0004), EM::mapperIndex(1, false, 1, 0x3000));
 }
 
 /**
@@ -488,21 +498,21 @@ TEST(EMMapper, Z8001_Normalbetrieb_CodeUndDatenGetrennt_SegtBeiSchreibschutz) {
     // Systemprogramm: Tabelle aufbauen, Mapper einschalten, in den Normalbetrieb springen.
     std::string sys = std::string(kKopf) +
         "  LD R0,#%00C0\n  OUT %0080,R0\n"                    // Segmentweiche Modus 2
-        "  LD R0,#%0001\n  OUT %00C0,R0\n"                    // Kontext 1 (Tabellenfenster = Segment 64 + s)
+        "  LD R0,#%0001\n  SOUT %0000,R0\n"                    // Kontext 1 (Tabellenfenster = Segment 64 + s)
         "  LD R1,#%2003\n  LD <<65>>%0800,R1\n"               // I  seg 1 Seite 0 -> 0x20, V W
         "  LD R1,#%3003\n  LD <<65>>%0000,R1\n"               // D  seg 1 Seite 0 -> 0x30, V W
         "  LD R1,#%3103\n  LD <<65>>%1000,R1\n"               // D  seg 1 Seite 1 -> 0x31, V W (zunaechst)
         "  LD R1,#%3101\n  LD <<65>>%1000,R1\n"               // ... dann nur V (schreibgeschuetzt)
-        "  LD R0,#%0051\n  OUT %00C0,R0\n"                    // MAPEN | PROTEN | Kontext 1
+        "  LD R0,#%0051\n  SOUT %0000,R0\n"                    // MAPEN | PROTEN | Kontext 1
         "  LDL RR2,#<<1>>%0000\n  LD R4,#%0000\n  LD R5,#%0000\n"
         "  PUSHL @RR14,RR2\n  PUSH @RR14,R4\n  PUSH @RR14,R5\n"   // PC, FCW (normal, nichtsegmentiert), Kennung
         "  IRET\n"
         // Segmenttrap-Routine: Fehlerlatch lesen, Mapper aus, anhalten.
         "  ORG <<0>>%0300\n"
-        "  IN R3,%00C0\n  LD <<0>>%0080,R3\n"
-        "  IN R3,%00C2\n  LD <<0>>%0082,R3\n"
-        "  IN R3,%00C4\n  LD <<0>>%0084,R3\n"
-        "  LD R0,#%0000\n  OUT %00C0,R0\n"
+        "  SIN R3,%0000\n  LD <<0>>%0080,R3\n"
+        "  SIN R3,%0002\n  LD <<0>>%0082,R3\n"
+        "  SIN R3,%0004\n  LD <<0>>%0084,R3\n"
+        "  LD R0,#%0000\n  SOUT %0000,R0\n"
         "  HALT\n"
         "  ORG <<0>>%0400+%22\n  DW %C000,%0000,%0300\n";    // PSA SEGT (Z8001: Eintrag * 2 + 2)
     ladeAssembler(r, sys, true, 0, 0);

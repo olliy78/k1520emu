@@ -4514,7 +4514,7 @@ int main(int argc, char** argv){
                         fprintf(stderr,"  Zusatzlatch MODADR+8: SG3P:SG2P=%u (Fenster-Segment = %u)\n", em->segmentX(), em->segment()|(em->segmentX()<<2));
                     if (em->mapperPresent()){   // Entwurf 52: Seitenabbildung + Schutz
                         const uint8_t mr=em->mapperReg(), fs=em->mapperFaultStatus();
-                        fprintf(stderr,"  Mapper (Port %%00C0): Reg=%02X  Kontext=%u MAPEN=%d PROTEN=%d  SEGT=%d\n",
+                        fprintf(stderr,"  Mapper (Spezial-E/A): Reg=%02X  Kontext=%u MAPEN=%d PROTEN=%d  SEGT=%d\n",
                                 mr, mr&15, (mr>>4)&1, (mr>>6)&1, em->segtPending());
                         if (fs&EM::kFltValid)
                             fprintf(stderr,"    Fehlerlatch: %s %s idx=%04X (Kontext %u, %s, Seg %u, Seite %X) Offset=%04X  %s%s%s%s\n",

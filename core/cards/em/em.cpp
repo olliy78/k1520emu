@@ -515,7 +515,6 @@ uint16_t EM::read16Io(const Z8kBusCycle& c) {
             // behaelt, was der U8001 in der Adressphase darauf legte (Buskapazitaet) —
             // die Portadresse.  Am Geraet 2026-09-29: `INB RL0,%0081` = 81H (G5).  Ohne
             // Bit 7 treibt keiner etwas, der Wert ist die ganze Adresse.
-            if (map_present_ && (c.addr & 0xC0) == 0xC0) return mapperRead(c);   // AD7 = AD6 = 1
             if (c.addr & 0x80) {
                 emit(Ereignis::Status8Lesen, c.addr, status8_, true);
                 return uint16_t((status8_ << 8) | (c.addr & 0x00FF));
@@ -560,6 +559,7 @@ uint16_t EM::read16Io(const Z8kBusCycle& c) {
             }
             return 0xFFFF;
         case Z8kStatus::SpecialIo:
+            if (map_present_) return mapperRead(c);    // Spezial-E/A (Status 0011): Mapper (Lesewahl AD2..AD1)
             return c.addr;                             // nicht dekodiert: Adresse bleibt auf AD
         default:
             return 0xFFFF;
@@ -597,8 +597,8 @@ void EM::write16(const Z8kBusCycle& c, uint16_t v) {
         a.value = c.word ? v : uint16_t((c.addr & 1u) ? (v & 0xFF) : (v >> 8));
         meldeZugriff(a);
     }
-    if (map_present_ && c.st == Z8kStatus::Io && (c.addr & 0xC0) == 0xC0) {
-        mapperWrite(c, v);                              // AD7 = AD6 = 1: Mapper statt A33/A35
+    if (map_present_ && c.st == Z8kStatus::SpecialIo) {
+        mapperWrite(c, v);                              // Spezial-E/A (SOUT/SOUTB, Status 0011), jede Portadresse
         return;
     }
     if (c.st == Z8kStatus::Io && (c.addr & 0x80)) {

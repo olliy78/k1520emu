@@ -42,26 +42,30 @@ der Programmiermodus `MAPPRG` entfällt, die Tabelle ist als eigene Segmente 64.
 | `k1520dbg`, `boot_trace` | `--em em1024+mapper` |
 | Oberfläche | Optionsfeld *Erweiterungsmodul*: *EM1024 + Mapper (Neuentwicklung, Seitenabbildung)* (`app/profil.py`) |
 
-## 3. Schnittstelle für den U8001 (E/A-Ports)
+## 3. Schnittstelle für den U8001 (Spezial-E/A)
 
-**Bisher** schreibt jeder U8001-Standard-E/A-Zyklus mit **AD7 = 1** A33 und A35 (nur AD7 wird dekodiert, `17_a5120_16.md` §7.3).
-**Mit Mapper** wird zusätzlich AD6 ausgewertet:
+**Entscheidung des Projektinhabers (2026-12-18):** das Mapper-Register liegt im **Spezial-E/A** (Z8001-Status `0011`: `SOUT`/`SOUTB`/`SIN`/`SINB`), nicht im Standard-E/A.
+Die Steuerkarte dekodiert Spezial-E/A heute nicht; die Dekodierung von **A33/A35 bleibt daher EXAKT wie bisher** (Standard-E/A, Status 2, nur AD7 = 1 — auch
+bei AD6 = 1 wird A33/A35 geschrieben, der Mapper wird nie berührt).  Die frühere Fassung dieses Entwurfs (AD6-Dekodierung im Standard-E/A) ist damit hinfällig.
 
-| Port (AD7, AD6) | Schreiben (OUT) | Lesen (IN) |
-|---|---|---|
-| `%0080` (1, 0): alle Ports mit AD7 = 1, AD6 = 0 | A33 (AD0–7) und A35 (AD8–15), **wie bisher** | Status-8 auf AD8–15, **wie bisher** |
-| `%00C0` (1, 1): alle Ports `%00C0..%00FF` (auch `%FFC0`) | **Mapper-Register** (AD0–7) | Lesewahl nach AD2..AD1, siehe §3.2 |
-| AD7 = 0 | unbelegt | unbelegt |
+| Zyklus | Wirkung |
+|---|---|
+| Standard-E/A (Status 2), AD7 = 1 | A33/A35 schreiben bzw. Status-8 lesen, **wie bisher** (jede Adresse mit AD7 = 1) |
+| **Spezial-E/A schreiben (Status 3, `/DS`, Schreiben), jede Portadresse** | **Mapper-Register** = AD0–7; die Portadresse wird für das Schreiben nicht dekodiert |
+| Spezial-E/A lesen (`SIN`, Status 3) | Register/Fehlerlatch, Lesewahl nach AD2..AD1 der Portadresse (§3.2); optional (auf der Platine ein kleiner Multiplexer) |
+| ohne Mapper-Option | Spezial-E/A wie bisher nicht dekodiert (Lesen: die Adresse bleibt auf AD) |
 
-**Prüfung der vorhandenen Software (2026-12-18):** die Firmware/Prüfprogramme im Repo (`tools/em256/src/fw16abl.s`, `fw_march.s`, `em16abl`/`em256ful`/`em256adr`)
-und die Unit-Tests schreiben ausschließlich `%0080`/`%0081` (AD6 = 0); `%017F` hat AD7 = 0; das originale MUTOS 8000 nutzt nur `%0080` (Studie §4.7).
-Es gibt also **keinen** Schreiber mit AD7 = AD6 = 1: die Studienvorgabe (A33/A35 bei AD6 = 0, Mapper bei AD6 = 1) gilt unverändert.
-**Segmente ≥ 64:** die U8001-Programme im Repo (`tools/em256/src/*.s`, Unit-/Integrationstests) benutzen nur Segmente 0..5 (Unit-Tests der EM1024 ohne Mapper bis 17, ohne Mapper unverändert);
+* **Byte-Zugriff:** `SOUTB` legt das Byte auf **beide** Hälften (AD0–7 und AD8–15, `Z8kConfig::ioByteOnBothHalves`); gespeichert wird AD0–7, also dasselbe Byte.  Wort-`SOUT`: die untere Hälfte ist das Register, die obere wird ignoriert.
+* **Privilegiert:** `SIN`, `SINB`, `SOUT`, `SOUTB` (und die Blockbefehle `SINI…`/`SOUTI…`) sind im Z8001 privilegierte Befehle (`core/primitives/z8000/z8k_table.h`: `Z8K_PRIV`); im Normalbetrieb löst jeder einen Privileged-Instruction-Trap aus,
+  ein Benutzerprogramm kann den Mapper also nicht umschalten.  Der Kern gibt für sie Status 3 aus (`Z8000::ioWrite/ioRead`: `Z8kStatus::SpecialIo`).
+* Empfohlene Adresse für Software: `%0000` (beliebig), z. B. `SOUT %0000,R0`.
+
+**Prüfung der vorhandenen Software (2026-12-18):** die Firmware/Prüfprogramme im Repo (`tools/em256/src/fw16abl.s`, `fw_march.s`, `em16abl`/`em256ful`/`em256adr`) und die Unit-Tests schreiben ausschließlich Standard-E/A (`%0080`/`%0081`);
+Spezial-E/A kommt nur in Primitivtests des Z8000-Kerns vor (`test_z8000.cpp`, kein EM).  Das originale MUTOS 8000 nutzt nur `%0080` (Studie §4.7).
+**Segmente ≥ 64:** die U8001-Programme im Repo benutzen nur Segmente 0..5 (Unit-Tests der EM1024 ohne Mapper bis 17, ohne Option unverändert);
 der Original-MUTOS-Kernel prüft den Speicher nur bis 0x400 Klicks = Segmente 0..3 (`42_em1024.md` §3).  Wächter: CLI-Fall `mutos8000_boot_em1024_mapper` (bootet bis `mem = 196608` und Anmeldung mit Option an).
 
-Empfohlene Adresse für Software: **`%00C0`**.  Wort-`OUT`: die untere Hälfte AD0–7 ist das Register; auch `OUTB` genügt (der Kern legt ein Byte-OUT auf beide Hälften).
-
-### 3.1 Mapper-Register (Schreiben)
+### 3.1 Mapper-Register (Spezial-E/A schreiben)
 
 | Bit | Name | Bedeutung |
 |---|---|---|
@@ -76,14 +80,14 @@ Es ist unabhängig von der Betriebsart der Segmentweiche (A33 Bit 5..7).
 
 ### 3.2 Lesen (Register, Status, Fehlerlatch)
 
-Lesewahl nach **AD2..AD1** des Ports (nur Lesen; Schreiben ignoriert diese Bits):
+Lesewahl nach **AD2..AD1** der Portadresse des `SIN` (Schreiben ignoriert die Adresse):
 
-| Port | AD2..AD1 | Inhalt (16 Bit, an AD0–15) |
+| Port (Beispiel) | AD2..AD1 | Inhalt (16 Bit, an AD0–15) |
 |---|---|---|
-| `%00C0` | 00 | **AD8–15 = Fehlerstatus, AD0–7 = Mapper-Register** |
-| `%00C2` | 01 | **Fehleroffset**: Offset A15..A0 des (ersten) Verstoßes |
-| `%00C4` | 10 | **Fehlerindex**: 13 Bit (Bits 15..13 = 0): Kontext Bit 12..9, I/D Bit 8, Segment 7..4, Seite 3..0 |
-| `%00C6` | 11 | nicht belegt, liest `FFFFH` |
+| `%0000` | 00 | **AD8–15 = Fehlerstatus, AD0–7 = Mapper-Register** |
+| `%0002` | 01 | **Fehleroffset**: Offset A15..A0 des (ersten) Verstoßes |
+| `%0004` | 10 | **Fehlerindex**: 13 Bit (Bits 15..13 = 0): Kontext Bit 12..9, I/D Bit 8, Segment 7..4, Seite 3..0 |
+| `%0006` | 11 | nicht belegt, liest `FFFFH` |
 
 Fehlerstatus (AD8–15): Bit 0 `VALID` (seit Netz-Ein mindestens ein Verstoß; RESET16 löscht nicht), 1 `WRITE`, 2 `INSTR` (Programmraum, sonst Daten),
 3 `NOV` (Ursache V = 0), 4 `NOW` (Schreiben bei W = 0), 5 `WARN` (X = 1, Zugriff ausgeführt), 6 `SEGT` (steht noch an, nicht quittiert), 7 = 0.
@@ -127,13 +131,13 @@ Beispiel (Kontext 1; Segment 1, Seite 0; Code → Seite `20H` mit V|W; I-Eintrag
 
 ```
 LD   R0,#%0001        ! Kontext 1, MAPEN noch aus
-OUT  %00C0,R0
+SOUT %0000,R0
 LD   R1,#%2003        ! Seite 20H, Schutz V|W
 LD   <<65>>%0800,R1   ! Segment 64+1, A11 = 1 (I), A15..A12 = 0
 LD   R1,#%3003
 LD   <<65>>%0000,R1   ! D-Eintrag Seite 0 -> 30H
 LD   R0,#%0051        ! MAPEN | PROTEN | Kontext 1
-OUT  %00C0,R0
+SOUT %0000,R0
 ```
 
 **Power-on:** die SRAMs der Platine sind undefiniert; das Modell setzt ein *definiertes* Muster: **Seite `FFH`, Schutz `00H`**
@@ -152,6 +156,9 @@ Bit 1 `W` (0 = Schreiben unterdrückt, SEGT; Lesen ok), Bit 2 `X` (1 = Warnzone:
 * **Fehlerlatch:** der **erste** Verstoß seit der letzten Quittung wird festgehalten (Index, Offset, R/W, I/D, Grund); weitere ändern ihn nicht.  Nach der Quittung bleibt der Inhalt lesbar, bis der nächste Verstoß ihn überschreibt.
 * Der verletzende Befehl **läuft zu Ende** (Abtastung am Befehlsende, kein Abbruch mitten im Befehl).  Mehrzugriffsbefehle (`LDM`, `LDIR`) können mehrere unterdrückte Zugriffe haben; gemerkt wird der erste.
 * Die A5120.16 hatte `SEGT` fest H; mit Option treibt der Mapper den Pin.  Ohne Mapper wird er nicht angefasst.
+
+**Offener Punkt (Auffrischung):** die Karte behält ihren Eigen-Auffrischgenerator und die Refresh-Einheit (RU), damit Original-DRAM-Karte und neue SRAM-Karte über Kreuz tauschbar bleiben.
+Das Emulatormodell der SRAM-Karte hat **keine** RU-Quelle (der Hauptspeicher ist ein Byte-Array, Auffrischzyklen des U8001 — Status 0001 — werden nicht bewertet): offen, woher die neue Karte die Auffrischadresse/RU bezieht; im Modell ohne Wirkung.
 
 ## 7. Reset, Save-State, Ereignisse
 
@@ -173,13 +180,13 @@ Bit 1 `W` (0 = Schreiben unterdrückt, SEGT; Lesen ok), Bit 2 `X` (1 = Warnzone:
 3. **SN4/SN5 ≠ 0 im Fenster** wie SN4 = SN5 = 0 behandelt (Spiegel); Segmente 16..63 im Systembetrieb ohne SN6 spiegeln unverändert auf `SN & 15`.
 4. **Kontext des Fensters = das Register** (kein Zusatzregister): Kernel setzt `CTX` des Ziel-Kontexts, schreibt, stellt zurück.
 5. **I/D im Fenster aus Offsetbit A11**, daher liegen I-Einträge im Fenster bei Seitenoffset ≥ 800H.  Der MUTOS-Kernel läuft nichtsegmentiert; für die Fensterzugriffe braucht er segmentierte Adressen (`<<64+s>>…`), also Assemblerhilfe im Kernel (M1).
-6. **Lesepfad** neu festgelegt (Studie offen): Port `%00C0..` mit Lesewahl AD2..AD1 (§3.2); kollidiert mit nichts (AD7 = AD6 = 1 las vorher nur Status-8, jetzt bei AD6 = 0).
+6. **Register im Spezial-E/A statt Standard-E/A mit AD6** (Vorgabe Projektinhaber 2026-12-18; Studie §4.7 Punkt 3 sah AD6 vor): keine Änderung an der A33/A35-Dekodierung.  **Lesepfad** (Studie offen): `SIN` mit Lesewahl AD2..AD1 (§3.2).
 7. **Latch „erster Verstoß bis zur Quittung"** und **Quittung löscht SEGT** sind Modellannahmen; **RESET16 löscht den Fehlerlatch nicht**.
 8. **Speicher hinter dem Mapper** = DRAM-Modell der EM1024; Timing der Studie §4.8 nicht nachgebildet (ohne Wartetakt).
 
 ## 10. Tests
 
-`EMMapper.*` (`tests/unit/cards/test_em_mapper.cpp`): Option aus/an, Dekodierung AD6, Reset, MAPEN = 0, Abbildung mit I/D-Trennung (Kontexte, Segmentweiche Modus 0), Systembetrieb nie abgebildet,
+`EMMapper.*` (`tests/unit/cards/test_em_mapper.cpp`): Option aus/an, Dekodierung (Spezial-E/A, Standard-E/A unverändert), Reset, MAPEN = 0, Abbildung mit I/D-Trennung (Kontexte, Segmentweiche Modus 0), Systembetrieb nie abgebildet,
 Tabellenfenster Schreiben/Lesen (Stapel/Normalbetrieb/Segmente ohne SN6 unberührt, SN4/SN5, Option aus = Spiegelung), Schutz V/W/X mit SEGT/Latch/Quittung, U880-Fenster, Save-State, und ein Z8001-Programm
 (`Z8001_Normalbetrieb_CodeUndDatenGetrennt_SegtBeiSchreibschutz`): der System-Teil füllt die Tabelle über Segment 65 und springt per `IRET` in ein nichtsegmentiertes Normalprogramm, das Code
 von einer und Daten von einer anderen Seite holt, `LDR` auf die Code-Seite trifft und dann eine schreibgeschützte Seite beschreibt — der Segmenttrap kommt am Befehlsende, die Routine liest den Latch.

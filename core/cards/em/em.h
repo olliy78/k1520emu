@@ -315,7 +315,7 @@ public:
     static constexpr uint8_t kMapCtx = 0x0F, kMapEn = 0x10, kMapProt = 0x40, kMapMask = 0x5F;
     /// Schutzbyte: Bit 0 V (gueltig), 1 W (beschreibbar), 2 X (Warnzone), 3..7 reserviert.
     static constexpr uint8_t kProtV = 0x01, kProtW = 0x02, kProtX = 0x04;
-    /// Fehlerstatus (Lesewort an Port %00C0, oberes Byte).
+    /// Fehlerstatus (Lesewort per SIN, Lesewahl 0, oberes Byte).
     static constexpr uint8_t kFltValid = 0x01,   ///< Latch gueltig (seit Netz-Ein mindestens ein Verstoss)
                              kFltWrite = 0x02,   ///< Verstoss bei einem Schreibzugriff
                              kFltInstr = 0x04,   ///< Programmraum (I), sonst Datenraum (D)
