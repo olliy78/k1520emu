@@ -3218,7 +3218,10 @@ class K1520Emulator:
         puffer = (ctypes.c_uint8 * (zb * n))()
         got = int(_lib.k1520_printer_sheet_rows(self._handle, bahn, y0, n,
                                                 ctypes.cast(puffer, ctypes.c_void_p), zb * n))
-        return bytes(puffer[:got * zb]) if got > 0 else b""
+        # string_at kopiert in C; ``bytes(puffer[:k])`` ginge ueber eine Python-Liste (K6314: ~5 ms je 100 Zeilen, mit
+        # gehaltenem GIL) - der Emulationsfaden des Druckers stand so lange, Zeichen vom Rechner stauten sich und wurden
+        # nach dem DTR-Abfall von der Firmware verworfen (Merkposten drucker.md Nr. 19 e3).
+        return ctypes.string_at(puffer, got * zb) if got > 0 else b""
 
     def printer_sheet_cuts(self, bahn: int = 0) -> list:
         """Zeilen der Schnitte (K6316, Schneideinrichtung) auf dem Blatt."""
