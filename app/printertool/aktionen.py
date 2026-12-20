@@ -18,9 +18,9 @@ from app.ui_icons import icon
 #: (Name, Beschriftung, Symbol, Kuerzel, Statustext, Methode des Fensters, rastend)
 _SPEC: List[Tuple] = [
     # ── Datei ───────────────────────────────────────────────────────────────
-    ("pdf", "Blatt als &PDF speichern…", "save-as", "Ctrl+Shift+D",
+    ("pdf", "Blatt als &PDF speichern…", "pdf", "Ctrl+Shift+D",
      "Das Blatt als PDF-Datei speichern (eine Seite je Formular, Punkte als Kreise)", "_pdf_speichern", False),
-    ("drucken", "Blatt &drucken…", "save", "Ctrl+Shift+P",
+    ("drucken", "Blatt &drucken…", "print", "Ctrl+Shift+P",
      "Das Blatt über die Druckfunktion des Betriebssystems ausdrucken", "_drucken", False),
     # Kein Kuerzel (wie im Emulator): ein Griff, den man selten und mit Bedacht tut.
     ("standard", "&Standard zurücksetzen", "reset-view", None,

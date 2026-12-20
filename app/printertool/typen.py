@@ -14,6 +14,14 @@ from typing import Optional, Tuple
 
 
 @dataclass(frozen=True)
+class Papier:
+    """Papier und Druckbereich eines Grundgeraets (:attr:`Grundgeraet.papier`)."""
+    format: str = "A4"            #: Schluessel in ``ausgabe.FORMATE`` (A4 | A3)
+    links_zoll: float = 0.4       #: linke Kante der ersten Spalte auf dem Blatt des Kerns (am Selbsttest gemessen)
+    spalten: int = 80             #: Zeichen je Zeile bei 10 Zeichen/Zoll
+
+
+@dataclass(frozen=True)
 class Taste:
     """Eine Taste oder ein Schalter des Bedienfelds.
 
@@ -423,6 +431,9 @@ class Grundgeraet:
     schluessel: str
     titel: str
     beschreibungen: Tuple[Typbeschreibung, ...]
+    #: Papier fuer PDF und Druck (Format, erste Spalte auf dem Blatt des Kerns, Spalten bei 10 Z/Z); ``links_zoll`` am
+    #: Selbsttest gemessen (2026-12-20), Spaltenzahl aus Handbuch/ROM (K6313/K6311/K6316 80, K6314 136, SD 1157 132).
+    papier: Papier = Papier()
 
     def beschreibung(self, interface: str) -> Typbeschreibung:
         """Die Beschreibung fuer die Kassette; Geraete mit nur EINER Beschreibung (SD 1157) liefern sie fuer jede."""
@@ -434,11 +445,11 @@ class Grundgeraet:
 
 #: Die waehlbaren Grundgeraete (in der Reihenfolge des Auswahlfelds).  K6312 gibt es nicht (kein Abzug).
 GERAETE = (
-    Grundgeraet("sd1157", "SD 1157/264", (SD1157_264,)),
-    Grundgeraet("k6316", "K6316", (K6316_V24, K6316_IFSS)),
-    Grundgeraet("k6313", "K6313", (K6313, K6313_IFSS)),
-    Grundgeraet("k6314", "K6314", (K6314, K6314_IFSS)),
-    Grundgeraet("k6311", "K6311 - Hardware erschlossen [?]", (K6311, K6311_IFSS)),
+    Grundgeraet("sd1157", "SD 1157/264", (SD1157_264,), Papier("A3", 0.81, 132)),
+    Grundgeraet("k6316", "K6316", (K6316_V24, K6316_IFSS), Papier("A4", 1.42, 80)),
+    Grundgeraet("k6313", "K6313", (K6313, K6313_IFSS), Papier("A4", 0.40, 80)),
+    Grundgeraet("k6314", "K6314", (K6314, K6314_IFSS), Papier("A3", 0.40, 136)),
+    Grundgeraet("k6311", "K6311 - Hardware erschlossen [?]", (K6311, K6311_IFSS), Papier("A4", 0.35, 80)),
 )
 
 #: Grundgeraete, die der Entwurf kennt, der Kern aber nicht faehrt: (Schluessel, Anzeige, Begruendung).

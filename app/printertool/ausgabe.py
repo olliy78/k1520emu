@@ -17,6 +17,16 @@ Durchmesser und Faktor sind **Darstellung** (Mechanikmass des Punktes ``[?]``, M
 
 **Seitenumbruch** an der Formularlaenge (``formular_zoll``, Vorgabe 12 Zoll wie im Kern); leere
 Seiten am Ende entfallen.
+
+**Papier und Seitenlage.**  PDF und Druck kommen auf das Papier des Geraets (:class:`Papier`: A4 fuer die
+80-Spalten-Drucker K6313/K6311/K6316, A3 fuer K6314 und SD 1157 mit 136 bzw. 132 Spalten); der Drucker bekommt das Format
+vor dem Dialog vorgeschlagen (sonst nimmt Qt die Vorgabe des Systems, oft US Letter).  Auf die Seite kommt nicht das
+ganze Blatt des Kerns (das ist breiter als das Papier), sondern der **Druckbereich**: von der ersten Spalte (am Selbsttest
+gemessen, ``links_zoll``) ueber ``spalten`` Zeichen zu 1/10 Zoll, mit ``RAND_ZOLL`` Rand, erweitert um alles, was
+tatsaechlich gedruckt ist (nichts wird abgeschnitten).  Dieser Bereich und eine Formularlaenge werden
+**gleichmaessig** auf die Seite eingepasst (vergroessert oder verkleinert, Seitenverhaeltnis bleibt), waagerecht
+mittig, oben buendig; die Ausrichtung (hoch/quer) ist die mit dem groesseren Massstab.  :func:`seitenlage` rechnet das
+fuer PDF und Drucker gleich.
 """
 
 from __future__ import annotations
@@ -24,9 +34,11 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Iterator, List, Tuple
 
-from PySide6.QtCore import QMarginsF, QPointF, QRectF, QSizeF, Qt
+from PySide6.QtCore import QMarginsF, QPointF, Qt
 from PySide6.QtGui import QBrush, QColor, QPageLayout, QPageSize, QPainter, QPdfWriter
 from PySide6.QtPrintSupport import QPrinter
+
+from app.printertool.typen import Papier
 
 #: Durchmesser des gemalten Punkts im Verhaeltnis zur Nadelteilung (Darstellung): etwas ueber 1, damit sich
 #: benachbarte Punkte leicht ueberlappen und Striche als Linien erscheinen (SD 1157 und K6313: 1/72" * 1,7 = 0,6 mm;
@@ -34,6 +46,22 @@ from PySide6.QtPrintSupport import QPrinter
 NADEL_FAKTOR = 1.7
 #: Aufloesung der PDF-Seite in Punkten je Zoll.
 PDF_DPI = 600
+#: Rand um den Druckbereich (Zoll, Blattmass vor dem Einpassen).
+RAND_ZOLL = 0.25
+#: Zeichen je Zoll der Spaltenangabe (Pica, alle Geraete).
+ZEICHEN_JE_ZOLL = 10.0
+
+#: Papierformate (Breite x Hoehe in Zoll, hochkant).
+FORMATE = {"A4": (QPageSize.A4, 210 / 25.4, 297 / 25.4), "A3": (QPageSize.A3, 297 / 25.4, 420 / 25.4)}
+
+
+@dataclass(frozen=True)
+class Seitenlage:
+    """Wohin das Blatt auf einer Seite kommt: ``einheiten_je_zoll`` Painter-Einheiten je Blattzoll, Blatt-x = 0 bei ``ox``,
+    die erste Zeile des Formulars bei ``oy`` (Painter-Einheiten)."""
+    einheiten_je_zoll: float
+    ox: float
+    oy: float
 
 
 @dataclass
@@ -133,6 +161,52 @@ def seiten(kopie: BlattKopie, formular_zeilen: int) -> List[Tuple[int, int]]:
     return out
 
 
+def belegt_x(kopie: BlattKopie) -> Tuple[int, int]:
+    """Kleinste und groesste gesetzte Pixelspalte des ganzen Blatts; ``(-1, -1)`` bei leerem Blatt."""
+    zb, daten, bits = kopie.zb, kopie.daten, kopie.zb * 8
+    oder = 0
+    for y in range(kopie.hoehe):
+        oder |= int.from_bytes(daten[y * zb:(y + 1) * zb], "big")
+    if not oder:
+        return (-1, -1)
+    links = bits - oder.bit_length()                      # Bit (bits-1) = Pixel 0
+    rechts = bits - 1 - ((oder & -oder).bit_length() - 1)
+    return (links, rechts)
+
+
+def druckbereich(kopie: BlattKopie, papier: Papier) -> Tuple[float, float]:
+    """Waagerechter Ausschnitt des Blatts fuer die Seite (Zoll): Druckbereich des Geraets mit Rand, erweitert um alle
+    gedruckten Punkte (mit Rand), begrenzt auf das Blatt."""
+    x0 = papier.links_zoll - RAND_ZOLL
+    x1 = papier.links_zoll + papier.spalten / ZEICHEN_JE_ZOLL + RAND_ZOLL
+    l, r = belegt_x(kopie)
+    if l >= 0:
+        x0 = min(x0, l / kopie.xdpi - RAND_ZOLL)
+        x1 = max(x1, (r + 1) / kopie.xdpi + RAND_ZOLL)
+    return (max(0.0, x0), min(kopie.breite / float(kopie.xdpi), x1))
+
+
+def massstab(nutz_b: float, nutz_h: float, bereich_b: float, bereich_h: float) -> float:
+    """Gleichmaessiger Massstab, der den Bereich (Zoll) in die Nutzflaeche (gleiche Einheit) einpasst."""
+    return min(nutz_b / bereich_b, nutz_h / bereich_h)
+
+
+def quer_besser(papier: Papier, bereich_b: float, formular_zoll: float) -> bool:
+    """Querformat, wenn Druckbereich und Formular darin groesser herauskommen als hochkant."""
+    _, b, h = FORMATE.get(papier.format, FORMATE["A4"])
+    return massstab(h, b, bereich_b, formular_zoll) > massstab(b, h, bereich_b, formular_zoll)
+
+
+def seitenlage(nutz_b: float, nutz_h: float, je_zoll: float, bereich: Tuple[float, float],
+               formular_zoll: float) -> Seitenlage:
+    """Lage auf einer Nutzflaeche von ``nutz_b`` x ``nutz_h`` Painter-Einheiten (``je_zoll`` Einheiten je Zoll des
+    Papiers): Bereich x Formularlaenge gleichmaessig eingepasst, waagerecht mittig, oben buendig."""
+    x0, x1 = bereich
+    s = massstab(nutz_b, nutz_h, (x1 - x0) * je_zoll, formular_zoll * je_zoll)
+    e = je_zoll * s
+    return Seitenlage(e, (nutz_b - (x1 - x0) * e) / 2.0 - x0 * e, 0.0)
+
+
 def blatt_zeichnen(painter: QPainter, kopie: BlattKopie, y0: int, y1: int,
                    einheiten_je_zoll: float, ursprung: QPointF = QPointF(0, 0)) -> int:
     """Die Anschlaege der Zeilen [y0, y1) als schwarze Kreise malen; Rueckgabe = Zahl der Punkte.
@@ -155,43 +229,50 @@ def blatt_zeichnen(painter: QPainter, kopie: BlattKopie, y0: int, y1: int,
     return n
 
 
-def pdf_speichern(pfad: str, kopie: BlattKopie, formular_zoll: float = 12, titel: str = "K1520 Printer") -> int:
-    """Das Blatt als PDF (eine Seite je Formular); Rueckgabe = Zahl der gemalten Punkte."""
+def pdf_speichern(pfad: str, kopie: BlattKopie, formular_zoll: float = 12, titel: str = "K1520 Printer",
+                  papier: Papier = Papier()) -> int:
+    """Das Blatt als PDF auf dem Papier des Geraets (eine Seite je Formular); Rueckgabe = Zahl der gemalten Punkte."""
     w = QPdfWriter(pfad)
     w.setTitle(titel)
     w.setCreator("K1520 Printer")
-    breite_zoll = kopie.breite / float(kopie.xdpi)
-    w.setPageSize(QPageSize(QSizeF(breite_zoll, float(formular_zoll)), QPageSize.Inch))
-    w.setPageMargins(QMarginsF(0, 0, 0, 0), QPageLayout.Inch)
+    bereich = druckbereich(kopie, papier)
+    quer = quer_besser(papier, bereich[1] - bereich[0], formular_zoll)
+    w.setPageLayout(QPageLayout(QPageSize(FORMATE.get(papier.format, FORMATE["A4"])[0]),
+                                QPageLayout.Landscape if quer else QPageLayout.Portrait, QMarginsF(0, 0, 0, 0)))
     w.setResolution(PDF_DPI)
     painter = QPainter(w)
+    lage = seitenlage(w.width(), w.height(), PDF_DPI, bereich, formular_zoll)
     gesamt = 0
     fz = kopie.formular_zeilen(formular_zoll)
     for i, (y0, y1) in enumerate(seiten(kopie, fz)):
         if i:
             w.newPage()
-        gesamt += blatt_zeichnen(painter, kopie, y0, y1, PDF_DPI)
+        gesamt += blatt_zeichnen(painter, kopie, y0, y1, lage.einheiten_je_zoll, QPointF(lage.ox, lage.oy))
     painter.end()
     return gesamt
 
 
-def drucken(printer, kopie: BlattKopie, formular_zoll: float = 12) -> int:
-    """Auf einen ``QPrinter``: Blattbreite wird auf die Seitenbreite eingepasst (nie vergroessert),
-    der Seitenumbruch liegt an der Formularlaenge, hoechstens aber an der Seitenhoehe."""
+def seite_einrichten(printer, kopie: BlattKopie, formular_zoll: float = 12, papier: Papier = Papier()) -> None:
+    """Papierformat und Ausrichtung des Geraets am ``QPrinter`` voreinstellen (VOR dem Druckdialog; der Anwender kann
+    sie dort noch aendern)."""
+    bereich = druckbereich(kopie, papier)
+    printer.setPageSize(QPageSize(FORMATE.get(papier.format, FORMATE["A4"])[0]))
+    printer.setPageOrientation(QPageLayout.Landscape if quer_besser(papier, bereich[1] - bereich[0], formular_zoll)
+                               else QPageLayout.Portrait)
+
+
+def drucken(printer, kopie: BlattKopie, formular_zoll: float = 12, papier: Papier = Papier()) -> int:
+    """Auf einen ``QPrinter``: Druckbereich und Formularlaenge gleichmaessig auf den bedruckbaren Bereich der im Dialog
+    gewaehlten Seite eingepasst (:func:`seitenlage`), eine Seite je Formular."""
     painter = QPainter(printer)
     if not painter.isActive():
         return 0
-    res = printer.resolution()
     seite = printer.pageRect(QPrinter.DevicePixel)
-    nutz_b, nutz_h = seite.width(), seite.height()
-    faktor = min(1.0, nutz_b / (kopie.breite / float(kopie.xdpi) * res))
-    einheiten = res * faktor                                       # Druckerpunkte je Blattzoll
-    max_zeilen = max(1, int(nutz_h / einheiten * kopie.ydpi))
-    fz = min(kopie.formular_zeilen(formular_zoll), max_zeilen)
+    lage = seitenlage(seite.width(), seite.height(), printer.resolution(), druckbereich(kopie, papier), formular_zoll)
     gesamt = 0
-    for i, (y0, y1) in enumerate(seiten(kopie, fz)):
+    for i, (y0, y1) in enumerate(seiten(kopie, kopie.formular_zeilen(formular_zoll))):
         if i:
             printer.newPage()
-        gesamt += blatt_zeichnen(painter, kopie, y0, y1, einheiten)
+        gesamt += blatt_zeichnen(painter, kopie, y0, y1, lage.einheiten_je_zoll, QPointF(lage.ox, lage.oy))
     painter.end()
     return gesamt

@@ -312,21 +312,23 @@ def test_konfiguration_rundlauf(fenster, tmp_path):
 
 # ─── Ausgabe: PDF und Druck ──────────────────────────────────────────────────
 
-def _pdf_bild(pfad, zoll_hoch, seite=0, dpi=200):
-    """Seite ``seite`` des PDFs als Graubild mit ``dpi`` Punkten je Zoll (QtPdf)."""
+def _pdf_bild(pfad, seite=0, dpi=200):
+    """Seite ``seite`` des PDFs als Graubild mit ``dpi`` Punkten je Zoll (QtPdf); dazu die Seitengroesse in Zoll."""
     QtPdf = pytest.importorskip("PySide6.QtPdf")
     from PySide6.QtCore import QSize
     from PySide6.QtCore import Qt
     from PySide6.QtGui import QImage, QPainter
     doc = QtPdf.QPdfDocument()
     assert doc.load(str(pfad)) == QtPdf.QPdfDocument.Error.None_
-    roh = doc.render(seite, QSize(15 * dpi, int(zoll_hoch * dpi)))
+    pt = doc.pagePointSize(seite)
+    zoll = (pt.width() / 72.0, pt.height() / 72.0)
+    roh = doc.render(seite, QSize(round(zoll[0] * dpi), round(zoll[1] * dpi)))
     papier = QImage(roh.size(), QImage.Format_ARGB32)      # die Seite kommt mit durchsichtigem Grund
     papier.fill(Qt.white)
     p = QPainter(papier)
     p.drawImage(0, 0, roh)
     p.end()
-    return doc.pageCount(), papier.convertToFormat(QImage.Format_Grayscale8)
+    return doc.pageCount(), papier.convertToFormat(QImage.Format_Grayscale8), zoll
 
 
 def test_pdf_enthaelt_alle_punkte_an_ihren_stellen(fenster, tmp_path):
@@ -339,23 +341,27 @@ def test_pdf_enthaelt_alle_punkte_an_ihren_stellen(fenster, tmp_path):
     assert fenster._pdf_speichern(str(pdf))
     assert pdf.read_bytes().startswith(b"%PDF")
     assert ausgabe.punkte_zaehlen(k) == erwartet                 # Zerlegung in Anschlaege
-    seiten, bild = _pdf_bild(pdf, 4)
-    assert seiten == 1 and (bild.width(), bild.height()) == (3000, 800)
+    seiten, bild, zoll = _pdf_bild(pdf)
+    # SD 1157 = A3-Geraet; Druckbereich 13,7" x Formular 4" kommt quer besser heraus
+    assert seiten == 1 and zoll == pytest.approx((420 / 25.4, 297 / 25.4), abs=0.02)
     daten = bytes(bild.constBits())[:bild.bytesPerLine() * bild.height()]
     breite = bild.bytesPerLine()
-    # Jeder Punkt des Blatts liegt als dunkler Fleck an seiner Stelle (Raster 200 x 144 -> 200 x 200 dpi)
+    lage = ausgabe.seitenlage(bild.width(), bild.height(), 200, ausgabe.druckbereich(k, typen.geraet("sd1157").papier), 4)
+    assert lage.einheiten_je_zoll > 200                         # eingepasst: die Zeile fuellt die Seitenbreite
+    sx, sy = lage.einheiten_je_zoll / k.xdpi, lage.einheiten_je_zoll / k.ydpi
+    # Jeder Punkt des Blatts liegt als dunkler Fleck an seiner Stelle
     dunkel = fehlt = 0
     for x, y in ausgabe.punkte(k, 0, k.hoehe):
-        px, py = int(x), int(y * 200 / 144)
+        px, py = int(lage.ox + x * sx), int(lage.oy + y * sy)
         dunkel += 1
         if daten[py * breite + px] > 110:
             fehlt += 1
     assert dunkel == erwartet and fehlt <= dunkel * 0.01, (fehlt, dunkel)
     # Und nirgends sonst: Pixel weit weg von jedem Punkt sind weiss (Stichprobe auf einem Gitter)
-    nah = {(int(x) // 8, int(y * 200 / 144) // 8) for x, y in ausgabe.punkte(k, 0, k.hoehe)}
+    nah = {(int(lage.ox + x * sx) // 8, int(lage.oy + y * sy) // 8) for x, y in ausgabe.punkte(k, 0, k.hoehe)}
     fremd = 0
-    for gy in range(0, 800 // 8):
-        for gx in range(0, 3000 // 8):
+    for gy in range(0, bild.height() // 8):
+        for gx in range(0, bild.width() // 8):
             if any((gx + dx, gy + dy) in nah for dx in (-1, 0, 1) for dy in (-1, 0, 1)):
                 continue
             if daten[(gy * 8 + 4) * breite + gx * 8 + 4] < 200:
@@ -412,6 +418,80 @@ def test_pdf_bricht_an_der_seitenlaenge_um_und_laesst_leere_seiten_weg(fenster, 
     assert [s[0] for s in ausgabe.seiten(gross, fz)] == [0, fz * 2]
     n = ausgabe.pdf_speichern(str(tmp_path / "g.pdf"), gross, 4)
     assert n == ausgabe.punkte_zaehlen(gross)
+
+
+def _zeile_80(k, y=40):
+    """Kopie ``k`` mit einer vollen 80-Spalten-Zeile (Pixelband ab der ersten Spalte des Geraets) - wie gedruckt."""
+    p = typen.geraet("k6313").papier
+    x0 = int(p.links_zoll * k.xdpi)
+    x1 = int((p.links_zoll + p.spalten / 10.0) * k.xdpi) - 1
+    zeilen = bytearray(k.daten)
+    for yy in range(y, y + 4):
+        for x in range(x0, x1 + 1):
+            zeilen[yy * k.zb + x // 8] |= 0x80 >> (x % 8)
+    return ausgabe.BlattKopie(k.breite, k.hoehe, bytes(zeilen), k.xdpi, k.ydpi, k.punkt_breite, k.punkt_hoehe, k.teilung)
+
+
+def _dunkle_spalten(bild):
+    daten = bytes(bild.constBits())[:bild.bytesPerLine() * bild.height()]
+    bpl = bild.bytesPerLine()
+    spalten = [x for x in range(bild.width()) if any(daten[y * bpl + x] < 128 for y in range(0, bild.height(), 2))]
+    return min(spalten), max(spalten)
+
+
+def test_pdf_k6313_kommt_auf_a4_hochkant_und_die_80_spalten_zeile_fuellt_die_breite(fenster, tmp_path, monkeypatch):
+    """A4-Geraet: Seite A4 hochkant (nicht das 14 Zoll breite Blatt des Kerns), die volle Zeile ist seitenfuellend."""
+    monkeypatch.setattr(QMessageBox, "question", staticmethod(lambda *a, **k: QMessageBox.Yes))
+    waehle(fenster, "k6313", "v24")
+    k = fenster.blatt.kopie()
+    k = _zeile_80(ausgabe.BlattKopie(k.breite, 400, bytes(k.zb * 400), k.xdpi, k.ydpi, k.punkt_breite, k.punkt_hoehe, k.teilung))
+    pdf = tmp_path / "a4.pdf"
+    ausgabe.pdf_speichern(str(pdf), k, 12, papier=typen.geraet("k6313").papier)
+    seiten, bild, zoll = _pdf_bild(pdf, dpi=50)
+    assert seiten == 1 and zoll == pytest.approx((210 / 25.4, 297 / 25.4), abs=0.02)
+    links, rechts = _dunkle_spalten(bild)
+    assert (rechts - links) / 50 > 0.9 * zoll[0]                 # Zeile ueber mehr als 90 % der Seitenbreite
+    assert links / 50 > 0.1 and (zoll[0] - rechts / 50) > 0.1    # mit Rand, waagerecht mittig
+    assert abs(links / 50 - (zoll[0] - rechts / 50)) < 0.1
+
+
+def test_k6314_und_sd1157_sind_a3_geraete_quer():
+    for g in ("k6314", "sd1157"):
+        p = typen.geraet(g).papier
+        assert p.format == "A3" and ausgabe.quer_besser(p, p.spalten / 10 + 0.5, 12), g
+    for g in ("k6313", "k6311", "k6316"):
+        p = typen.geraet(g).papier
+        assert p.format == "A4" and not ausgabe.quer_besser(p, p.spalten / 10 + 0.5, 12), g
+
+
+def test_drucken_schlaegt_dem_drucker_a4_vor_und_fuellt_die_seite(fenster, tmp_path, monkeypatch):
+    """Vor dem Dialog A4 hochkant (statt der Systemvorgabe, oft US Letter); die volle Zeile fuellt den bedruckbaren Bereich."""
+    from PySide6.QtGui import QPageSize
+    from PySide6.QtPrintSupport import QPrintDialog, QPrinter
+    monkeypatch.setattr(QMessageBox, "question", staticmethod(lambda *a, **k: QMessageBox.Yes))
+    waehle(fenster, "k6313", "v24")
+    k = fenster.blatt.kopie()
+    voll = _zeile_80(ausgabe.BlattKopie(k.breite, 400, bytes(k.zb * 400), k.xdpi, k.ydpi, k.punkt_breite, k.punkt_hoehe, k.teilung))
+    monkeypatch.setattr(fenster.blatt, "kopie", lambda: voll)
+    ziel = tmp_path / "a4druck.pdf"
+    gesehen = []
+
+    class Ersatzdialog:
+        def __init__(self, printer, parent=None):
+            gesehen.append(printer.pageLayout().pageSize().id())
+            printer.setOutputFormat(QPrinter.PdfFormat)
+            printer.setOutputFileName(str(ziel))
+
+        def exec(self):
+            return QPrintDialog.Accepted
+
+    fenster._druckdialog = Ersatzdialog
+    assert fenster._drucken()
+    assert gesehen == [QPageSize.A4]
+    seiten, bild, zoll = _pdf_bild(ziel, dpi=50)
+    assert zoll == pytest.approx((210 / 25.4, 297 / 25.4), abs=0.02)
+    links, rechts = _dunkle_spalten(bild)
+    assert (rechts - links) / 50 > 0.85 * zoll[0]                # vorher: auf das 14-Zoll-Blatt eingepasst, ~55 %
 
 
 def test_drucken_ueber_den_systemdialog_mit_ersatz(fenster, tmp_path, monkeypatch):

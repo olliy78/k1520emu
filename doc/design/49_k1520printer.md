@@ -557,3 +557,5 @@ Nach WP12, nur Oberfläche und eine zusätzliche C-ABI-Abfrage; ersetzt die Besc
 * **Ein runder Punkt je Nadelanschlag** in PDF, Druck und Ansicht: `k1520_printer_dot` liefert den Stempel des Kerns, `ausgabe.anschlaege` findet die Anschläge darin wieder;
   Durchmesser = Nadelteilung × 1,7 (`NADEL_FAKTOR`, Darstellung, kein Mechanikmaß `[?]`).
 * **PDF-Dialog** startet im Arbeitsordner und merkt sich den zuletzt benutzten Ordner (`printer.pdf_ordner`).
+* **Papier (2026-12-20):** PDF und Druck auf A4 (K6313, K6311, K6316) bzw. A3 quer (K6314, SD 1157); der Druckbereich des Geräts wird gleichmäßig auf die Seite
+  eingepasst, der Drucker bekommt das Format vor dem Dialog vorgeschlagen (Merkposten Nr. 19 e2).  Eigene Symbole für *PDF* und *Drucken* statt der Disketten.

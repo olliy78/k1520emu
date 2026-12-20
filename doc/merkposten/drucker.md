@@ -84,7 +84,13 @@ Grundgerät/Interface/Speicherkassette Nr. 45, Debugwerkzeuge Nr. 46, Tempo Nr. 
     bleibt bestehen, Netz ein ist ein `/RESET` (Blatt bleibt).  **(e) Punkte im PDF/Druck und am Bildschirm (2026-11-25):** je Nadelanschlag EIN runder Punkt — `ausgabe.anschlaege` findet die
     Anschläge per Erosion mit dem Stempel des Kerns (`k1520_printer_dot`: `punkt_breite` × `punkt_hoehe`, SD 1157 2×1, K6313 4×2), Durchmesser
     Nadelteilung × `ausgabe.NADEL_FAKTOR` (1,7, Anwenderwunsch: leicht überlappend) — Darstellung, kein Mechanikmaß `[?]`.  Nicht zurück zur Zerlegung in Pixelfolgen: daraus wurden
-    beim K6313 vier kleine Kreise je Anschlag (Bild grau), und die Verbreiterung am Bildschirm franste aus; der Wächter rechnet das PDF zurück in ein Bild und prüft jeden Punkt.  **(f)** [überholt durch Nr. 27: die Formularlänge geht jetzt über `SW_FORMULAR1` an den Kern] Seitenlänge (4/6/8/12") ist Oberflächeneinstellung; die
+    beim K6313 vier kleine Kreise je Anschlag (Bild grau), und die Verbreiterung am Bildschirm franste aus; der Wächter rechnet das PDF zurück in ein Bild und prüft jeden Punkt.
+    **(e2) Papier (2026-12-20, Anlass: Ausdruck auf US Letter und auf ~50 % verkleinert, PDF 14 × 12 Zoll):** PDF und Druck gehen auf das Papier des Grundgeräts
+    (`typen.Grundgeraet.papier` = `Papier(format, links_zoll, spalten)`: K6313/K6311/K6316 A4 80 Spalten, K6314 A3 136, SD 1157 A3 132; `links_zoll` = erste Spalte, am Selbsttest
+    gemessen: 0,40/0,35/1,42/0,40/0,81).  Auf die Seite kommt der **Druckbereich** (erste Spalte bis volle Zeile, ±`RAND_ZOLL`, erweitert um alle gedruckten Punkte - nie abschneiden),
+    nicht das Blatt des Kerns (das ist breiter als das Papier, `[?]`); Bereich × Formularlänge gleichmäßig eingepasst, waagerecht mittig, oben bündig, Ausrichtung mit dem größeren Maßstab
+    (`ausgabe.seitenlage`, für PDF und Drucker dieselbe Rechnung).  Der `QPrinter` bekommt Format und Ausrichtung **vor** dem Dialog (`ausgabe.seite_einrichten`), sonst gilt die
+    Systemvorgabe.  Wächter `test_pdf_k6313_kommt_auf_a4_…`, `test_drucken_schlaegt_dem_drucker_a4_vor_…`, `test_k6314_und_sd1157_sind_a3_geraete_quer`.  Symbole: `print.svg`/`pdf.svg` statt der Disketten.  **(f)** [überholt durch Nr. 27: die Formularlänge geht jetzt über `SW_FORMULAR1` an den Kern] Seitenlänge (4/6/8/12") ist Oberflächeneinstellung; die
     Formularlänge der Firmware (BCH.5..4) ist über die ABI nicht erreichbar (Vorgabe 12").  **(g)** Gesperrte Typen: `typen.GESPERRT` (/267 — nicht vorgesehen, Entwurf 49 §10 —, K6313, SD 1152/257; K6316 seit WP2a freigeschaltet); wer
     einen Typ freischaltet, verschiebt ihn nach `typen.TYPEN` mit eigener `Typbeschreibung`.  **(h)** Der Test fährt den Kern selbst (`autostart=False`, `lauf`), die Auslieferungsvorgabe
     startet einen Server auf Port 5000 — Tests übergeben `konfig_daten={}`.

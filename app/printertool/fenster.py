@@ -828,7 +828,7 @@ class PrinterWindow(QMainWindow):
         if not pfad.lower().endswith(".pdf"):
             pfad += ".pdf"
         self._pdf_ordner = str(Path(pfad).resolve().parent)
-        n = ausgabe.pdf_speichern(pfad, self.blatt.kopie(), self._formular_zoll)
+        n = ausgabe.pdf_speichern(pfad, self.blatt.kopie(), self._formular_zoll, papier=typen.geraet(self._geraet).papier)
         self.statusBar().showMessage(f"{n} Punkte nach {pfad} geschrieben", 8000)
         return True
 
@@ -845,10 +845,12 @@ class PrinterWindow(QMainWindow):
 
     def _drucken(self) -> bool:
         printer = QPrinter(QPrinter.HighResolution)
+        kopie, papier = self.blatt.kopie(), typen.geraet(self._geraet).papier
+        ausgabe.seite_einrichten(printer, kopie, self._formular_zoll, papier)     # A4/A3 statt der Systemvorgabe
         dlg = self._druckdialog(printer, self)
         if dlg.exec() != QPrintDialog.Accepted:
             return False
-        n = ausgabe.drucken(printer, self.blatt.kopie(), self._formular_zoll)
+        n = ausgabe.drucken(printer, kopie, self._formular_zoll, papier)
         self.statusBar().showMessage(f"{n} Punkte gedruckt", 8000)
         return True
 

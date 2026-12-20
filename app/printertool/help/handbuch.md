@@ -570,14 +570,24 @@ für alle Rechner mit V.24 den **K6313**, den **K6316 (V.24)** mit S18 EIN oder 
 
 ## Ausgabe: PDF und Drucken
 
+* **Papier.** PDF und Ausdruck kommen auf das Papier des Geräts: **A4** beim K6313, K6311 und
+  K6316 (80 Zeichen je Zeile), **A3** beim K6314 (136 Zeichen) und SD 1157/264 (132 Zeichen).
+  Auf die Seite kommt der Druckbereich, von der ersten Spalte bis zum Ende einer vollen Zeile,
+  mit etwas Rand (was außerhalb gedruckt wurde, kommt mit). Er wird zusammen mit einer
+  Seitenlänge gleichmäßig auf das Blatt eingepasst: eine volle Zeile reicht über die ganze
+  Breite, die Proportionen bleiben, waagerecht mittig, oben bündig. Hoch- oder Querformat wird
+  so gewählt, dass die Schrift größer herauskommt (A4-Geräte hoch, A3-Geräte quer). Eine
+  Seitenlänge von 12 Zoll ist etwas länger als A4: die Seite wird dafür um knapp 3 %
+  verkleinert.
 * **Blatt als PDF speichern** (`Strg+Umschalt+D`) schreibt eine Datei mit einer Seite je
-  Formular. Jeder Nadelpunkt ist ein schwarzer Kreis; die Seite ist 15 Zoll breit und so hoch
-  wie die gewählte Seitenlänge. Leere Seiten am Ende entfallen.
+  Formular, im Papierformat des Geräts. Jeder Nadelpunkt ist ein schwarzer Kreis. Leere Seiten
+  am Ende entfallen.
   Der Speicherdialog öffnet beim ersten Mal den Arbeitsordner (`Dokumente/K1520emu`, wie die
   Disketten), danach den Ordner, in dem zuletzt ein PDF gespeichert wurde.
-* **Blatt drucken** (`Strg+Umschalt+P`) öffnet den Druckdialog des Betriebssystems. Das 15 Zoll
-  breite Blatt wird auf die Papierbreite verkleinert (nie vergrößert); die Seiten brechen an der
-  Seitenlänge oder, wenn das Papier kürzer ist, an dessen Ende.
+* **Blatt drucken** (`Strg+Umschalt+P`) öffnet den Druckdialog des Betriebssystems, mit dem
+  Papierformat und der Ausrichtung des Geräts vorgewählt (sonst nähme das System seine Vorgabe,
+  oft US Letter). Was im Dialog anders eingestellt wird, gilt: der Druckbereich wird dann auf
+  den bedruckbaren Bereich dieses Papiers eingepasst. Eine Seite je Seitenlänge.
 * **Blatt leeren** (`Strg+Umschalt+L`) löscht das Blatt; die Papierlage bleibt. Speichern Sie es
   vorher als PDF: das Blatt wird nicht mit der Konfiguration gesichert.
 
