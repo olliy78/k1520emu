@@ -337,6 +337,42 @@ TEST(K6313Fluss, DtrProtokollMeldetPufferVollUndVerliertKeineZeile)
     EXPECT_TRUE(l.m->serielleAnschluesse()[1]->dtr()) << "Puffer leer: DTR wieder an";
 }
 
+TEST(K6313Fluss, DtrHaltDesWandlersHaeltEinenStauZurueck)
+{
+    // Merkposten Nr. 48: lief der Drucker langsamer als die Wanduhr (Oberflaeche, Last), stauten sich die Zeichen des Rechners
+    // im Wandler; nach dem DTR-Abfall schob er sie in den vollen Firmwarepuffer (11 Plaetze), der Rest wurde verworfen.  Hier
+    // der schlimmste Fall: der Host fuellt den Empfangspuffer des Wandlers, so schnell er kann, ohne auf DTR zu achten.  Mit
+    // dem DTR-Halt stellt der Wandler erst nach dem "frei" weiter zu - keine Zeile fehlt.
+    Lauf l;
+    l.fahre(30'000'000);
+    auto& w = l.m->serialHub()->wandler(1);
+    w.anbinden();
+    l.fahre(1'000'000);
+    ASSERT_TRUE(l.m->serielleAnschluesse()[1]->dtr());
+    std::string text;
+    for (int z = 0; z < 24; ++z) {
+        char puffer[64];
+        snprintf(puffer, sizeof puffer, "ZEILE %02d ABCDEFGHIJKLMNOPQRSTUVWXYZ 0123456789\r\n", z);
+        text += puffer;
+    }
+    size_t pos = 0;
+    bool gestaut = false;
+    for (int g = 0; (pos < text.size() || w.sicht().puffer_empfangen > 0) && g < 400000; ++g) {
+        const size_t frei = w.fernFrei();
+        if (frei > 0) {
+            const size_t n = std::min(frei, text.size() - pos);
+            w.fernGib(reinterpret_cast<const uint8_t*>(text.data() + pos), n);
+            pos += n;
+        }
+        if (!l.m->serielleAnschluesse()[1]->dtr() && w.sicht().puffer_empfangen > 0) gestaut = true;
+        l.fahre(3000);
+    }
+    ASSERT_EQ(pos, text.size());
+    EXPECT_TRUE(gestaut) << "der Stau muss bei gefallenem DTR im Wandler stehen";
+    l.fahre(120'000'000);
+    EXPECT_EQ(baender(l.m->druck().blatt(0)).size(), 24u);
+}
+
 TEST(K6313Fluss, XonXoffSendetDc3UndVerliertKeineZeile)
 {
     PrinterMachine::Config c;

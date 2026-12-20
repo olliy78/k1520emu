@@ -76,6 +76,7 @@ public:
     // RTS ist hier kein "bereit zum Empfang": das V.24-ROM faehrt im Betrieb WR5 = E8H (RTS aus, 19AFH); mit dem RTS-Halt des Wandlers
     // kam kein Zeichen mehr an, sobald die Gegenstelle schon beim Hochlauf verbunden war (Anlass 2026-11-15, Waechter K6316V24.*Verbunden*).
     bool rtsHaeltEmpfang() const override { return false; }
+    bool dtrHaeltEmpfang() const override { return true; }    // DTR = belegt (DTR-Protokoll), Merkposten Nr. 48
     void setzeEingaenge(bool cts, bool /*dsr*/, bool dcd) override
     {
         if (!v24_) return;   // IFSS: keine Steuerleitungen

@@ -73,7 +73,7 @@ enum class MonitorArt : uint8_t {
     Verfallen = 2,   ///< wert = Byte, gesendet ohne Kabel (nichts angebunden, kein Loop)
     Leitungen = 3,   ///< wert = Bitmaske MON_L_* (neuer Stand), nur V.24 (BRK alle)
     Verbindung = 4,  ///< wert = 1 angebunden / 0 getrennt; 2 = Loop an, 3 = Loop aus
-    Halt      = 5,   ///< Empfang zum Gast: wert 0 frei, 1 XOFF des Gastes, 2 RTS des Gastes weg
+    Halt      = 5,   ///< Empfang zum Gast: wert 0 frei, 1 XOFF des Gastes, 2 RTS des Gastes weg, 3 DTR des Gastes weg
     Format    = 6,   ///< Gastformat: wert = (daten-5) | paritaet<<2 | (stopp_halbe-2)<<4 | gueltig<<7,
                      ///< zusatz = baud_nenn
 };
@@ -191,6 +191,8 @@ private:
     /// Der Gast hat RTS seit dem letzten Anbinden/Reset einmal gesetzt — erst dann
     /// gilt der RTS-Halt (§6.4; Befund AP-S5: SCPX 8915 und CP/A setzen RTS nie).
     bool     rtsBenutzt_ = false;
+    /// Dasselbe fuer DTR (DTR-Halt, nur bei `SerialAnschluss::dtrHaeltEmpfang`).
+    bool     dtrBenutzt_ = false;
     int      belegtGemeldet_ = -1;   ///< zuletzt an `leitungBelegt` gemeldet (-1 = nie)
     int      steckerGemeldet_ = -1;  ///< zuletzt an `pruefstecker` gemeldet (-1 = nie)
     uint64_t naechstesSenden_ = 0, naechsteZustellung_ = 0;

@@ -103,6 +103,7 @@ uint64_t Wandler::takt(uint64_t zyklus) {
 
     // ── Ausgaenge des Gastes ────────────────────────────────────────────────
     if (rts) rtsBenutzt_ = true;
+    if (dtr) dtrBenutzt_ = true;
     if (rts != rts_ || dtr != dtr_ || brk != brk_) {
         rts_ = rts;
         dtr_ = dtr;
@@ -206,9 +207,11 @@ uint64_t Wandler::takt(uint64_t zyklus) {
     // (Drucker mit XON/XOFF, Terminal ohne Handshake) trotzdem sendet.
     const bool haltXoff = einst_.xonxoff && xoff_;
     const bool haltRts = v24_ && !einst_.loop && rtsBenutzt_ && !rts && a_.rtsHaeltEmpfang();
-    const bool halt = haltXoff || haltRts;
+    // DTR-Halt (Drucker im DTR-Protokoll): gestaute Zeichen erst nach dem "frei" zustellen.
+    const bool haltDtr = v24_ && !einst_.loop && dtrBenutzt_ && !dtr && a_.dtrHaeltEmpfang();
+    const bool halt = haltXoff || haltRts || haltDtr;
     {
-        const int h = haltXoff ? 1 : haltRts ? 2 : 0;
+        const int h = haltXoff ? 1 : haltRts ? 2 : haltDtr ? 3 : 0;
         if (h != monHalt_) {
             if (monHalt_ >= 0 || h) merke(zyklus, MonitorArt::Halt, static_cast<uint8_t>(h));
             monHalt_ = h;
@@ -292,6 +295,7 @@ void Wandler::gastZurueckgesetzt() {
     ruhig_.store(false, std::memory_order_release);
     xoff_ = false;
     rtsBenutzt_ = false;
+    dtrBenutzt_ = false;
 }
 
 void Wandler::anbinden() {
@@ -299,6 +303,7 @@ void Wandler::anbinden() {
     ruhig_.store(false, std::memory_order_release);
     angebunden_ = true;
     rtsBenutzt_ = false;
+    dtrBenutzt_ = false;
     fernCts_ = fernDsr_ = fernDcd_ = true;
     fernBrk_ = false;
 }
@@ -307,6 +312,7 @@ void Wandler::abbinden() {
     std::lock_guard<std::mutex> l(m_);
     angebunden_ = false;
     rtsBenutzt_ = false;
+    dtrBenutzt_ = false;
     fernCts_ = fernDsr_ = fernDcd_ = fernBrk_ = false;
     send_.leeren();
 }

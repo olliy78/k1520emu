@@ -146,6 +146,12 @@ public:
     /// sagen nein: ihre Empfangsbereitschaft ist DTR (DTR-Protokoll) bzw. DC1/DC3, RTS schaltet dort den eigenen Sender
     /// (K6316 V.24: WR5 = E8H im Betrieb, RTS aus; K6313: Halbduplex 17-2).  Der Wandler gibt RTS trotzdem an die Gegenstelle weiter.
     virtual bool rtsHaeltEmpfang() const { return true; }
+    /// Heisst ein weggenommenes DTR "schick mir nichts" (DTR-Halt des Wandlers)?  Vorgabe nein.  Die Drucker sagen ja: im
+    /// DTR-Protokoll ist ihr DTR die Belegt-Leitung.  Am Kabel haelt der Rechner dann sofort an; ueber das Netz sind schon
+    /// Zeichen unterwegs bzw. gestaut, wenn der Drucker langsamer als die Wanduhr lief (Oberflaeche, Last) - die stellt der
+    /// Wandler erst wieder zu, wenn DTR zurueckkommt, statt sie in den vollen Firmwarepuffer zu schieben, der sie verwirft
+    /// (Merkposten drucker.md Nr. 48).  Gilt wie der RTS-Halt erst, nachdem der Gast DTR einmal gesetzt hat.
+    virtual bool dtrHaeltEmpfang() const { return false; }
     /// Eingaenge am STECKER (true = aktiv); die Karte verknuepft sie zu den SIO-Pins.
     virtual void setzeEingaenge(bool /*cts*/, bool /*dsr*/, bool /*dcd*/) {}
 

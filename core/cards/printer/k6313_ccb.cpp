@@ -116,6 +116,7 @@ public:
         return v24_ && aktiv() && k_.sio_.channelA().dtr() && (k_.cfg_.k6311 || k_.sio_.channelB().dtr());
     }
     bool rtsHaeltEmpfang() const override { return false; }   // Empfangsbereitschaft = DTR bzw. DC1/DC3 (s. o.), RTS = Halbduplex
+    bool dtrHaeltEmpfang() const override { return true; }    // DTR = belegt (DTR-Protokoll), Merkposten Nr. 48
     void setzeEingaenge(bool cts, bool dsr, bool dcd) override
     {
         if (!v24_ || !aktiv()) return;   // IFSS: keine Steuerleitungen, /CTS, /DCD und /SYNC liegen fest aktiv (reset())
