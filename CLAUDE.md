@@ -765,7 +765,7 @@ PC-Gegenstelle (`app/pcmc.py`, Kasten `app/ui/pcmc_widget.py`, Aktion *Maschine 
 nur an der ASP-CTC, EPROM-Segmente, Kassettentakt-Annahmen, MC80.2x-Zeitmodell und RETI-Verteilung, offene Fragen).
 Plan: `doc/design/31_mc80.md`.
 
-## Druckeremulator `k1520printer` (Zweig `feature/issue-28-k1520printer`, WP0-WP12 erledigt, Stand 2026-11-23)
+## Druckeremulator `k1520printer` (Zweig `feature/issue-28-k1520printer`, WP0-WP12 erledigt, Stand 2026-12-20)
 
 Hardware-Emulator der Nadeldrucker mit **Original-Firmware** (kein Textfilter, das Blatt entsteht Punkt fuer Punkt): **SD 1157/264**, **K6316** (IFSS/V.24), **K6313** (V.24/IFSS, auch die
 16-KiB-Fassungen), **K6314** (V.24/IFSS, Breitversion des K6313 auf derselben Karte, 136 Spalten, WP11: `K6313Ccb::Config::k6314`, Merkposten Nr. 44) und **K6311** (V.24/IFSS, Hardware nur aus dem ROM erschlossen [?]).  Gesperrt: SD 1157/267 (zweite Bahn), SD 1152/257 Typenrad; Centronics/IFSP nicht umgesetzt.
@@ -775,7 +775,7 @@ vorhandenen Schnittstellen-Reiter.  **Ein Drucker = Grundgeraet + Interface-Kass
 `rom=<Schluessel>`, keine Typnummern/Aliase mehr; Oberflaeche zeigt drei abhaengige Auswahlfelder.  **ROM-Katalog = EINE Datei `data/drucker_roms.yaml`** (Schema 2: `grundgeraet`, `interfaces`, `speicherkassette`, `vorgabe` je Interface; Metadaten + Intel-HEX, vom KERN gelesen, Suchpfad
 `K1520_PRINTER_ROMS` -> `share/k1520emu` -> `data/`; Release-Bauten leeren `K1520_PRINTER_ROMS_DEFAULT`; fehlt/defekt = Drucker startet nicht, kein Rueckfall); die `.bin` unter `doc/EPROMS/`
 sind nur Beleg.  **Vor Arbeiten daran: `doc/merkposten/drucker.md` lesen** (Nr. 10 TEST nur nach Offline-Neustart, Nr. 17 repariertes ROM, Nr. 19 Oberflaeche, Nr. 33-37 K6313/K6311 samt
-Belegen und offenen [?], Nr. 38 ROM-Katalog); Entwurf `doc/design/49_k1520printer.md` (§11 K6313/K6311, §12 Katalog, §14 drei Teile), Unterlagen `doc/printer/`.  Waechter `py_k1520printer_gui`,
+Belegen und offenen [?], Nr. 38 ROM-Katalog); Entwurf `doc/design/49_k1520printer.md` (§11 K6313/K6311, §12 Katalog, §14 drei Teile, §15 Blattansicht), Unterlagen `doc/printer/`.  Waechter `py_k1520printer_gui`,
 `py_drucker_rom_katalog`, `DruckerRomKatalog.*`, Fach `fach_drucker`.
 
 ## SIOS 1526 (Zweig `SIOS1526`, Stand 2026-10-30)

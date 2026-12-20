@@ -1,6 +1,7 @@
 # Entwurf 49 — Druckeremulator `k1520printer` (Ticket #28)
 
-Stand 2026-11-14, **WP0–WP7 erledigt (§5a–§5f), WP8a–h (K6311/K6313, §11) und WP9 (ROM-Katalog als eine YAML, §12) erledigt**; Kurzhandbuch `app/printertool/help/handbuch.md`; die zweite Bahn (267) entfällt (§10).  Zweig `feature/issue-28-k1520printer`.
+Stand 2026-12-20, **WP0–WP12 erledigt**: WP0–WP7 (§5a–§5f), WP8a–h (K6311/K6313, §11), WP9 (ROM-Katalog als eine YAML, §12), WP10/WP11 (K6311-Flusssteuerung, K6314, §13),
+WP12 (Grundgerät + Interface- + Speicherkassette, §14), danach Blattansicht und Punktbild (§15).  Offen sind nur Abnahme/Merge und die `[?]` der einzelnen Abschnitte; Kurzhandbuch `app/printertool/help/handbuch.md`; die zweite Bahn (267) entfällt (§10).  Zweig `feature/issue-28-k1520printer`.
 Nummer 49, weil 48 für BS600 vorgemerkt ist (noch in keinem Zweig).
 
 ## 1  Auftrag (Ticket #28) und Festlegung des Anwenders
@@ -242,7 +243,7 @@ vorhandene Schnittstellen-Reiter, nicht nachgebaut), `PanelLamp` (Statuszeile), 
 `bedienfeld.py`, `typen.py` (Typbeschreibung als DATEN), `ausgabe.py`, `aktionen.py`, `konfig.py`, `help/handbuch.md`; Starter `run_k1520printer.sh`,
 Vorgabe `data/default_config_printer.yaml` (IFSS lauscht als Telnet-Server auf 5000), Konfiguration `k1520printer.yaml`.
 
-**Gebaut.**
+**Gebaut.**  [Blattansicht und Punktdarstellung überholt durch §15, Typauswahl durch §14.]
 * `BlattWidget` (QWidget, kein OpenGL): weißes Blatt, Punkte aus `printer_sheet_rows` in `QImage.Format_Mono`; hält eine eigene Kopie und liest nur ab
   `min(Kopfzeile vorher, jetzt) − 48` nach (der Kern kennt nur einen Versionszähler); Blatt folgen (Kopfzeile bei 80 % der Höhe, das Blatt schiebt nach oben),
   Zoll/Einpassen/Strg+Mausrad, Rollbalken, Perforation an der Seitenlänge, Kopfband über den neun Nadeln + Dreieck auf der Schiene (x aus `printer_head`).
@@ -544,4 +545,15 @@ Entscheidungen:
 * **Katalog `version: 2`:** `grundgeraet`, `interfaces`, `speicherkassette: { bezeichnung, platine, ram }`, `vorgabe: [Interfaces]`; genau eine Vorgabe je (Grundgerät, Interface); ein Abzug steht einmal.  Die 15 `daten_von`-Duplikate der IFSS-Fassungen sind aufgegangen (24 statt 39 Einträge).  Erzeugung: `tools/drucker_roms_bauen.py --alt <Katalog vor WP12>`.
 * **Oberfläche:** drei abhängige Felder (*Grundgerät* -> *Interface-Kassette* -> *Speicherkassette*, immer alle sichtbar); `typen.py` nach Grundgerät gegliedert; Konfiguration `general.geraet/.interface/.rom`.  SD 1157 (Schalterblock) und K6316 (Schnittstellenmodul) zeigen dieselben drei Felder.
 * **Wächter:** Katalogschema + Filterregel + jede Kombination läuft an (`py_drucker_rom_katalog`, `DruckerRomKatalog.*`), GUI je Kombination (`py_k1520printer_gui`), C-ABI (`py_c_api`), `py_drucker_druckprobe` (`--geraet/--interface`).  Druckbild-Wächter unverändert grün.
-Offen: `boot_trace`/`k1520dbg` führen weiter die internen Typnamen (`--machine k6313-ifss`); Platine/RAM der Speicherkassette je Abzug nur aus READMEs abgeleitet; K6312 (kein Abzug).  Merkposten Nr. 45.
+`boot_trace`/`k1520dbg` nehmen seit 2026-11-23 ebenfalls `--machine <Grundgerät> --interface v24|ifss` (Merkposten Nr. 46).  Offen: Platine/RAM der Speicherkassette je Abzug nur aus READMEs abgeleitet; K6312 (kein Abzug).  Merkposten Nr. 45.
+
+## 15  Blattansicht und Punktbild (2026-11-25)
+
+Nach WP12, nur Oberfläche und eine zusätzliche C-ABI-Abfrage; ersetzt die Beschreibung in §5d.  Einzelheiten: Merkposten Nr. 19.
+
+* **Ansicht wie am Gerät:** *Blatt folgen* (Vorgabe) setzt die entstehende Zeile an den unteren Rand, das Papier läuft nach oben.  Der Druckkopf ist ein undurchsichtiges
+  Gehäuse von sieben Zeichen Breite und verdeckt die Zeile, an der er druckt.  Hochrollen beendet das Folgen (der Kopf bleibt als Dreieck auf der Schiene), Rollen bis ans Ende
+  schaltet es wieder ein.  Über der Oberkante des Endlospapiers liegt die Tischplatte.
+* **Ein runder Punkt je Nadelanschlag** in PDF, Druck und Ansicht: `k1520_printer_dot` liefert den Stempel des Kerns, `ausgabe.anschlaege` findet die Anschläge darin wieder;
+  Durchmesser = Nadelteilung × 1,7 (`NADEL_FAKTOR`, Darstellung, kein Mechanikmaß `[?]`).
+* **PDF-Dialog** startet im Arbeitsordner und merkt sich den zuletzt benutzten Ordner (`printer.pdf_ordner`).
