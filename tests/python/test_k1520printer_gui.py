@@ -456,12 +456,12 @@ def test_pdf_k6313_kommt_auf_a4_hochkant_und_die_80_spalten_zeile_steht_mittig_m
     k = _zeile_80(ausgabe.BlattKopie(k.breite, 400, bytes(k.zb * 400), k.xdpi, k.ydpi, k.punkt_breite, k.punkt_hoehe, k.teilung))
     pdf = tmp_path / "a4.pdf"
     ausgabe.pdf_speichern(str(pdf), k, typen.geraet("k6313").papier)
-    seiten, bild, zoll = _pdf_bild(pdf, dpi=50)
+    seiten, bild, zoll = _pdf_bild(pdf, dpi=100)
     assert seiten == 1 and zoll == pytest.approx((210 / 25.4, 297 / 25.4), abs=0.02)
     links, rechts = _dunkle_spalten(bild)
-    assert (rechts - links) / 50 == pytest.approx(8.0, abs=0.1)   # Originalgroesse
-    assert links / 50 > 0.1 and (zoll[0] - rechts / 50) > 0.1    # mit Rand, waagerecht mittig
-    assert abs(links / 50 - (zoll[0] - rechts / 50)) < 0.1
+    assert (rechts - links) / 100 == pytest.approx(8.0, abs=0.1)   # Originalgroesse
+    assert links / 100 > 0.1 and (zoll[0] - rechts / 100) > 0.1    # mit Rand, waagerecht mittig
+    assert abs(links / 100 - (zoll[0] - rechts / 100)) < 0.1
 
 
 def test_papierformate_je_grundgeraet():
@@ -541,10 +541,10 @@ def test_drucken_schlaegt_dem_drucker_das_papier_vor_und_passt_es_ein(fenster, t
     fenster._druckdialog = Ersatzdialog
     assert fenster._drucken()
     assert gesehen == [QPageSize.A4]
-    seiten, bild, zoll = _pdf_bild(ziel, dpi=50)
+    seiten, bild, zoll = _pdf_bild(ziel, dpi=100)
     assert zoll == pytest.approx((210 / 25.4, 297 / 25.4), abs=0.02)
     links, rechts = _dunkle_spalten(bild)
-    assert 7.4 < (rechts - links) / 50 <= 8.1                    # vorher: auf das 14-Zoll-Blatt eingepasst, ~4,7 Zoll
+    assert 7.4 < (rechts - links) / 100 <= 8.1                    # vorher: auf das 14-Zoll-Blatt eingepasst, ~4,7 Zoll
 
 
 def test_drucken_ueber_den_systemdialog_mit_ersatz(fenster, tmp_path, monkeypatch):

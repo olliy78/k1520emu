@@ -559,5 +559,5 @@ Nach WP12, nur Oberfläche und eine zusätzliche C-ABI-Abfrage; ersetzt die Besc
 * **PDF-Dialog** startet im Arbeitsordner und merkt sich den zuletzt benutzten Ordner (`printer.pdf_ordner`).
 * **Papier (2026-12-20):** das eingelegte Format ist wählbar (je Grundgerät nur, was es aufnimmt: K6313/K6311 A4 hoch, K6314 A4 hoch/quer, A3 hoch, B3 hoch, SD 1157 zusätzlich
   A3 quer, A2 hoch); Bild, PDF und Druck folgen ihm (Breite, Seitenhöhe), PDF in Originalgröße, der Drucker bekommt das Format vor dem Dialog.  *Ansicht ▸ Endlospapier*
-  (Führungslochband, nur Bild) und *Ansicht ▸ Leselinien* (grüne Streifen 1/6″, auch PDF/Druck).  Punkte 20 % kleiner (`NADEL_FAKTOR` 1,36).  Eigene Symbole für *PDF* und
+  (Führungslochband, nur Bild) und *Ansicht ▸ Leselinien* (grüne Streifen 1/6″, auch PDF/Druck).  Punkte 20 % kleiner (`NADEL_FAKTOR` 1,36).  **Raster** (Merkposten Nr. 49): Ansicht aus Kacheln, PDF/Druck als 300-dpi-Bild, gerastert im Kern (`k1520_printer_raster`, ohne Kernsperre/GIL); DTR-Halt des Wandlers gegen Verluste bei langsamer Oberfläche (Nr. 48).  Eigene Symbole für *PDF* und
   *Drucken*.  Merkposten Nr. 19 e2.

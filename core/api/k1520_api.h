@@ -375,6 +375,18 @@ K1520_API int      k1520_printer_geometry(K1520Handle h, int* x_je_zoll, int* y_
  *  die Nadeln stehen @p teilung Zeilen auseinander.  Fuer die Darstellung (ein runder Punkt je Anschlag).
  *  Zeiger duerfen NULL sein; 0 = kein Drucker. */
 K1520_API int      k1520_printer_dot(K1520Handle h, int* breite, int* hoehe, int* teilung);
+/** Rasterer (ohne Handle, ohne Kernsperre; arbeitet auf einer KOPIE der Blattbits, Format wie k1520_printer_sheet_rows mit
+ *  @p stride Bytes je Zeile): je Nadelanschlag ein runder, geglaetteter Punkt als Deckung 0..255 (255 = schwarz) in @p aus
+ *  (@p aus_breite x @p aus_hoehe, @p aus_stride Bytes je Zeile; dunklere vorhandene Werte bleiben).  Lage: Blattkoordinate
+ *  (@p ox, @p oy) = linke obere Rasterecke, @p sx/@p sy Rasterpixel je Blattpixel/-zeile, @p durchmesser in Rasterpixeln,
+ *  Stempel @p punkt_breite x @p punkt_hoehe wie k1520_printer_dot.  Rueckgabe = Zahl der Punkte. */
+K1520_API uint64_t k1520_printer_raster(const uint8_t* bits, int stride, int breite, int hoehe, int punkt_breite,
+                                        int punkt_hoehe, double ox, double oy, double sx, double sy, double durchmesser,
+                                        uint8_t* aus, int aus_stride, int aus_breite, int aus_hoehe);
+/** Deckung (wie k1520_printer_raster) -> 1 Bit je Pixel: Bit 7 = linkes Pixel, 1 = Deckung >= @p schwelle; @p bit_stride
+ *  Bytes je Zeile in @p bits.  Ohne Handle, ohne Kernsperre. */
+K1520_API void     k1520_printer_raster_bits(const uint8_t* deckung, int stride, int breite, int hoehe, int schwelle,
+                                             uint8_t* bits, int bit_stride);
 K1520_API int      k1520_printer_key(K1520Handle h, int taste, int gedrueckt);
 K1520_API int      k1520_printer_switch(K1520Handle h, int schalter, int wert);
 /** Schalterstand: 0/1, -1 = kein Drucker/unbekannt. */

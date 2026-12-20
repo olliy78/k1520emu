@@ -141,6 +141,37 @@ class _GesperrteBibliothek:
 _lib = _GesperrteBibliothek(_lib)
 
 
+def drucker_rastern(bits, stride: int, breite: int, hoehe: int, punkt_breite: int, punkt_hoehe: int,
+                    ox: float, oy: float, sx: float, sy: float, durchmesser: float,
+                    aus, aus_stride: int, aus_breite: int, aus_hoehe: int) -> int:
+    """Blattbits (``bytes``/``bytearray``, Bit 7 links) als runde Punkte in ``aus`` (beschreibbarer Puffer, Deckung
+    0..255) rastern - ``k1520_printer_raster``.  Ohne Kernsperre (zustandslos, arbeitet auf der Kopie) und ohne GIL
+    (ctypes gibt ihn frei): die Emulation rechnet waehrenddessen weiter (Merkposten drucker.md Nr. 49)."""
+    # from_buffer statt Kopie; KEIN ctypes.cast (sein Verweis ueberlebt den Aufruf, das bytearray liesse sich danach
+    # nicht mehr verlaengern: "Existing exports of data").  Die Ansichten werden vor der Rueckkehr freigegeben.
+    if not isinstance(bits, bytearray):
+        bits = bytearray(bits)
+    quelle = (ctypes.c_uint8 * len(bits)).from_buffer(bits) if bits else None
+    ziel = (ctypes.c_uint8 * (aus_stride * aus_hoehe)).from_buffer(aus)
+    try:
+        return int(_lib._roh.k1520_printer_raster(quelle, stride, breite, hoehe, punkt_breite, punkt_hoehe, ox, oy, sx, sy,
+                                                  durchmesser, ziel, aus_stride, aus_breite, aus_hoehe))
+    finally:
+        del quelle, ziel
+
+def drucker_bits(deckung: bytearray, stride: int, breite: int, hoehe: int, schwelle: int = 128) -> bytes:
+    """Deckung -> 1 Bit je Pixel, Zeilen zu ``(breite+7)//8`` Byte, Bit 7 links, 1 = Punkt (``k1520_printer_raster_bits``,
+    ohne Kernsperre)."""
+    zb = (breite + 7) // 8
+    aus = bytearray(zb * hoehe)
+    quelle = (ctypes.c_uint8 * len(deckung)).from_buffer(deckung)
+    ziel = (ctypes.c_uint8 * len(aus)).from_buffer(aus)
+    try:
+        _lib._roh.k1520_printer_raster_bits(quelle, stride, breite, hoehe, schwelle, ziel, zb)
+    finally:
+        del quelle, ziel
+    return bytes(aus)
+
 def kern_sperre():
     """Die Kernsperre als Kontext — mehrere Aufrufe am Stück, ohne dass der
     Emulationsfaden dazwischen rechnet.  Wiedereintrittsfähig."""
@@ -458,6 +489,13 @@ _lib.k1520_printer_geometry.restype = ctypes.c_int
 _lib.k1520_printer_dot.argtypes = [K1520Handle, ctypes.POINTER(ctypes.c_int), ctypes.POINTER(ctypes.c_int),
                                    ctypes.POINTER(ctypes.c_int)]
 _lib.k1520_printer_dot.restype = ctypes.c_int
+_lib.k1520_printer_raster.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int,
+                                      ctypes.c_double, ctypes.c_double, ctypes.c_double, ctypes.c_double, ctypes.c_double,
+                                      ctypes.c_void_p, ctypes.c_int, ctypes.c_int, ctypes.c_int]
+_lib.k1520_printer_raster.restype = ctypes.c_uint64
+_lib.k1520_printer_raster_bits.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int,
+                                           ctypes.c_void_p, ctypes.c_int]
+_lib.k1520_printer_raster_bits.restype = None
 _lib.k1520_printer_key.argtypes = [K1520Handle, ctypes.c_int, ctypes.c_int]
 _lib.k1520_printer_key.restype = ctypes.c_int
 _lib.k1520_printer_switch.argtypes = [K1520Handle, ctypes.c_int, ctypes.c_int]
@@ -3220,7 +3258,7 @@ class K1520Emulator:
                                                 ctypes.cast(puffer, ctypes.c_void_p), zb * n))
         # string_at kopiert in C; ``bytes(puffer[:k])`` ginge ueber eine Python-Liste (K6314: ~5 ms je 100 Zeilen, mit
         # gehaltenem GIL) - der Emulationsfaden des Druckers stand so lange, Zeichen vom Rechner stauten sich und wurden
-        # nach dem DTR-Abfall von der Firmware verworfen (Merkposten drucker.md Nr. 19 e3).
+        # nach dem DTR-Abfall von der Firmware verworfen (Merkposten drucker.md Nr. 48).
         return ctypes.string_at(puffer, got * zb) if got > 0 else b""
 
     def printer_sheet_cuts(self, bahn: int = 0) -> list:

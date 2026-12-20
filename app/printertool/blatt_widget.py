@@ -3,8 +3,11 @@
 Kein ``ScreenWidget`` und kein OpenGL: ein einfaches ``QWidget``, das ein Bitbild zeichnet.
 
 **Datenhaltung.**  Das Widget haelt eine eigene Kopie des Blatts (1 Bit je Punkt, Zeilen auf
-4 Byte aufgefuellt).  Gezeichnet wird je Nadelanschlag EIN runder Punkt (``ausgabe.anschlaege``, Mitten je Band
-von ``BAND`` Zeilen zwischengespeichert).  Der Kern kennt nur
+4 Byte aufgefuellt).  Gezeichnet wird je Nadelanschlag EIN runder Punkt - aber nicht Punkt fuer Punkt bei jedem
+Neuaufbau, sondern aus einem **Bildpuffer**: Kacheln von ``BAND`` Blattzeilen x ``KACHEL_BREITE`` Bildschirmpunkten, im
+Kern gerastert (``k1520_printer_raster``, ohne Kernsperre und ohne GIL) und behalten, bis neue Zeilen kommen oder sich
+Massstab/Punktgroesse aendern.  Vorher rechnete Python je Bild die Anschlaege der Baender am Kopf neu und hielt dabei den
+GIL - der Emulationsfaden des Druckers fiel beim Drucken auf 0,4-0,6x Echtzeit (Merkposten drucker.md Nr. 48/49).  Der Kern kennt nur
 einen Versionszaehler, keine Aenderungsliste: holt wird deshalb nicht jedes Mal das ganze
 Blatt, sondern die Zeilen ab ``min(Kopfzeile vorher, Kopfzeile jetzt) - ZEILEN_VORLAUF``.  Punkte
 entstehen nur in der Naehe der Nadeln, und die Nadeln stehen zwischen zwei Abfragen nicht
@@ -32,10 +35,11 @@ hier fest verdrahtet.
 
 from __future__ import annotations
 
+import math
 from typing import Optional
 
 from PySide6.QtCore import QPointF, QRectF, Qt, Signal
-from PySide6.QtGui import QBrush, QColor, QPainter, QPen, QPolygonF, QTransform
+from PySide6.QtGui import QBrush, QColor, QImage, QPainter, QPen, QPolygonF
 
 from app.printertool import ausgabe
 from PySide6.QtWidgets import QWidget
@@ -52,8 +56,11 @@ SCHIENE = 16
 #: Nadelband des Kopfes: 9 Nadeln im Abstand von 2 Zeilen (Darstellung, keine Mechanikangabe).
 NADELBAND_ZEILEN = 18
 ZOOM_MIN, ZOOM_MAX = 0.05, 8.0
-#: Zeilen je zwischengespeichertem Band von Anschlagsmitten (``_band``).
+#: Blattzeilen je Kachel des Bildpuffers (``_kachel``) und Breite einer Kachel in Bildschirmpunkten.
 BAND = 32
+KACHEL_BREITE = 1024
+#: So viele Kacheln werden hoechstens behalten (aelteste zuerst verworfen).
+KACHELN_MAX = 400
 #: Fuehrungslochband des Endlospapiers: Breite je Seite, Lochabstand, Lochdurchmesser (Zoll; uebliche Traktorlochung).
 LOCHBAND_ZOLL = 0.5
 LOCH_ABSTAND_ZOLL = 0.5
@@ -90,7 +97,7 @@ class BlattWidget(QWidget):
         self._version = -1
         self._xdpi, self._ydpi = 200, 144
         self._punkt = (2, 1, 2)          # Stempel eines Anschlags (Breite, Hoehe, Nadelteilung) aus printer_dot
-        self._baender: dict = {}         # Bandnummer -> QPolygonF der Anschlagsmitten (Blattkoordinaten)
+        self._kacheln: dict = {}         # (Band, Spalte) -> (Schluessel des Massstabs, QImage Alpha8)
         self._kopf = (0, 0, 0)
         self._kopf_y_vorher = 0
         self._zoom = 0.5
@@ -138,7 +145,7 @@ class BlattWidget(QWidget):
         return bool(self._daten[y * self._stride + (x >> 3)] & (0x80 >> (x & 7)))
 
     def punkte_zaehlen(self) -> int:
-        return sum(bin(b).count("1") for b in self._daten)
+        return int.from_bytes(self._daten, "big").bit_count()
 
     def kopie(self):
         """Eine Kopie fuer die Ausgabe (PDF/Druck): :class:`app.printertool.ausgabe.BlattKopie`."""
@@ -284,7 +291,7 @@ class BlattWidget(QWidget):
         self._version = -1
         self._kopf_y_vorher = 0
         self._schnitte = []
-        self._baender = {}
+        self._kacheln = {}
         self._oy = 0.0
         self.ansicht_geaendert.emit()
         self.update()
@@ -298,7 +305,7 @@ class BlattWidget(QWidget):
         punkt = emu.printer_dot() if hasattr(emu, "printer_dot") else None
         if punkt is not None and punkt != self._punkt:
             self._punkt = punkt
-            self._baender = {}
+            self._kacheln = {}
         kopf = emu.printer_head()
         if self._bahn == 1 and kopf is not None:
             st = emu.printer_beleg_state()
@@ -333,12 +340,13 @@ class BlattWidget(QWidget):
             self._zb = (breite + 7) // 8
             self._stride = (self._zb + 3) & ~3
             self._daten = bytearray()
-            self._baender = {}
+            self._kacheln = {}
         ab = min(self._hoehe, max(0, min(self._kopf_y_vorher, kopf_y) - ZEILEN_VORLAUF))
-        # Baender ab der ersten neu gelesenen Zeile verwerfen (ein Anschlag reicht punkt_hoehe Zeilen nach oben)
-        erstes = max(0, ab - self._punkt[1]) // BAND
-        for i in [i for i in self._baender if i >= erstes]:
-            del self._baender[i]
+        # Kacheln ab der ersten neu gelesenen Zeile verwerfen (ein Anschlag reicht punkt_hoehe Zeilen nach oben, sein runder
+        # Punkt etwa eine Nadelteilung)
+        erstes = max(0, ab - self._punkt[1] - 2 * self._punkt[2]) // BAND   # Punkt reicht ueber den Stempel hinaus
+        for k in [k for k in self._kacheln if k[0] >= erstes]:
+            del self._kacheln[k]
         zeilen = emu.printer_sheet_rows(ab, hoehe - ab, self._bahn)
         n = len(zeilen) // self._zb if self._zb else 0
         if hoehe > self._hoehe:
@@ -410,32 +418,39 @@ class BlattWidget(QWidget):
             self._kopf_zeichnen(p, z, z * self._seitenverhaeltnis())
         p.end()
 
-    def _band(self, i: int) -> QPolygonF:
-        """Anschlagsmitten der Zeilen [i*BAND, (i+1)*BAND) - einmal gerechnet, bis neue Zeilen kommen."""
-        poly = self._baender.get(i)
-        if poly is None:
-            daten, stride, zb = self._daten, self._stride, self._zb
-            poly = QPolygonF([QPointF(x, y) for x, y in ausgabe.anschlaege(
-                lambda y: int.from_bytes(daten[y * stride:y * stride + zb], "big"), zb * 8, self._hoehe,
-                i * BAND, (i + 1) * BAND, self._punkt[0], self._punkt[1])])
-            self._baender[i] = poly
-        return poly
+    def _kachel(self, i: int, j: int, z: float, zy: float, d: float) -> QImage:
+        """Deckungsbild (Alpha8: schwarz mit Deckung) der Blattzeilen [i*BAND, (i+1)*BAND), Bildschirmspalten
+        [j*KACHEL_BREITE, (j+1)*KACHEL_BREITE) ab Blattpixel 0 - gerastert im Kern, behalten bis zur naechsten Aenderung."""
+        schluessel = (z, zy, d)
+        alt = self._kacheln.get((i, j))
+        if alt is not None and alt[0] == schluessel:
+            return alt[1]
+        from app.core_binding import k1520 as B
+        w, h = KACHEL_BREITE, max(1, int(math.ceil(BAND * zy)))
+        stride = (w + 3) & ~3
+        deckung = bytearray(stride * h)
+        B.drucker_rastern(self._daten, self._stride, self._breite, self._hoehe, self._punkt[0], self._punkt[1],
+                          j * KACHEL_BREITE / z, float(i * BAND), z, zy, d, deckung, stride, w, h)
+        bild = QImage(deckung, w, h, stride, QImage.Format_Alpha8).copy()   # copy: eigener Speicher statt des bytearray
+        if len(self._kacheln) >= KACHELN_MAX:
+            for k in list(self._kacheln)[:KACHELN_MAX // 4]:
+                del self._kacheln[k]
+        self._kacheln[(i, j)] = (schluessel, bild)
+        return bild
 
     def _punkte_zeichnen(self, p: QPainter, z: float, zy: float, y0: int, y1: int) -> None:
-        """Je Nadelanschlag EIN runder Punkt (Durchmesser = Nadelteilung * ``ausgabe.NADEL_FAKTOR``), geglaettet in
-        Bildschirmaufloesung - wie im PDF.  Der Stift ist kosmetisch: rund, obwohl x und y verschieden skaliert sind."""
+        """Je Nadelanschlag EIN runder Punkt (Durchmesser = Nadelteilung * ``ausgabe.NADEL_FAKTOR``), aus den Kacheln."""
+        if self._hoehe <= 0:
+            return
         d = self._punkt[2] / float(self._ydpi) * ausgabe.NADEL_FAKTOR * self._xdpi * z     # Bildschirmpixel
-        stift = QPen(QColor(0, 0, 0), max(1.0, d), Qt.SolidLine, Qt.RoundCap)
-        stift.setCosmetic(True)
-        p.save()
-        p.setRenderHint(QPainter.Antialiasing, True)
-        p.setPen(stift)
-        p.setTransform(QTransform(z, 0, 0, zy, -self._ox * z, -self._oy * zy), True)
-        for i in range(max(0, y0) // BAND, (max(0, y1) + BAND - 1) // BAND):
-            poly = self._band(i)
-            if not poly.isEmpty():
-                p.drawPoints(poly)
-        p.restore()
+        xa, xe = self.bereich_x()
+        sb, _ = self.ansicht_masse()
+        x_von, x_bis = max(xa, self._ox), min(xe, self._ox + sb)                        # Blattpixel
+        j0, j1 = int(max(0.0, x_von) * z) // KACHEL_BREITE, int(max(0.0, x_bis) * z) // KACHEL_BREITE
+        for i in range(max(0, y0) // BAND, min(self._hoehe, max(0, y1)) // BAND + 1):
+            y = (i * BAND - self._oy) * zy
+            for j in range(j0, j1 + 1):
+                p.drawImage(QPointF(j * KACHEL_BREITE - self._ox * z, y), self._kachel(i, j, z, zy, d))
 
     def _blatt_zeichnen(self, p: QPainter, z: float, zy: float) -> None:
         """``z`` = Bildschirmpixel je Blattpixel (waagerecht), ``zy`` = je Blattzeile (senkrecht)."""

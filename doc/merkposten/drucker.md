@@ -378,3 +378,24 @@ Grundgerät/Interface/Speicherkassette Nr. 45, Debugwerkzeuge Nr. 46, Tempo Nr. 
     Rechner.  Prüfstandfalle: das Tempo erst NACH dem Eintippen des Befehls erhöhen, sonst wiederholt die emulierte Tastatur jede Taste (K8915: „PPPPPIIIII...“).
     Damit ist auch Nr. 42 „SD 1157 über 1×“ beantwortet, soweit nötig: mit schnellerem Drucker geht es.
 
+48. **DTR-Halt des Wandlers (2026-12-20, Anlass: A5120 druckt `LIESMICH.TXT` per `PIP LST:` über RFC 2217 auf das Druckerfenster, Blöcke von 80-200 Zeichen fehlten; Wächter
+    `K6313Fluss.DtrHaltDesWandlersHaeltEinenStauZurueck`).**  Befund mit mitschreibendem Zwischenhalt: der Strom kam vollständig an (4829/4829 B, byteweise gleich), der A5120
+    hielt bei jedem DSR-Abfall nach höchstens 1 Zeichen an.  Verloren wurde im Drucker: das **Druckerfenster lief während des Drucks nur mit 0,4-0,6× Echtzeit** (Python im
+    Oberflächenfaden hält den GIL: Punktbänder in `blatt_widget._band`, vorher auch die Listenkopie in `printer_sheet_rows`, jetzt `ctypes.string_at`).  Der Rechner sendet in
+    Echtzeit weiter, die Zeichen stauen sich im Empfangspuffer des Wandlers, und nach dem DTR-Abfall (K6313/K6314: 11 Plätze Reserve, Nr. 39) schob der Wandler den Stau in den
+    vollen Firmwarepuffer, der ihn verwarf.  **Umsetzung:** `SerialAnschluss::dtrHaeltEmpfang()` (Vorgabe false; K6313-Familie, K6316, SD 1157: true) - bei weggenommenem DTR
+    stellt der Wandler nichts zu, wie ein Rechner am Kabel, der angehalten hätte (Monitor-Halt 3).  Gilt wie der RTS-Halt erst nach dem ersten gesetzten DTR und nicht im Loop.
+    Gegenprobe: ohne Halt kommen im Wächter 11 von 24 Zeilen an.  Am Fenster nachgeprüft (A5120 → K6314, Fenster bei 0,8× Echtzeit): vollständig.  **Offen:** XON/XOFF hat
+    keinen entsprechenden Halt (dort müsste der Wandler nach einem DC3 des Gastes anhalten); die eigentliche Ursache - zu viel Python in der Blattansicht - behebt der
+    Rasterer im Kern (Bildpuffer statt Punkt für Punkt).  Die Leerzeilen nach 66 Zeilen auf dem K6314 sind der Perforationssprung der Firmware (ihre Formularlänge), kein Verlust.
+49. **Raster statt Punkt für Punkt (2026-12-20, Anlass: Druckerfenster beim Drucken 0,4-0,6× Echtzeit, Nr. 48; PDF 1,45 MB je dichte Seite; Anwender: „nur in einen Framebuffer
+    zeichnen", 300 dpi, keine Vektoroption).**  **Kern:** `core/peripherals/druckwerk/blatt_raster.*` - `rastereBlatt` (Anschläge wie `ausgabe.anschlaege`: Erosion mit dem Stempel, jede passende
+    Stempellage ein Punkt, Restpixel einzeln; runder, geglätteter Punkt als Deckung 0..255, Maximum) und `deckungZuBits`; C-ABI `k1520_printer_raster`/`_raster_bits` **ohne Handle**, sie
+    arbeiten auf einer KOPIE der Blattbits.  Python ruft sie über `_lib._roh` (`k1520.drucker_rastern`/`drucker_bits`): **ohne Kernsperre** und ctypes gibt den GIL frei - die Emulation
+    rechnet währenddessen weiter.  Keine Pufferübergabe per `ctypes.cast` (sein Verweis überlebt den Aufruf, das `bytearray` des Blatts ließ sich danach nicht mehr verlängern:
+    „Existing exports of data").  **Ansicht:** Kacheln `BAND` (32 Blattzeilen) × `KACHEL_BREITE` (1024 Bildschirmpunkte) als `Alpha8`-Bild, behalten bis neue Zeilen kommen (ab der ersten
+    neu gelesenen Zeile minus Stempel minus zwei Nadelteilungen) oder sich Maßstab/Punktgröße ändern; höchstens `KACHELN_MAX`.  Gemessen K6313-Selbsttest: Bild mit Neuaufbau 31 ms,
+    mit behaltenen Kacheln 3 ms.  **PDF:** `QPdfWriter` legt JEDES Bild als farbiges JPEG ab (auch `QBitmap`/`Format_Mono`; eine Maske kommt als zweites Bild dazu, PySide 6.11) - deshalb
+    schreibt `app/printertool/pdf_raster.py` das PDF selbst: je Seite eine Bildmaske (1 Bit, `/ImageMask true /Decode [1 0]`, Flate) mit 300 dpi, Leselinien als Rechtecke darunter
+    (K6313-Selbsttest: 7 KB statt 325 KB).  **Druck:** je Seite ein `RGB32`-Bild (Papier, Leselinien, Punkte) mit 300 dpi, eingepasst - Qt macht daraus ein JPEG im Auftrag, das ist hier
+    hingenommen.  Wächter `BlattRaster.*`, `py_k1520printer_gui` (Punkte an ihren Stellen, Leselinien, Papier).

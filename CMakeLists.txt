@@ -662,7 +662,7 @@ if(BUILD_K1520)
         core/peripherals/druckwerk/blattmodell.cpp core/peripherals/druckwerk/nadelkopf.cpp
         core/peripherals/druckwerk/papierweg.cpp core/peripherals/druckwerk/geregelter_wagen.cpp
         core/peripherals/druckwerk/nadeldruckwerk.cpp core/peripherals/druckwerk/schrittwagen.cpp
-        core/peripherals/druckwerk/vorsteckbeleg.cpp)
+        core/peripherals/druckwerk/vorsteckbeleg.cpp core/peripherals/druckwerk/blatt_raster.cpp)
     target_include_directories(k1520_druckwerk PUBLIC ${CMAKE_SOURCE_DIR})
     add_library(k1520_printer_karten STATIC core/cards/printer/sd1157_steuerung.cpp core/cards/printer/k6316_steuerung.cpp
         core/cards/printer/k6313_ccb.cpp)

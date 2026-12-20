@@ -10,6 +10,7 @@
 #include "core/machines/mc80/mc80.h"
 #include "core/machines/mc80/mc80_2x.h"
 #include "core/machines/printer/printer_machine.h"
+#include "core/peripherals/druckwerk/blatt_raster.h"
 #include "core/machines/machine.h"
 #include "core/peripherals/k7637/k7637.h"
 #include "core/logger.h"
@@ -623,6 +624,24 @@ int k1520_printer_dot(K1520Handle h, int* breite, int* hoehe, int* teilung) {
     if (hoehe) *hoehe = q.punkt_hoehe;
     if (teilung) *teilung = q.nadel_teilung_y;
     return 1;
+}
+
+uint64_t k1520_printer_raster(const uint8_t* bits, int stride, int breite, int hoehe, int punkt_breite, int punkt_hoehe,
+                              double ox, double oy, double sx, double sy, double durchmesser, uint8_t* aus, int aus_stride,
+                              int aus_breite, int aus_hoehe) {
+    if (stride <= 0 || aus_stride <= 0) return 0;
+    RasterAusschnitt a;
+    a.ox = ox; a.oy = oy; a.sx = sx; a.sy = sy; a.durchmesser = durchmesser;
+    a.breite = aus_breite; a.hoehe = aus_hoehe;
+    return rastereBlatt(bits, static_cast<size_t>(stride), breite, hoehe, punkt_breite, punkt_hoehe, a, aus,
+                        static_cast<size_t>(aus_stride));
+}
+
+void k1520_printer_raster_bits(const uint8_t* deckung, int stride, int breite, int hoehe, int schwelle, uint8_t* bits,
+                               int bit_stride) {
+    if (stride <= 0 || bit_stride <= 0 || schwelle < 0 || schwelle > 255) return;
+    deckungZuBits(deckung, static_cast<size_t>(stride), breite, hoehe, static_cast<uint8_t>(schwelle), bits,
+                  static_cast<size_t>(bit_stride));
 }
 
 int k1520_printer_key(K1520Handle h, int taste, int gedrueckt) {

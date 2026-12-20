@@ -597,11 +597,11 @@ für alle Rechner mit V.24 den **K6313**, den **K6316 (V.24)** mit S18 EIN oder 
   Papierlänge, die Schrift in Originalgröße. Leselinien kommen mit, das Lochband des
   Endlospapiers nicht.
 * **Blatt als PDF speichern** (`Strg+Umschalt+D`) schreibt eine Datei mit einer Seite je
-  Papierlänge; die Seite ist genau das Papier. Jeder Nadelpunkt ist ein schwarzer Kreis. Leere
+  Papierlänge; die Seite ist genau das Papier. Die Punkte sind ein Rasterbild mit 300 dpi in Schwarz-Weiß: eine dicht beschriebene Seite kostet einige hundert Kilobyte, und das PDF lässt sich auch mit vielen Seiten zügig ansehen. Leere
   Seiten am Ende entfallen.
   Der Speicherdialog öffnet beim ersten Mal den Arbeitsordner (`Dokumente/K1520emu`, wie die
   Disketten), danach den Ordner, in dem zuletzt ein PDF gespeichert wurde.
-* **Blatt drucken** (`Strg+Umschalt+P`) öffnet den Druckdialog des Betriebssystems, mit dem
+* **Blatt drucken** (`Strg+Umschalt+P`) schickt je Seite ein Rasterbild mit 300 dpi. Es öffnet den Druckdialog des Betriebssystems, mit dem
   Papierformat und der Ausrichtung des Geräts vorgewählt (sonst nähme das System seine Vorgabe,
   oft US Letter). Das Papier wird gleichmäßig in den bedruckbaren Bereich eingepasst (ein
   Drucker kann nicht bis an die Kante drucken), also ein wenig verkleinert; wird im Dialog ein
