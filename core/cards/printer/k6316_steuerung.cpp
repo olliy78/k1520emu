@@ -77,6 +77,7 @@ public:
     // kam kein Zeichen mehr an, sobald die Gegenstelle schon beim Hochlauf verbunden war (Anlass 2026-11-15, Waechter K6316V24.*Verbunden*).
     bool rtsHaeltEmpfang() const override { return false; }
     bool dtrHaeltEmpfang() const override { return true; }    // DTR = belegt (DTR-Protokoll), Merkposten Nr. 48
+    bool xoffHaeltEmpfang() const override { return true; }   // DC3 = belegt (XON/XOFF), Merkposten Nr. 48
     void setzeEingaenge(bool cts, bool /*dsr*/, bool dcd) override
     {
         if (!v24_) return;   // IFSS: keine Steuerleitungen

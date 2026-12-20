@@ -117,6 +117,7 @@ public:
     }
     bool rtsHaeltEmpfang() const override { return false; }   // Empfangsbereitschaft = DTR bzw. DC1/DC3 (s. o.), RTS = Halbduplex
     bool dtrHaeltEmpfang() const override { return true; }    // DTR = belegt (DTR-Protokoll), Merkposten Nr. 48
+    bool xoffHaeltEmpfang() const override { return true; }   // DC3 = belegt (XON/XOFF), Merkposten Nr. 48
     void setzeEingaenge(bool cts, bool dsr, bool dcd) override
     {
         if (!v24_ || !aktiv()) return;   // IFSS: keine Steuerleitungen, /CTS, /DCD und /SYNC liegen fest aktiv (reset())

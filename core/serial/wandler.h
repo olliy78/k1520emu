@@ -45,6 +45,9 @@ struct WandlerEinstellung {
     bool loop           = false;   ///< Rx/Tx-Loop (Pruefstecker), §6.5
     bool rtscts_bruecke = false;   ///< RTS→CTS, DTR→DSR/DCD am Stecker (nur V.24), §6.4
     bool xonxoff        = false;   ///< XON/XOFF beachten, §6.3
+    /// XOFF-Halt nach dem Protokoll des Geraets (`SerialAnschluss::xoffHaeltEmpfang`, die Drucker): an, wenn nicht ausdruecklich
+    /// abgeschaltet.  Aus nur in Tests, die einen Rechner nachbilden, der DC3 ueberhoert (Merkposten drucker.md Nr. 50).
+    bool geraete_xoff   = true;
     int  taktquelle     = 0;       ///< Index in `SerialAnschluss::taktquellen()`
 };
 
@@ -56,7 +59,7 @@ struct WandlerSicht {
     uint32_t gemeldetStand = 0;   ///< zaehlt jede Aenderung von `gemeldet`
     bool rts = false, dtr = false, brk = false;     ///< Ausgaenge des Gastes (nur V.24; brk alle)
     bool cts = false, dsr = false, dcd = false;     ///< Eingaenge, wie zuletzt an die Karte gegeben
-    bool xoffHalt = false;        ///< Gast hat XOFF gesendet (nur mit „XON/XOFF beachten")
+    bool xoffHalt = false;        ///< Gast hat XOFF gesendet (mit „XON/XOFF beachten" oder Geraete-XOFF)
     bool angebunden = false;      ///< ein Transport haengt dran
     uint64_t bytes_gesendet = 0;  ///< vom Gast gesendet und weitergegeben (auch Loop)
     uint64_t bytes_empfangen = 0; ///< dem Gast zugestellt

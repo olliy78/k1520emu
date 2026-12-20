@@ -152,6 +152,11 @@ public:
     /// Wandler erst wieder zu, wenn DTR zurueckkommt, statt sie in den vollen Firmwarepuffer zu schieben, der sie verwirft
     /// (Merkposten drucker.md Nr. 48).  Gilt wie der RTS-Halt erst, nachdem der Gast DTR einmal gesetzt hat.
     virtual bool dtrHaeltEmpfang() const { return false; }
+    /// Haelt ein XOFF (DC3) des Gastes den Empfang an, bis XON (DC1) kommt - auch ohne den Haken "XON/XOFF beachten"?
+    /// Vorgabe nein (ein DC3 kann bei einem Rechner ein gewoehnliches Datenbyte sein).  Die Drucker sagen ja: ihre Sendeseite
+    /// traegt nur Fluss- und Statuszeichen, und im XON/XOFF-Protokoll ist DC3 ihr "belegt" - gestaute Zeichen gingen sonst
+    /// in den vollen Firmwarepuffer und verloren (wie beim DTR-Halt, Merkposten drucker.md Nr. 48).
+    virtual bool xoffHaeltEmpfang() const { return false; }
     /// Eingaenge am STECKER (true = aktiv); die Karte verknuepft sie zu den SIO-Pins.
     virtual void setzeEingaenge(bool /*cts*/, bool /*dsr*/, bool /*dcd*/) {}
 

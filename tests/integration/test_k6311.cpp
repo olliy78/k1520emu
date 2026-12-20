@@ -493,6 +493,11 @@ struct IfssRechner {
     {
         l.fahre(20'000'000);
         w = &l.m->serialHub()->wandler(0);
+        // Dieser Rechner haelt selbst an (oder bewusst zu spaet, Reserve-Faelle): der Geraete-XOFF-Halt des Wandlers bliebe sonst
+        // davor und verdeckte genau das Verhalten, das hier geprueft wird (Merkposten drucker.md Nr. 50).
+        k1520::serial::WandlerEinstellung e = w->einstellung();
+        e.geraete_xoff = false;
+        w->einstellen(e);
         w->anbinden();
         l.fahre(1'000'000);
     }

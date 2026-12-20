@@ -685,3 +685,44 @@ TEST(K6316V24, GegenstelleAbEinschaltenVerbundenDruckt)
     EXPECT_EQ(w.sicht().bytes_empfangen, text.size()) << "jedes Zeichen kommt in der SIO an";
     EXPECT_EQ(baender(m->druck().blatt(0)).size(), 2u);
 }
+
+// ─── XOFF-Halt des Wandlers (2026-12-21, Merkposten drucker.md Nr. 48) ─────────────────────────────────────────────────────────────
+// Der K6316 verwirft nach dem DC3 Zeichen, sobald sein Ringpuffer ueberlaeuft (Nr. 40a: 160 B, DC3 bei < 12 frei).  Stauen sich die
+// Zeichen im Wandler (Drucker langsamer als die Wanduhr), durfte der Wandler sie nach dem DC3 nicht weiter zustellen: der Drucker haelt
+// ihn mit seinem DC3 an (`SerialAnschluss::xoffHaeltEmpfang`), auch ohne den Haken "XON/XOFF beachten".
+TEST(K6316V24, XoffHaltDesWandlersHaeltEinenStauZurueck)
+{
+    PrinterMachine::Config c;
+    c.typ = Typ::K6316_V24;
+    c.k6316.dil = (1u << 6) | (1u << 7);   // S17 XON/XOFF, S18 Vollduplex
+    auto m = std::make_unique<PrinterMachine>(c);
+    auto& w = m->serialHub()->wandler(1);
+    w.anbinden();
+    while (m->totalCycles() < 30'000'000) m->run(2000);
+    std::string text;
+    for (int z = 0; z < 24; ++z) {
+        char puffer[64];
+        snprintf(puffer, sizeof puffer, "ZEILE %02d ABCDEFGHIJKLMNOPQRSTUVWXYZ 0123456789\r\n", z);
+        text += puffer;
+    }
+    size_t pos = 0;
+    bool gestaut = false;
+    for (int g = 0; (pos < text.size() || w.sicht().puffer_empfangen > 0) && g < 400000; ++g) {
+        uint8_t rest[64];
+        while (w.fernNimm(rest, sizeof rest) > 0) {}
+        const size_t frei = w.fernFrei();
+        if (frei > 0) {
+            const size_t k = std::min(frei, text.size() - pos);
+            w.fernGib(reinterpret_cast<const uint8_t*>(text.data() + pos), k);
+            pos += k;
+        }
+        if (w.sicht().xoffHalt && w.sicht().puffer_empfangen > 0) gestaut = true;
+        m->run(3000);
+    }
+    ASSERT_EQ(pos, text.size());
+    EXPECT_TRUE(gestaut) << "der Stau muss nach dem DC3 im Wandler stehen";
+    const uint64_t z = m->totalCycles() + 200'000'000;
+    while (m->totalCycles() < z) m->run(5000);
+    EXPECT_EQ(w.sicht().bytes_empfangen, text.size());
+    EXPECT_EQ(baender(m->druck().blatt(0)).size(), 24u);
+}

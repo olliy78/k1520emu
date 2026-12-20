@@ -70,6 +70,7 @@ public:
     bool rts() const override { return kanal().rts(); }
     bool dtr() const override { return kanal().dtr(); }
     bool dtrHaeltEmpfang() const override { return true; }   // DTR = belegt (DTR-Protokoll), Merkposten Nr. 48
+    bool xoffHaeltEmpfang() const override { return true; }   // DC3 = belegt (XON/XOFF), Merkposten Nr. 48
     void setzeEingaenge(bool cts, bool /*dsr*/, bool dcd) override
     {
         if (s_ != Config::Schnittstelle::V24) return;   // IFSS: keine Steuerleitungen

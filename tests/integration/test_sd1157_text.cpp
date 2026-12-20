@@ -218,6 +218,11 @@ struct Textlauf {
             if (io && !rd && (a & 0xFF) == 0xF9 && (d & 0x20) && st.nadeln())
                 richtungen[st.druck().papierY(0)].insert(st.druck().wagen().richtung());
         });
+        {   // Der Rechner `g` folgt DC1/DC3 selbst oder ueberhoert sie bewusst (`folgt`): ohne Geraete-XOFF-Halt (Merkposten Nr. 50).
+            k1520::serial::WandlerEinstellung e = w.einstellung();
+            e.geraete_xoff = false;
+            w.einstellen(e);
+        }
         w.anbinden();
         pumpe(8'000'000);   // Grundstellung (ab ~5,6 Mio. Takten fragt die Firmware den SIO-Puffer ab), DC1 an den Host
     }

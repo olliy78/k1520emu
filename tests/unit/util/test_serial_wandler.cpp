@@ -759,3 +759,35 @@ TEST(SerialWandlerMonitor, DerRingBehaeltDieJuengstenEintraege) {
     EXPECT_EQ(m.back().wert, static_cast<uint8_t>(n - 1));
     for (size_t i = 1; i < m.size(); ++i) EXPECT_EQ(m[i].nr, m[i - 1].nr + 1);
 }
+
+/// Drucker-Anschluss: XOFF-Halt nach dem Geraeteprotokoll (Merkposten drucker.md Nr. 50).
+struct DruckerAttrappe : AttrappeAnschluss {
+    bool xoffHaeltEmpfang() const override { return true; }
+};
+
+TEST(SerialWandler, GeraeteXoffHaeltOhneHakenDc1UndDc4GebenFrei) {
+    DruckerAttrappe a;
+    Wandler w(a);
+    w.anbinden();                          // ohne "XON/XOFF beachten"
+    uint64_t z = 0;
+    const auto d = bytes("abc");
+    a.sende(std::vector<uint8_t>{0x13});   // DC3 des Druckers
+    laufe(w, a, z, Z9600);
+    w.fernGib(d.data(), d.size());
+    laufe(w, a, z, 20 * Z9600);
+    EXPECT_TRUE(a.gelesen.empty()) << "DC3 des Druckers haelt an";
+    a.sende(std::vector<uint8_t>{0x14});   // DC4 = Fehler, frag mich: die Abfrage muss durch
+    laufe(w, a, z, 20 * Z9600);
+    EXPECT_EQ(a.gelesenText(), "abc");
+
+    // abgeschaltet (Test mit Rechner, der DC3 ueberhoert): laeuft durch
+    WandlerEinstellung e;
+    e.geraete_xoff = false;
+    w.einstellen(e);
+    a.gelesen.clear();
+    a.sende(std::vector<uint8_t>{0x13});
+    laufe(w, a, z, Z9600);
+    w.fernGib(d.data(), d.size());
+    laufe(w, a, z, 20 * Z9600);
+    EXPECT_EQ(a.gelesenText(), "abc");
+}

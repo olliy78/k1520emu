@@ -7,6 +7,7 @@ namespace k1520::serial {
 namespace {
 constexpr uint8_t XON  = 0x11;
 constexpr uint8_t XOFF = 0x13;
+constexpr uint8_t DC4  = 0x14;
 }  // namespace
 
 Wandler::Wandler(SerialAnschluss& anschluss, uint64_t phiNenn)
@@ -180,9 +181,13 @@ uint64_t Wandler::takt(uint64_t zyklus) {
             const uint8_t b = a_.senderNimm();
             naechstesSenden_ = zyklus + zt;
             // §6.3: das Zeichen geht trotzdem hinaus — XOFF haelt nur UNSEREN Empfang an.
-            if (einst_.xonxoff) {
+            const bool geraet = einst_.geraete_xoff && a_.xoffHaeltEmpfang();
+            if (einst_.xonxoff || geraet) {
                 if (b == XOFF) xoff_ = true;
                 else if (b == XON) xoff_ = false;
+                // Drucker: DC4 statt DC1 = "Fehler, frag mich" (K6311/K6316, Handbuch 7.5): die Statusabfrage des Rechners
+                // muss durch, sonst hingen beide.
+                else if (b == DC4 && geraet) xoff_ = false;
             }
             merke(zyklus, (einst_.loop || angebunden_) ? MonitorArt::Gesendet : MonitorArt::Verfallen, b);
             if (einst_.loop) {
@@ -205,7 +210,7 @@ uint64_t Wandler::takt(uint64_t zyklus) {
     // WR5 = 68H (RTS und DTR aus) und CP/A fasst den V.24-Kanal gar nicht an — woertlich
     // genommen empfinge ein solcher Gast nie etwas, obwohl am Geraet die Gegenstelle
     // (Drucker mit XON/XOFF, Terminal ohne Handshake) trotzdem sendet.
-    const bool haltXoff = einst_.xonxoff && xoff_;
+    const bool haltXoff = (einst_.xonxoff || (einst_.geraete_xoff && a_.xoffHaeltEmpfang())) && xoff_;
     const bool haltRts = v24_ && !einst_.loop && rtsBenutzt_ && !rts && a_.rtsHaeltEmpfang();
     // DTR-Halt (Drucker im DTR-Protokoll): gestaute Zeichen erst nach dem "frei" zustellen.
     const bool haltDtr = v24_ && !einst_.loop && dtrBenutzt_ && !dtr && a_.dtrHaeltEmpfang();
@@ -237,7 +242,7 @@ uint64_t Wandler::takt(uint64_t zyklus) {
 void Wandler::einstellen(const WandlerEinstellung& e) {
     std::lock_guard<std::mutex> l(m_);
     ruhig_.store(false, std::memory_order_release);
-    if (!e.xonxoff) xoff_ = false;   // ausgeschaltet → kein haengender Halt
+    if (!e.xonxoff && !(e.geraete_xoff && a_.xoffHaeltEmpfang())) xoff_ = false;   // ausgeschaltet → kein haengender Halt
     const bool wurdeLoop = !einst_.loop && e.loop;
     einst_ = e;
     // Loop an: Kabel ist ab (die Verbindung beendet der Hub, §6.5); Liegengebliebenes
@@ -302,6 +307,7 @@ void Wandler::anbinden() {
     std::lock_guard<std::mutex> l(m_);
     ruhig_.store(false, std::memory_order_release);
     angebunden_ = true;
+    xoff_ = false;
     rtsBenutzt_ = false;
     dtrBenutzt_ = false;
     fernCts_ = fernDsr_ = fernDcd_ = true;
@@ -311,6 +317,7 @@ void Wandler::anbinden() {
 void Wandler::abbinden() {
     std::lock_guard<std::mutex> l(m_);
     angebunden_ = false;
+    xoff_ = false;
     rtsBenutzt_ = false;
     dtrBenutzt_ = false;
     fernCts_ = fernDsr_ = fernDcd_ = fernBrk_ = false;

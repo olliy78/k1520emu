@@ -386,3 +386,47 @@ TEST(K6313Fluss, XonXoffSendetDc3UndVerliertKeineZeile)
     EXPECT_EQ(sendeMitFluss(l, Fluss::XonXoff, 24, gebremst), 24u);
     EXPECT_TRUE(gebremst) << "DC3 bei fast vollem Puffer";
 }
+
+TEST(K6313Fluss, XoffHaltDesWandlersHaeltEinenStauZurueck)
+{
+    // Wie DtrHaltDesWandlersHaeltEinenStauZurueck, im XON/XOFF-Protokoll: der Host fuellt den Empfangspuffer des Wandlers, ohne
+    // auf DC3 zu achten.  Der Drucker haelt mit seinem DC3 den Wandler an (SerialAnschluss::xoffHaeltEmpfang), auch ohne den
+    // Haken "XON/XOFF beachten"; erst DC1 gibt den Stau frei - keine Zeile fehlt (Merkposten Nr. 48).  Gegenprobe ohne den
+    // Halt: auch dann fehlt am K6313 keine Zeile - im XON/XOFF-Protokoll liest die Firmware die SIO bei vollem Puffer nicht
+    // aus, und der Wandler stellt nur bei freiem Empfaenger zu.  Was der Halt aendert, ist WO der Stau steht: im Wandler,
+    // nach dem DC3 (das prueft `gestaut`), nicht im SIO-Empfaenger.
+    PrinterMachine::Config c;
+    c.k6313.dil |= 1u << K6313Ccb::dilIndex(17, 1);   // 17-1 ON: XON/XOFF
+    Lauf l(c);
+    l.fahre(30'000'000);
+    auto& w = l.m->serialHub()->wandler(1);
+    w.anbinden();
+    l.fahre(1'000'000);
+    std::string text;
+    for (int z = 0; z < 24; ++z) {
+        char puffer[64];
+        snprintf(puffer, sizeof puffer, "ZEILE %02d ABCDEFGHIJKLMNOPQRSTUVWXYZ 0123456789\r\n", z);
+        text += puffer;
+    }
+    size_t pos = 0;
+    bool dc3 = false, gestaut = false;
+    for (int g = 0; (pos < text.size() || w.sicht().puffer_empfangen > 0) && g < 400000; ++g) {
+        uint8_t rest[64];
+        size_t n;
+        while ((n = w.fernNimm(rest, sizeof rest)) > 0)
+            for (size_t i = 0; i < n; ++i) dc3 |= rest[i] == 0x13;
+        const size_t frei = w.fernFrei();
+        if (frei > 0) {
+            const size_t k = std::min(frei, text.size() - pos);
+            w.fernGib(reinterpret_cast<const uint8_t*>(text.data() + pos), k);
+            pos += k;
+        }
+        if (w.sicht().xoffHalt && w.sicht().puffer_empfangen > 0) gestaut = true;
+        l.fahre(3000);
+    }
+    ASSERT_EQ(pos, text.size());
+    EXPECT_TRUE(dc3) << "DC3 bei fast vollem Puffer";
+    EXPECT_TRUE(gestaut) << "der Stau muss nach dem DC3 im Wandler stehen";
+    l.fahre(120'000'000);
+    EXPECT_EQ(baender(l.m->druck().blatt(0)).size(), 24u);
+}
