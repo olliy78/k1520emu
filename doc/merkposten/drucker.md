@@ -397,5 +397,14 @@ Grundgerät/Interface/Speicherkassette Nr. 45, Debugwerkzeuge Nr. 46, Tempo Nr. 
     neu gelesenen Zeile minus Stempel minus zwei Nadelteilungen) oder sich Maßstab/Punktgröße ändern; höchstens `KACHELN_MAX`.  Gemessen K6313-Selbsttest: Bild mit Neuaufbau 31 ms,
     mit behaltenen Kacheln 3 ms.  **PDF:** `QPdfWriter` legt JEDES Bild als farbiges JPEG ab (auch `QBitmap`/`Format_Mono`; eine Maske kommt als zweites Bild dazu, PySide 6.11) - deshalb
     schreibt `app/printertool/pdf_raster.py` das PDF selbst: je Seite eine Bildmaske (1 Bit, `/ImageMask true /Decode [1 0]`, Flate) mit 300 dpi, Leselinien als Rechtecke darunter
-    (K6313-Selbsttest: 7 KB statt 325 KB).  **Druck:** je Seite ein `RGB32`-Bild (Papier, Leselinien, Punkte) mit 300 dpi, eingepasst - Qt macht daraus ein JPEG im Auftrag, das ist hier
-    hingenommen.  Wächter `BlattRaster.*`, `py_k1520printer_gui` (Punkte an ihren Stellen, Leselinien, Papier).
+    (K6313-Selbsttest: 7 KB statt 325 KB).  **Druck:** je Seite ein `RGB32`-Bild (Papier, Leselinien, Punkte) mit 300 dpi, eingepasst, gemalt mit
+    `QPainter.LosslessImageRendering` - ohne den Hinweis legt Qt es im Druckstrom (PDF an CUPS) als JPEG ab, mit ihm Flate (Wächter: kein `/DCTDecode` in
+    `test_drucken_schlaegt_dem_drucker_das_papier_vor_und_passt_es_ein`).  Wächter `BlattRaster.*`, `py_k1520printer_gui` (Punkte an ihren Stellen, Leselinien, Papier).
+50. **XOFF-Halt des Wandlers (2026-12-21, Ergänzung zu Nr. 48).**  `SerialAnschluss::xoffHaeltEmpfang()` (Vorgabe nein, die drei Drucker ja): ein DC3 des Druckers hält den
+    Empfang im Wandler an, bis DC1 kommt - auch ohne den Haken „XON/XOFF beachten" (die Sendeseite eines Druckers trägt nur Fluss- und Statuszeichen).  `xoff_` fällt beim
+    An-/Abbinden und beim Gast-Reset.  **DC4 löst ihn ebenfalls** (K6311/K6316: DC4 statt DC1 = „Fehler, frag mich“, der Rechner muss ESC [ 5 n schicken können -
+    sonst hingen beide).  `WandlerEinstellung::geraete_xoff` (Vorgabe an, nicht in der Oberfläche) schaltet ihn ab: nur für Tests, die einen Rechner nachbilden, der selbst
+    anhält oder DC3 bewusst überhört (`IfssRechner` K6311, `Textlauf` SD 1157).  Gemessen mit einem Rechner, der den Wandler flutet und DC3 überhört: K6316 V.24 ohne Halt **5 von 24 Zeilen** (die Firmware verwirft
+    nach dem DC3, Nr. 40a), mit Halt 24.  Der K6313 verliert im XON/XOFF-Protokoll auch ohne Halt nichts - er liest die SIO bei vollem Puffer nicht aus, und der Wandler stellt
+    nur bei freiem Empfänger zu; der Halt verlegt dort nur den Stau in den Wandler.  Wächter `SerialWandler.GeraeteXoffHaeltOhneHakenDc1UndDc4GebenFrei`, `K6316V24.XoffHaltDesWandlersHaeltEinenStauZurueck`,
+    `K6313Fluss.XoffHaltDesWandlersHaeltEinenStauZurueck`.

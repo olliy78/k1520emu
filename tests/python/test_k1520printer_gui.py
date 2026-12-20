@@ -545,6 +545,9 @@ def test_drucken_schlaegt_dem_drucker_das_papier_vor_und_passt_es_ein(fenster, t
     assert zoll == pytest.approx((210 / 25.4, 297 / 25.4), abs=0.02)
     links, rechts = _dunkle_spalten(bild)
     assert 7.4 < (rechts - links) / 100 <= 8.1                    # vorher: auf das 14-Zoll-Blatt eingepasst, ~4,7 Zoll
+    daten = ziel.read_bytes()
+    assert b"/Subtype /Image" in daten
+    assert b"/DCTDecode" not in daten, "Seitenbild verlustfrei, kein JPEG im Druckstrom"
 
 
 def test_drucken_ueber_den_systemdialog_mit_ersatz(fenster, tmp_path, monkeypatch):

@@ -3,7 +3,7 @@
 **Rasterbild je Seite** (2026-12-20, Merkposten drucker.md Nr. 49): ``seitendeckung`` rastert die Seite mit ``RASTER_DPI``
 (300) im Kern (``k1520_printer_raster``, ohne Kernsperre und ohne GIL).  Das PDF schreibt ``pdf_raster`` selbst, je Seite
 eine 1-Bit-Bildmaske (``QPdfWriter`` machte aus jedem Bild ein farbiges JPEG); der Druck (``QPrinter``) bekommt je Seite
-ein Bild (``seitenbild``).  Vorher war jeder Punkt ein Kreis: ~1,5 MB je dichte Seite, und ein Betrachter rechnete lange.
+ein Bild (``seitenbild``), verlustfrei (``QPainter.LosslessImageRendering``, sonst JPEG).  Vorher war jeder Punkt ein Kreis: ~1,5 MB je dichte Seite, und ein Betrachter rechnete lange.
 Die Leselinien liegen im PDF als Flaechen unter der Maske.
 
 **Ein Nadelanschlag = EIN runder Punkt.**  Der Kern stempelt je Anschlag ein Rechteck von
@@ -258,6 +258,9 @@ def drucken(printer, kopie: BlattKopie, papier: Papier = Papier(), format_schlue
             printer.newPage()
         bild, n = seitenbild(kopie, papier, fmt, y0, y1, leselinien)
         painter.setRenderHint(QPainter.SmoothPixmapTransform, True)
+        # Verlustfrei: ohne den Hinweis legt Qt das Seitenbild im Druckstrom (PDF an CUPS) als JPEG ab - Artefakte an jeder
+        # Punktkante.  Mit ihm Flate, und eine Druckseite bleibt trotzdem klein (meist weiss).
+        painter.setRenderHint(QPainter.LosslessImageRendering, True)
         painter.drawImage(ziel, bild)
         gesamt += n
     painter.end()

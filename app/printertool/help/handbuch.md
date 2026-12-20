@@ -601,7 +601,7 @@ für alle Rechner mit V.24 den **K6313**, den **K6316 (V.24)** mit S18 EIN oder 
   Seiten am Ende entfallen.
   Der Speicherdialog öffnet beim ersten Mal den Arbeitsordner (`Dokumente/K1520emu`, wie die
   Disketten), danach den Ordner, in dem zuletzt ein PDF gespeichert wurde.
-* **Blatt drucken** (`Strg+Umschalt+P`) schickt je Seite ein Rasterbild mit 300 dpi. Es öffnet den Druckdialog des Betriebssystems, mit dem
+* **Blatt drucken** (`Strg+Umschalt+P`) schickt je Seite ein verlustfreies Rasterbild mit 300 dpi. Es öffnet den Druckdialog des Betriebssystems, mit dem
   Papierformat und der Ausrichtung des Geräts vorgewählt (sonst nähme das System seine Vorgabe,
   oft US Letter). Das Papier wird gleichmäßig in den bedruckbaren Bereich eingepasst (ein
   Drucker kann nicht bis an die Kante drucken), also ein wenig verkleinert; wird im Dialog ein
