@@ -12,12 +12,13 @@ Nur Python-Standardbibliothek, lauffähig mit `python3 -I`; das DiskTool wird nu
 | `m8kroot_lesen.py` | Befund der beschädigten `M8KROOT` (Superblock, Inodes, Baum, lesbare Bytes; `--inodes`, `--vergleich ORDNER`) |
 | `wurzel_quellbaum.py` | Quellbaum (Dateien, `.fileinfo`, `wega-dateiangaben.txt`) aus `M8KROOT` + Auszug von DISK-ROOT; Handangaben (Namen, `.profile`, Geräte) stehen als Daten im Skript |
 | `wurzel_pruefen.py` | unabhängiger Leser: Baum einer Wurzel (`.td0`/`.imd`) byteweise gegen einen Quellbaum |
-| `bau_alle.py` | **alle zwanzig fertigen Disketten** (6 Ladedisketten, 2 Wurzeln, 10 Datendisketten, 2 Disketten des DISK-Satzes) aus den Archiven bzw. TD0-Originalen nach `disks/a5120_16_MUTOS/` (s. u.) |
+| `bau_alle.py` | **alle fertigen Disketten** (6 UDOS-Ladedisketten, 1 CP/A-Bootdiskette, 2 Wurzeln, 12 Datendisketten, 2 Disketten des DISK-Satzes) aus den Archiven bzw. TD0-Originalen nach `disks/a5120_16_MUTOS/` (s. u.) |
 | `bau_8x512.py` | baut für den DISK-Satz (8 × 512, Ladediskette `k5601_8x512`) `…_root_8x512.hfe` (DISK-ROOT mit der lauffähigen `pwd` von 1986 — die von 1987 hängt, und mit ihr `tar`) und `…_cmd_8x512.hfe` (DISK-CMD auf sauberem 77-Zylinder-Medium; die TD0 hat 83 Spuren, ein K5601 erreicht 80) aus den TD0-Originalen (Entwurf 39 A5c) |
 | `bau_wurzel.py` | ganzer Nachbau: DISK-ROOT holen, Quellbaum, `create --fs mutos8k_26x128_fm --inodes 104 --blocks 250` (Swap-Bereich ab Block 250, §4.8), Zylinder 0 per `boot-get` von M8KCMD + `boot-put`, `put`, `check --full`, Prüfung |
 | `bau_aus_archiv.py` | baut die Wurzeldiskette aus einem **Archiv** (`.zip` oder ausgepackter Ordner): `bauangaben.yaml`, `zylinder0.bin`, `dateien/`; `check --full` und unabhängige Prüfung (Fehler bei Block >= `s_fsize`) |
 | `archiv_erzeugen.py` | erzeugt die eingecheckten Quell-Archive aus den Disketten (`archive --ohne-abbild`): `--art wurzel` (Vorgabe) → `…_m8k_root.zip`, `--art ladediskette` → `…_boot_udos.zip` aus der Original-Ladediskette `…_boot_udos.dmk` |
 | `bauangaben.yaml` | Vorlage der Bauangaben (fs, `fs_mfm`, Inodes, Blöcke = Swap-Grenze, Ladecode-Datei) |
+| `bau_cpa.py` | baut die **CP/A-Bootdiskette** (`…_boot_cpa_k5601.hfe`) aus dem Archiv `a5120_mutos8000_boot_cpa.zip` (aus mutos8k, Plan 48: `@OS.COM` 4-Floppy, `M8KBOOT.COM`, `MUTOSIO.IMG`, `bauangaben.yaml`, `herkunft.txt`) auf einer Kopie der CP/A-GIDE-Systemdiskette; `MUTOS.SYS` = `mutos_1216` aus `boot_udos.zip` (`--kernel-quelle`); s. u. |
 | `bau_ladediskette.py` | baut die **UDOS-Ladediskette** aus dem Archiv `a5120_mutos8000_boot_udos.zip` (oder einem ausgepackten Ordner) je Laufwerksvariante; s. u. |
 | `best_of.py` | stellt die **Best-of-Datendisketten** `cmd`/`usr`/`bin` aus den Originalabbildern beider Sätze zusammen (Tabelle `AUSWAHL` mit Herkunft und Grund je Datei, Gesundheitsprüfung) und liefert den FM-Zwischenstand für `archiv_erzeugen.py --art cmd\|usr\|bin` |
 | `bauangaben_{cmd,usr,bin}.yaml` | Vorlagen der Bauangaben der Datendisketten (Inodes, `bloecke: 494`) |
@@ -41,7 +42,7 @@ Einzelheiten: Entwurf 39 §4.7.6 und §4.8.
 Quellen (Originale, Archive) liegen in `disks/a5120_mutos8000/`, die **fertigen Disketten in `disks/a5120_16_MUTOS/`**:
 
 ```sh
-python3 -I tools/mutos8000/bau_alle.py --ueberschreiben            # baut alle zwanzig neu nach disks/a5120_16_MUTOS/
+python3 -I tools/mutos8000/bau_alle.py --ueberschreiben            # baut alle neu nach disks/a5120_16_MUTOS/
 python3 -I tools/mutos8000/bau_alle.py --nur-daten --ueberschreiben  # nur die zehn Datendisketten
 python3 -I tools/mutos8000/bau_alle.py --ziel-ordner aus/ --wurzel-quelle meine_wurzel --lade-quelle meine_lade
 ```
@@ -53,7 +54,7 @@ python3 -I tools/mutos8000/bau_alle.py --ziel-ordner aus/ --wurzel-quelle meine_
 | MF3200 + 2–3 × K5601 | `…_boot_udos_mf3200_k5601.hfe` (FM, `FEH`) | `…_root_mfm.hfe` (MFM) |
 
 Jede Zeile hat einen Boot-Wächter bis `single user login: root` und `ls -l /` (`cli_mutos8000_boot_ladediskette_{mf3200,k5601,mf3200_k5601}`).
-Die Ladedisketten werden bitgleich, die Wurzeln bis auf die Anlagezeit (`s_time`).  Wächter `test_bau_alle_kennt_genau_die_fertigen_disketten`:
+Die CP/A-Bootdiskette (unten) ist eine siebte Ladediskette mit eigener Bestückung.  Die Ladedisketten werden bitgleich, die Wurzeln bis auf die Anlagezeit (`s_time`).  Wächter `test_bau_alle_kennt_genau_die_fertigen_disketten`:
 Ordner und Skript nennen dieselben Disketten.
 
 **Datendisketten** (Entwurf 39 §10): je Rolle FM (`…_<rolle>_fm.hfe`, MF3200) und MFM (`…_<rolle>_mfm.hfe`, K5601), gebaut aus
@@ -94,6 +95,26 @@ Das Archiv entsteht aus der eingecheckten Diskette mit `python3 -I tools/mutos80
 (Profil `mutos8k_26x128_mfm` aus `fs_mfm` der Bauangaben; Vorgabe `--laufwerke mf3200` = FM, `mutos8k_26x128_fm`). Blockabbildung (Verschränkung 2,
 Spurversatz 6) und Inhalt sind gleich, nur das Aufzeichnungsverfahren der 77 × 26 × 128 Sektoren ist ein anderes (Entwurf 39 §4.6.3).
 Eingecheckt in `disks/a5120_16_MUTOS/`: `…_root_mfm.hfe`. Die Anlagezeit (`s_time`) ist das Einzige, was zwei Bauten unterscheidet.
+
+## CP/A-Bootdiskette (Plan 48 in mutos8k)
+
+MUTOS startet auch über **CP/A** statt UDOS: `disks/a5120_16_MUTOS/a5120_mutos8000_boot_cpa_k5601.hfe`.  Das Archiv `disks/a5120_mutos8000/a5120_mutos8000_boot_cpa.zip`
+entsteht in mutos8k (`tools/plus/cpa_export.py`, Branch `mutos-plus`) und trägt `bauangaben.yaml`, `herkunft.txt` (mutos8k-Commit, Workbench-Stand, SHA-1 je Datei) und
+`dateien/` (`@OS.COM`, `M8KBOOT.COM`, `MUTOSIO.IMG`).  Der Kernel liegt **nicht** darin: die Bauangaben verweisen auf `mutos_1216` (Original) im UDOS-Archiv `boot_udos.zip`.
+
+```sh
+python3 -I tools/mutos8000/bau_cpa.py [archiv.zip ziel.hfe] [--kernel-quelle boot_udos.zip] [--ueberschreiben]
+```
+
+Basis ist eine Kopie von `disks/a5120_cpa_gide/a5120_cpa_gide_k7024_2fdd_8gide_system.hfe`; die Systemspuren bleiben (das BIOS `@OS.COM` liegt im Dateisystem, mutos8k `c1_8`),
+`@OS.COM` wird ersetzt (rm + put).  Ablauf wie bei den Ladedisketten: `check --full` ohne Befund, Gegenprobe (Systemspuren wie die Basis, jede Datei byteweise bis auf die
+128-Byte-Auffüllung von CP/M).  Der Bau ist **bitgleich** zur Diskette, die mutos8k (`tools/plus/cpa_disk.py`) baut, wenn die Einlegereihenfolge gleich ist (gemessen 2026-11-18).
+
+| Laufwerke | Lade-ROM / GIDE | A: | C: | Start |
+|---|---|---|---|---|
+| 4 × K5601 (A5120.16, EM256) | UL4, GIDE D0H (Platte nicht nötig) | `…_boot_cpa_k5601.hfe` (CP/A) | `…_root_mfm.hfe` | am `A>` `M8KBOOT`, in der Maske `r`, `root` |
+
+Kein Autostart, kein Rückweg nach CP/A.  Wächter: `cli_mutos8000_boot_cpa_k5601` (bis `single user login: root` und `ls -l /`), `test_cpa_bootdiskette_aus_dem_archiv_ist_bitgleich_der_eingecheckten`.
 
 ## Ladedisketten aus dem Archiv bauen (Ticket #22)
 

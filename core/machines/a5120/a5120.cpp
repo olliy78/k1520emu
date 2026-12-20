@@ -149,6 +149,7 @@ A5120Machine::A5120Machine(const Config& cfg)
         ec.variante = cfg.em == Config::Em::em064  ? EM::Variante::EM064
                     : cfg.em == Config::Em::em1024 ? EM::Variante::EM1024 : EM::Variante::EM256;
         ec.lesart   = cfg.em_a22_lesart;
+        ec.mapper   = cfg.em_mapper && cfg.em == Config::Em::em1024;
         em_ = std::make_unique<EM>(bus_, ec);
     }
 

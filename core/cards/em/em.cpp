@@ -11,6 +11,12 @@
 #include "core/logger.h"
 
 namespace {
+// Mapper: 13 Bit Index = 8192 Eintraege je SRAM.  Anfangsmuster nach Netz-Ein (die echten SRAMs
+// sind undefiniert; bei MAPEN = 0 liest sie niemand): Seite 0xFF (letzte 4 KB) und Schutz 0
+// (V = 0) -- ein vergessener Eintrag faellt bei PROTEN als Verstoss auf, statt still zu treffen.
+constexpr unsigned kMapEntries  = 8192;
+constexpr uint8_t  kMapPowerOn  = 0xFF;
+constexpr uint8_t  kProtPowerOn = 0x00;
 // PIO A32 Port A (alles Eingaenge)
 constexpr uint8_t kPaNVi   = 1u << 3;   ///< /VI  ← A34 INT
 constexpr uint8_t kPaInt16 = 1u << 4;   ///< INT-16 ← A33 Bit 4
@@ -51,6 +57,8 @@ EM::EM(K1520Bus& bus, const Config& cfg)
 {
     attr_.fill(0x0F);
     a53_ = a53Vorlast(cfg_);
+    map_present_ = cfg_.mapper && cfg_.variante == Variante::EM1024;
+    if (map_present_) { map_sram_.assign(kMapEntries, kMapPowerOn); prot_sram_.assign(kMapEntries, kProtPowerOn); }
     u8k_.read     = [this](const Z8kBusCycle& c) { return read16(c); };
     u8k_.write    = [this](const Z8kBusCycle& c, uint16_t v) { write16(c, v); };
     u8k_.onMO     = [this](bool) { updateMode(); };
@@ -81,6 +89,11 @@ void EM::powerOn() {
     a53_ = a53Vorlast(cfg_);
     a54_zaehlt_ = false;
     u8k_.setNVI(nviLine());
+    if (map_present_) {
+        std::fill(map_sram_.begin(), map_sram_.end(), kMapPowerOn);
+        std::fill(prot_sram_.begin(), prot_sram_.end(), kProtPowerOn);
+        flt_word_ = 0;
+    }
     reset();
 }
 
@@ -254,6 +267,11 @@ void EM::updateMode() {
     if (reset16_) {
         // X15: RESET OUT loescht A33 und A34; U8001 im Reset ⇒ µ0 = H (Zilog §9.7).
         a33_ = 0;
+        if (map_present_) {                      // Mapper-Register (74HCT273 /MR) und SEGT-Latch ebenso
+            map_reg_ = 0;
+            segt_pending_ = false;
+            u8k_.setSEGT(false);
+        }
         vector8_ = 0;
         vi_pending_ = false;
         u8k_.setVI(false);
@@ -331,6 +349,8 @@ const char* EM::ereignisName(Ereignis e) {
         case Ereignis::Reset16:       return "RESET16";
         case Ereignis::Nvi:           return "NVI";
         case Ereignis::Stop:          return "STOP16";
+        case Ereignis::MapperReg:     return "U8001-OUT-Mapper";
+        case Ereignis::MapperFehler:  return "Mapper-SEGT";
     }
     return "?";
 }
@@ -360,7 +380,7 @@ void EM::advance(int u880Takte) {
 }
 
 // ─── U8001: Segmentweiche A42 + Umschalter A41 ───────────────────────────────
-uint32_t EM::cellFor16(const Z8kBusCycle& c) const {
+uint32_t EM::segment16(const Z8kBusCycle& c) const {
     uint32_t sg = 0;
     switch (segMode()) {
         case 0:  sg = (a33_ >> 5) & 3u;                              // SG0 = AD5*, SG1 = AD6*
@@ -371,9 +391,67 @@ uint32_t EM::cellFor16(const Z8kBusCycle& c) const {
         default: sg = c.seg & (cfg_.variante == Variante::EM1024 ? 15u : 3u);
                  break;                                              // SG0..SG3 = SN0..SN3 (EM256: nur SN0/SN1, Rest gespiegelt)
     }
+    return sg;
+}
+
+uint32_t EM::cellForSeg16(const Z8kBusCycle& c) const {
     // Modus 0/1 liefern nur 2 Bit (A33 Bit 5/6 bzw. INSTR/N-S): auch am EM1024 nur Segment 0..3.
-    // EM064: SG0/SG1 gehen nicht in die Matrix ⇒ Modulo 64 KB spiegelt.
-    return ((sg << 16) | c.addr) % uint32_t(dram_.size());
+    // EM064: SG0/SG1 gehen nicht in die Matrix => Modulo 64 KB spiegelt.
+    return ((segment16(c) << 16) | c.addr) % uint32_t(dram_.size());
+}
+
+uint32_t EM::cellFor16(const Z8kBusCycle& c) const {
+    if (mapTranslates(c))
+        return ((uint32_t(map_sram_[mapIndex(c)]) << 12) | (c.addr & 0x0FFFu)) % uint32_t(dram_.size());
+    return cellForSeg16(c);
+}
+
+// ─── Mapper (Entwurf 52) ─────────────────────────────────────────────────────
+bool EM::mapResolve(const Z8kBusCycle& c, bool write, uint32_t& cell) {
+    const unsigned idx = mapIndex(c);
+    cell = ((uint32_t(map_sram_[idx]) << 12) | (c.addr & 0x0FFFu)) % uint32_t(dram_.size());
+    if (!(map_reg_ & kMapProt)) return true;
+    const uint8_t pr = prot_sram_[idx];
+    const bool block = !(pr & kProtV) || (write && !(pr & kProtW));
+    // Ausloeser = BAD | (PX & !SEGT_ansteht): eine reine X-Warnung laedt das Latch nur, wenn noch keine
+    // SEGT ansteht; ein gesperrter Zugriff laedt es immer (der letzte gesperrte gewinnt).
+    if (!block && (!(pr & kProtX) || segt_pending_)) return true;
+    // Fehlerlatch (2 x 574 auf der Platine): der LETZTE Verstoss vor der Quittung steht darin.
+    flt_word_ = uint16_t(((idx >> 4) & 15u) << 4 | (c.addr >> 12)            // Segment, A15..A12
+                       | 0x0100u | (write ? 0 : 0x0200u)                      // Bit 8 = 1, Bit 9 = R/W (1 = Lesen)
+                       | (c.isInstructionFetch() ? 0x0400u : 0)               // Bit 10 = I
+                       | ((pr & kProtV) ? 0x0800u : 0) | ((pr & kProtW) ? 0x1000u : 0)
+                       | ((pr & kProtX) ? 0x2000u : 0));                      // Bit 11..13 = PV, PW, PX
+    segt_pending_ = true;
+    u8k_.setSEGT(true);
+    emit(Ereignis::MapperFehler, c.addr, uint16_t(idx), true);
+    LOG_DEBUG("EM", "Mapper: SEGT idx=%04X off=%04X word=%04X", idx, c.addr, flt_word_);
+    return !block;
+}
+
+// Tabellenfenster: Index = Kontext (Register) | I/D (Offsetbit A11) | s = SN0..3 | A15..A12.  SN4/SN5 werden
+// ignoriert (Segment 64 + 16k + s zeigt dasselbe Fenster), unabhaengig von der Segmentweichen-Betriebsart.
+uint16_t EM::mapWinRead(const Z8kBusCycle& c) const {
+    const unsigned idx = mapperIndex(map_reg_ & kMapCtx, (c.addr & 0x0800) != 0, c.seg & 15u, c.addr);
+    return uint16_t((map_sram_[idx] << 8) | prot_sram_[idx]);   // gerade Haelfte AD8-15 = Seite, ungerade AD0-7 = Schutz
+}
+
+void EM::mapWinWrite(const Z8kBusCycle& c, uint16_t v) {
+    const unsigned idx = mapperIndex(map_reg_ & kMapCtx, (c.addr & 0x0800) != 0, c.seg & 15u, c.addr);
+    if (c.word) { map_sram_[idx] = uint8_t(v >> 8); prot_sram_[idx] = uint8_t(v); }
+    else if (c.addr & 1) prot_sram_[idx] = uint8_t(v);
+    else                 map_sram_[idx] = uint8_t(v >> 8);
+}
+
+uint16_t EM::mapperRead(const Z8kBusCycle&) {
+    return flt_word_;                            // SIN, jede Portadresse: nur das Fehlerwort
+}
+
+void EM::mapperWrite(const Z8kBusCycle& c, uint16_t v) {
+    (void)c;
+    map_reg_ = uint8_t(v & kMapMask);             // AD0-7; Bit 5 und 7 reserviert
+    emit(Ereignis::MapperReg, c.addr, map_reg_, true);
+    LOG_DEBUG("EM", "Mapper-Register <- %02X", map_reg_);
 }
 
 void EM::stapelZyklus() {
@@ -392,12 +470,17 @@ void EM::stapelZyklus() {
 uint16_t EM::read16(const Z8kBusCycle& c) {
     if (c.isMemory()) {
         if (c.st == Z8kStatus::MemStack) stapelZyklus();
-        const uint32_t z = cellFor16(c) & ~1u;           // gerade Adresse = oberes Byte
-        const uint16_t w = uint16_t((dram_[z] << 8) | dram_[z + 1]);
+        if (mapWindow(c)) return mapWinRead(c);   // Tabellenfenster statt Speicher
+        uint32_t cell;
+        const bool ok = mapTranslates(c) ? mapResolve(c, false, cell) : (cell = cellForSeg16(c), true);
+        const uint32_t z = cell & ~1u;                   // gerade Adresse = oberes Byte
+        // Unterdrueckter Lesezugriff (V = 0): der Speicher treibt nichts, der Bus bleibt H = FFFFH.
+        const uint16_t w = ok ? uint16_t((dram_[z] << 8) | dram_[z + 1]) : uint16_t(0xFFFF);
         if (on_access_) {
             Zugriff a; a.by16 = true; a.read = true; a.cycle = c; a.word = c.word;
             a.cell  = c.word ? z : z + (c.addr & 1u);
             a.value = c.word ? w : uint16_t((c.addr & 1u) ? (w & 0xFF) : (w >> 8));
+            a.wirksam = ok;
             meldeZugriff(a);
         }
         return w;
@@ -455,7 +538,16 @@ uint16_t EM::read16Io(const Z8kBusCycle& c) {
             emit(Ereignis::NmiQuittung, 0, 0, true);
             updatePioInputs();
             return 0xFFFF;
+        case Z8kStatus::SegTrapAck:
+            // Quittung loescht den SEGT-Latch des Mappers (ohne Mapper treibt SEGT nie).
+            if (segt_pending_) {
+                segt_pending_ = false;
+                u8k_.setSEGT(false);
+                emit(Ereignis::MapperFehler, 0, 0xFFFF, true);   // value = 0xFFFF: Quittung
+            }
+            return 0xFFFF;
         case Z8kStatus::SpecialIo:
+            if (map_present_) return mapperRead(c);    // Spezial-E/A (Status 0011): Mapper (Lesewahl AD2..AD1)
             return c.addr;                             // nicht dekodiert: Adresse bleibt auf AD
         default:
             return 0xFFFF;
@@ -465,19 +557,25 @@ uint16_t EM::read16Io(const Z8kBusCycle& c) {
 void EM::write16(const Z8kBusCycle& c, uint16_t v) {
     if (c.isMemory()) {
         if (c.st == Z8kStatus::MemStack) stapelZyklus();
-        const uint32_t z = cellFor16(c) & ~1u;
-        if (c.word) {
-            dram_[z]     = uint8_t(v >> 8);
-            dram_[z + 1] = uint8_t(v);
-        } else if (c.addr & 1) {
-            dram_[z + 1] = uint8_t(v);                  // ungerade = AD0–7
-        } else {
-            dram_[z] = uint8_t(v >> 8);                 // gerade = AD8–15
+        if (mapWindow(c)) { mapWinWrite(c, v); return; }   // Tabellenfenster statt Speicher
+        uint32_t cell;
+        const bool ok = mapTranslates(c) ? mapResolve(c, true, cell) : (cell = cellForSeg16(c), true);
+        const uint32_t z = cell & ~1u;
+        if (ok) {                                       // unterdrueckt (V = 0 / W = 0): /WE bleibt aus
+            if (c.word) {
+                dram_[z]     = uint8_t(v >> 8);
+                dram_[z + 1] = uint8_t(v);
+            } else if (c.addr & 1) {
+                dram_[z + 1] = uint8_t(v);              // ungerade = AD0–7
+            } else {
+                dram_[z] = uint8_t(v >> 8);             // gerade = AD8–15
+            }
         }
         if (on_access_) {
             Zugriff a; a.by16 = true; a.read = false; a.cycle = c; a.word = c.word;
             a.cell  = c.word ? z : z + (c.addr & 1u);
             a.value = c.word ? v : uint16_t((c.addr & 1u) ? (v & 0xFF) : (v >> 8));
+            a.wirksam = ok;
             meldeZugriff(a);
         }
         return;
@@ -486,6 +584,10 @@ void EM::write16(const Z8kBusCycle& c, uint16_t v) {
         Zugriff a; a.by16 = true; a.io = true; a.read = false; a.cycle = c; a.word = c.word;
         a.value = c.word ? v : uint16_t((c.addr & 1u) ? (v & 0xFF) : (v >> 8));
         meldeZugriff(a);
+    }
+    if (map_present_ && c.st == Z8kStatus::SpecialIo) {
+        mapperWrite(c, v);                              // Spezial-E/A (SOUT/SOUTB, Status 0011), jede Portadresse
+        return;
     }
     if (c.st == Z8kStatus::Io && (c.addr & 0x80)) {
         // STB A33 + A35 = Status 2 · DS · Schreiben · AD7 (X13 3–4): BEIDE Register.
@@ -523,7 +625,8 @@ template <class T> bool get(const uint8_t*& p, const uint8_t* end, T& v) {
 
 void EM::serialize(std::vector<uint8_t>& o) const {
     put(o, kEmStateVersion);
-    put(o, uint8_t(cfg_.variante));
+    // Bit 7 = Mapper bestueckt: so weist ein Block der jeweils anderen Bestueckung ab; ohne Mapper bleibt das Byte bitgleich.
+    put(o, uint8_t(uint8_t(cfg_.variante) | (map_present_ ? 0x80 : 0)));
     put(o, uint32_t(dram_.size()));
     o.insert(o.end(), dram_.begin(), dram_.end());
     o.insert(o.end(), attr_.begin(), attr_.end());
@@ -540,6 +643,11 @@ void EM::serialize(std::vector<uint8_t>& o) const {
     put(o, u8k_.psapSeg); put(o, u8k_.psapOff); put(o, u8k_.refresh); put(o, u8k_.cycles);
     put(o, u8k_.runState());
     if (cfg_.variante == Variante::EM1024) put(o, segx_);   // nur die Neuentwicklung; EM064/256 bitgleich
+    if (map_present_) {                                      // Mapper: Register, Latches, beide SRAMs
+        put(o, map_reg_); put(o, uint8_t(segt_pending_)); put(o, flt_word_);
+        o.insert(o.end(), map_sram_.begin(), map_sram_.end());
+        o.insert(o.end(), prot_sram_.begin(), prot_sram_.end());
+    }
 }
 
 bool EM::deserialize(const uint8_t*& p, const uint8_t* end) {
@@ -547,7 +655,7 @@ bool EM::deserialize(const uint8_t*& p, const uint8_t* end) {
     uint8_t ver = 0, var = 0;
     uint32_t n = 0;
     if (!get(q, end, ver) || ver != kEmStateVersion) return false;
-    if (!get(q, end, var) || var != uint8_t(cfg_.variante)) return false;
+    if (!get(q, end, var) || var != uint8_t(uint8_t(cfg_.variante) | (map_present_ ? 0x80 : 0))) return false;
     if (!get(q, end, n) || n != dram_.size() || size_t(end - q) < n + attr_.size()) return false;
     const uint8_t* dram = q;
     q += n;
@@ -571,6 +679,14 @@ bool EM::deserialize(const uint8_t*& p, const uint8_t* end) {
         return false;
     uint8_t segx = 0;
     if (cfg_.variante == Variante::EM1024 && !get(q, end, segx)) return false;
+    uint8_t mreg = 0, mseg = 0;
+    uint16_t mword = 0;
+    const uint8_t *msram = nullptr, *mprot = nullptr;
+    if (map_present_) {
+        if (!get(q, end, mreg) || !get(q, end, mseg) || !get(q, end, mword) || size_t(end - q) < 2u * kMapEntries) return false;
+        msram = q; q += kMapEntries;
+        mprot = q; q += kMapEntries;
+    }
 
     // Alles gelesen — jetzt uebernehmen.
     std::memcpy(dram_.data(), dram, n);
@@ -582,6 +698,11 @@ bool EM::deserialize(const uint8_t*& p, const uint8_t* end) {
     pio_b_in_ = f[9]; a53_ = f[10]; a54_zaehlt_ = f[11];
     guthaben_ = guthaben;
     segx_ = segx & 0x03;
+    if (map_present_) {
+        map_reg_ = mreg & kMapMask; segt_pending_ = mseg != 0; flt_word_ = mword;
+        std::memcpy(map_sram_.data(), msram, kMapEntries);
+        std::memcpy(prot_sram_.data(), mprot, kMapEntries);
+    }
     std::copy(std::begin(z.Rg), std::end(z.Rg), std::begin(u8k_.Rg));
     u8k_.R14[0] = z.R14[0]; u8k_.R14[1] = z.R14[1];
     u8k_.R15[0] = z.R15[0]; u8k_.R15[1] = z.R15[1];
@@ -593,6 +714,7 @@ bool EM::deserialize(const uint8_t*& p, const uint8_t* end) {
     // tren_/busak_/A29-Freigabe/Abbildung nachziehen; der Rest ist mit dem Gesicherten
     // gleich (unter RESET16 waren A33/A34 ohnehin geloescht).
     updateMode();
+    if (map_present_) u8k_.setSEGT(segt_pending_);   // /SEGT-Pegel traegt Z8kRunState nicht: aus dem Latch
     dbg_prev_ = pegelSignatur();                 // ein Laden ist kein Pegelwechsel
     p = q;
     return true;

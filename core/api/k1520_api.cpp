@@ -902,8 +902,12 @@ K1520Handle k1520_create_with_em(K1520MachineType type,
         if (e == "em064")         cfg.em = A5120Machine::Config::Em::em064;
         else if (e == "em256")         cfg.em = A5120Machine::Config::Em::em256;
         else if (e == "em1024")        cfg.em = A5120Machine::Config::Em::em1024;   // Neuentwicklung
+        else if (e == "em1024+mapper") {                                            // Entwurf 52
+            cfg.em = A5120Machine::Config::Em::em1024;
+            cfg.em_mapper = true;
+        }
         else {
-            g_init_error = "Unbekanntes Erweiterungsmodul '" + e + "' (none|em064|em256|em1024)";
+            g_init_error = "Unbekanntes Erweiterungsmodul '" + e + "' (none|em064|em256|em1024|em1024+mapper)";
             return nullptr;
         }
         K1520Machine* m = new A5120Machine(cfg);   // Handle = K1520Machine* (s. toMachine)
@@ -1034,6 +1038,11 @@ const char* k1520_em_variant(K1520Handle h) {
         case EM::Variante::EM256:  return "em256";
         default:                   return "em064";
     }
+}
+
+bool k1520_em_mapper(K1520Handle h) {
+    const EM* em = emOf(h);
+    return em && em->mapperPresent();
 }
 
 bool k1520_em_led_v1(K1520Handle h) {
