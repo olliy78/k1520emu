@@ -170,7 +170,7 @@ class BelegKasten(QWidget):
 
 
 class DruckerEinstellungen(QWidget):
-    """Reiter *Drucker*: Grundgeraet, Interface-Kassette, Speicherkassette (Neuanlage), Tempo, Seitenlaenge.
+    """Reiter *Drucker*: Grundgeraet, Interface-Kassette, Speicherkassette (Neuanlage), Tempo, Papier, Formularlaenge (SD 1157).
 
     Die drei Auswahlfelder haengen voneinander ab (Entwurf 49 §14): *Grundgeraet* -> *Interface-Kassette* (nur die, die es dafuer
     gibt) -> *Speicherkassette* (nur EPROM-Saetze, die zu Geraet UND Interface passen)."""
@@ -217,13 +217,18 @@ class DruckerEinstellungen(QWidget):
         self.tempo.setToolTip("Rechengeschwindigkeit gegenüber dem Drucker (1 x = Nenntakt 2,4576 MHz).")
         form.addRow("Tempo:", self.tempo)
 
+        self.papier = QComboBox()
+        self.papier.setToolTip("Eingelegtes Papier: nur die Formate, die das Grundgerät aufnimmt.  Bestimmt Breite und "
+                               "Seitenhöhe im Bild, das Format von PDF und Ausdruck.")
+        form.addRow("Papier:", self.papier)
         self.seite = QComboBox()
         for z in konfig.FORMULARLAENGEN_ZOLL:
             self.seite.addItem(f"{z} Zoll", z)
-        self.seite.setToolTip("Seitenlänge für PDF und Druck (und die Perforation im Bild).")
-        form.addRow("Seitenlänge:", self.seite)
-        self.seite_text = QLabel("Wie das Blatt für PDF und Druck in Seiten geteilt wird.  Der Formularvorschub "
-                                 "(FF) der Firmware fährt im Kern 12 Zoll (Vorgabe, nicht einstellbar).")
+        self.seite.setToolTip("Schalter BCH.5..4 des SD 1157: wie weit der Formularvorschub (FF) der Firmware fährt.")
+        self.seite_label = QLabel("Formularlänge:")
+        form.addRow(self.seite_label, self.seite)
+        self.seite_text = QLabel("Die Seitenhöhe im Bild, im PDF und im Ausdruck ist die des Papiers.  Die Formularlänge "
+                                 "sagt nur der Firmware des SD 1157, wie weit der Formularvorschub (FF) fährt.")
         self.seite_text.setWordWrap(True)
         form.addRow(self.seite_text)
 
@@ -312,6 +317,7 @@ class PrinterWindow(QMainWindow):
             self._dil = self.beschreibung.dil_vorgabe
         self._tempo = konfig.tempo_waehlbar(allg.get("speed", 1.0))
         self._formular_zoll = konfig.zoll_waehlbar(dr.get("formular_zoll", 12))
+        self._papier_wahl = str(dr.get("papier", "") or "")      # eingelegtes Format (Unbekanntes -> Vorgabe des Geraets)
         self._pdf_ordner = str(dr.get("pdf_ordner", "") or "")   # zuletzt benutzter Ordner fuer PDF (leer = Vorgabe)
         self._netz = True
         self._hilfe: Optional[HelpWindow] = None
@@ -335,7 +341,9 @@ class PrinterWindow(QMainWindow):
         self.setCentralWidget(self.ansicht)
         self.blatt.folgen_beendet.connect(lambda: self.act_folgen.setChecked(False))
         self.blatt.folgen_begonnen.connect(lambda: self.act_folgen.setChecked(True))
-        self.blatt.set_formular_zeilen(self._formular_zeilen())
+        self._papier_an_blatt()
+        self.blatt.set_endlos(bool(dr.get("endlos", True)))
+        self.blatt.set_leselinien(bool(dr.get("leselinien", False)))
 
         # ── Rechts: Bedienfeld und Einstellungen ────────────────────────────
         self.bedienfeld = Bedienfeld(self.beschreibung)
@@ -386,6 +394,8 @@ class PrinterWindow(QMainWindow):
                 pass
         self.act_einpassen.setChecked(bool(dr.get("einpassen", True)))
         self.act_folgen.setChecked(bool(dr.get("folgen", True)))
+        self.act_endlos.setChecked(self.blatt.endlos())
+        self.act_leselinien.setChecked(self.blatt.leselinien())
         self.dock_beleg.setVisible(self.beschreibung.hat_vorsteck)   # restoreState kennt den Typ nicht
         if not dr.get("einpassen", True) and dr.get("zoom"):
             self.blatt.set_zoom(float(dr["zoom"]))
@@ -425,8 +435,8 @@ class PrinterWindow(QMainWindow):
         for n in ("power", "reset", None, "selbsttest", None, "blatt_leeren"):
             m.addSeparator() if n is None else m.addAction(getattr(self, f"act_{n}"))
         self.menu_ansicht = mb.addMenu("&Ansicht")
-        for n in ("einpassen", "zoom_ein", "zoom_aus", "folgen"):
-            self.menu_ansicht.addAction(getattr(self, f"act_{n}"))
+        for n in ("einpassen", "zoom_ein", "zoom_aus", "folgen", None, "endlos", "leselinien"):
+            self.menu_ansicht.addSeparator() if n is None else self.menu_ansicht.addAction(getattr(self, f"act_{n}"))
         m = mb.addMenu("&Hilfe")
         m.addAction(self.act_hilfe)
         m.addAction(self.act_ueber)
@@ -481,6 +491,8 @@ class PrinterWindow(QMainWindow):
         e.rom.currentIndexChanged.connect(self._rom_gewaehlt)
         e.tempo.currentIndexChanged.connect(self._tempo_gewaehlt)
         e.seite.currentIndexChanged.connect(self._seite_gewaehlt)
+        self._papier_anbieten()
+        e.papier.currentIndexChanged.connect(self._papier_gewaehlt)
         self.st_typ.zeige(self._titel())
         self.setWindowTitle(f"Drucker {self._titel().split(' - ')[0]}")
         self._verbindung_anzeigen()
@@ -545,6 +557,8 @@ class PrinterWindow(QMainWindow):
         self.setWindowTitle(f"Drucker {self._titel().split(' - ')[0]}")
         self._verbindung_anzeigen()
         self._formular_an_kern()
+        self._papier_anbieten()
+        self._papier_an_blatt()
         self._bedienfeld_neu()
         self._netz_setzen(True, neu_starten=False)
         self.aktualisieren()
@@ -636,12 +650,49 @@ class PrinterWindow(QMainWindow):
 
     def _seite_gewaehlt(self, _=None) -> None:
         self._formular_zoll = int(self.einst_drucker.seite.currentData())
-        self.blatt.set_formular_zeilen(self._formular_zeilen())
         self._formular_an_kern()
 
-    def _formular_zeilen(self) -> int:
-        ydpi = (self.emu.printer_geometry() or (200, 144, 1))[1]
-        return int(round(self._formular_zoll * ydpi))
+    # ── Papier ───────────────────────────────────────────────────────────────
+
+    @property
+    def papier(self) -> typen.Papier:
+        return typen.geraet(self._geraet).papier
+
+    def papierformat(self) -> typen.Papierformat:
+        """Das eingelegte Format (ein am Geraet nicht moegliches wird zur Vorgabe des Geraets)."""
+        return self.papier.format(self._papier_wahl)
+
+    def _papier_anbieten(self) -> None:
+        """Auswahl *Papier* (nur die Formate des Geraets) und *Formularlaenge* (nur SD 1157) zum aktuellen Grundgeraet."""
+        e = self.einst_drucker
+        e.papier.blockSignals(True)
+        e.papier.clear()
+        for s in self.papier.formate:
+            fmt = typen.PAPIERFORMATE[s]
+            e.papier.addItem(f"{fmt.text} ({fmt.breite_mm:g} × {fmt.hoehe_mm:g} mm)", s)
+        e.papier.setCurrentIndex(max(0, e.papier.findData(self.papierformat().schluessel)))
+        e.papier.setEnabled(len(self.papier.formate) > 1)
+        e.papier.blockSignals(False)
+        sd = self._geraet == "sd1157"
+        for w in (e.seite_label, e.seite, e.seite_text):
+            w.setVisible(sd)
+
+    def _papier_gewaehlt(self, _=None) -> None:
+        self._papier_wahl = str(self.einst_drucker.papier.currentData())
+        self._papier_an_blatt()
+
+    def _papier_an_blatt(self) -> None:
+        """Breite, linke Kante und Seitenhoehe des Papiers an die Blattansicht (in Blattpixeln/-zeilen des Kerns)."""
+        xdpi, ydpi = (self.emu.printer_geometry() or (200, 144, 1))[:2]
+        fmt = self.papierformat()
+        self.blatt.set_papier(self.papier.x0_zoll * xdpi, fmt.breite_zoll * xdpi)
+        self.blatt.set_formular_zeilen(int(round(fmt.hoehe_zoll * ydpi)))
+
+    def _endlos_aktion(self, an: bool) -> None:
+        self.blatt.set_endlos(an)
+
+    def _leselinien_aktion(self, an: bool) -> None:
+        self.blatt.set_leselinien(an)
 
     # ── Netz, Neustart, Bedienung ────────────────────────────────────────────
 
@@ -828,7 +879,7 @@ class PrinterWindow(QMainWindow):
         if not pfad.lower().endswith(".pdf"):
             pfad += ".pdf"
         self._pdf_ordner = str(Path(pfad).resolve().parent)
-        n = ausgabe.pdf_speichern(pfad, self.blatt.kopie(), self._formular_zoll, papier=typen.geraet(self._geraet).papier)
+        n = ausgabe.pdf_speichern(pfad, self.blatt.kopie(), self.papier, self.papierformat().schluessel, self.blatt.leselinien())
         self.statusBar().showMessage(f"{n} Punkte nach {pfad} geschrieben", 8000)
         return True
 
@@ -845,12 +896,12 @@ class PrinterWindow(QMainWindow):
 
     def _drucken(self) -> bool:
         printer = QPrinter(QPrinter.HighResolution)
-        kopie, papier = self.blatt.kopie(), typen.geraet(self._geraet).papier
-        ausgabe.seite_einrichten(printer, kopie, self._formular_zoll, papier)     # A4/A3 statt der Systemvorgabe
+        kopie, fmt = self.blatt.kopie(), self.papierformat().schluessel
+        ausgabe.seite_einrichten(printer, self.papier, fmt)      # eingelegtes Format statt der Systemvorgabe (oft US Letter)
         dlg = self._druckdialog(printer, self)
         if dlg.exec() != QPrintDialog.Accepted:
             return False
-        n = ausgabe.drucken(printer, kopie, self._formular_zoll, papier)
+        n = ausgabe.drucken(printer, kopie, self.papier, fmt, self.blatt.leselinien())
         self.statusBar().showMessage(f"{n} Punkte gedruckt", 8000)
         return True
 
@@ -904,6 +955,8 @@ class PrinterWindow(QMainWindow):
         e.seite.setCurrentIndex(max(0, e.seite.findData(konfig.zoll_waehlbar(dr.get("formular_zoll", 12)))))
         self.act_einpassen.setChecked(bool(dr.get("einpassen", True)))
         self.act_folgen.setChecked(bool(dr.get("folgen", True)))
+        self.act_endlos.setChecked(bool(dr.get("endlos", True)))
+        self.act_leselinien.setChecked(bool(dr.get("leselinien", False)))
         try:
             konfig.speichern(self.konfig_lesen(), self._konfig_pfad)
         except Exception as ex:                                  # noqa: BLE001
@@ -916,6 +969,8 @@ class PrinterWindow(QMainWindow):
                         "online": self.emu.printer_switch_get(K.DRUCKER_SW_ONLINE) == 1,
                         "formular_zoll": self._formular_zoll, "zoom": round(self.blatt.zoom(), 4),
                         "einpassen": self.blatt.einpassen(), "folgen": self.blatt.folgen(),
+                        "papier": self.papierformat().schluessel, "endlos": self.blatt.endlos(),
+                        "leselinien": self.blatt.leselinien(),
                         "pdf_ordner": self._pdf_ordner},
             "schnittstellen": self.seriell.zustand_lesen(),
             "window": {"width": self.width(), "height": self.height(),

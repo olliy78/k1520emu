@@ -10,6 +10,8 @@ printer:
   formular_zoll: 12
   einpassen: true
   folgen: true
+  endlos: true
+  leselinien: false
 window:
   width: 1280
   height: 760

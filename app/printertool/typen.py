@@ -14,11 +14,58 @@ from typing import Optional, Tuple
 
 
 @dataclass(frozen=True)
+class Papierformat:
+    """Ein Papierformat, wie es im Drucker liegt (Breite = quer zur Papierlaufrichtung)."""
+    schluessel: str
+    text: str
+    breite_mm: float
+    hoehe_mm: float
+    norm: str                  #: ISO-Groesse fuer Qt (``A4``, ``A3``, ``B3``, ``A2``)
+    quer: bool = False         #: Querformat: die lange Seite liegt quer zum Papierlauf
+
+    @property
+    def breite_zoll(self) -> float:
+        return self.breite_mm / 25.4
+
+    @property
+    def hoehe_zoll(self) -> float:
+        return self.hoehe_mm / 25.4
+
+
+#: Die Formate, die die Drucker aufnehmen (Angaben des Anwenders 2026-12-20).
+PAPIERFORMATE = {p.schluessel: p for p in (
+    Papierformat("a4", "A4 hoch", 210, 297, "A4"),
+    Papierformat("a4q", "A4 quer", 297, 210, "A4", True),
+    Papierformat("a3", "A3 hoch", 297, 420, "A3"),
+    Papierformat("a3q", "A3 quer", 420, 297, "A3", True),
+    Papierformat("b3", "B3 hoch", 353, 500, "B3"),
+    Papierformat("a2", "A2 hoch", 420, 594, "A2"),
+)}
+
+#: Linker Papierrand vor der ersten Spalte (Zoll): so steht eine volle 80-Spalten-Zeile (8 Zoll) auf A4 (8,27 Zoll) mit etwa
+#: gleichem Rand links und rechts.  Wo die Papierkante am Geraet liegt, ist nicht belegt [?].
+RAND_LINKS_ZOLL = 0.15
+
+
+@dataclass(frozen=True)
 class Papier:
-    """Papier und Druckbereich eines Grundgeraets (:attr:`Grundgeraet.papier`)."""
-    format: str = "A4"            #: Schluessel in ``ausgabe.FORMATE`` (A4 | A3)
-    links_zoll: float = 0.4       #: linke Kante der ersten Spalte auf dem Blatt des Kerns (am Selbsttest gemessen)
-    spalten: int = 80             #: Zeichen je Zeile bei 10 Zeichen/Zoll
+    """Papier eines Grundgeraets (:attr:`Grundgeraet.papier`): Lage der ersten Spalte auf dem Blatt des Kerns (am Selbsttest
+    gemessen) und die Formate, die das Geraet aufnimmt (das erste ist die Vorgabe)."""
+    links_zoll: float = 0.4
+    formate: Tuple[str, ...] = ("a4",)
+
+    @property
+    def vorgabe(self) -> str:
+        return self.formate[0]
+
+    def format(self, schluessel) -> Papierformat:
+        """Das Format zum Schluessel, wenn das Geraet es aufnimmt; sonst die Vorgabe."""
+        return PAPIERFORMATE[schluessel if schluessel in self.formate else self.vorgabe]
+
+    @property
+    def x0_zoll(self) -> float:
+        """Linke Papierkante auf dem Blatt des Kerns (Zoll)."""
+        return self.links_zoll - RAND_LINKS_ZOLL
 
 
 @dataclass(frozen=True)
@@ -431,8 +478,9 @@ class Grundgeraet:
     schluessel: str
     titel: str
     beschreibungen: Tuple[Typbeschreibung, ...]
-    #: Papier fuer PDF und Druck (Format, erste Spalte auf dem Blatt des Kerns, Spalten bei 10 Z/Z); ``links_zoll`` am
-    #: Selbsttest gemessen (2026-12-20), Spaltenzahl aus Handbuch/ROM (K6313/K6311/K6316 80, K6314 136, SD 1157 132).
+    #: Papier: erste Spalte auf dem Blatt des Kerns (am Selbsttest gemessen, 2026-12-20) und die Formate, die das Geraet
+    #: aufnimmt (Anwender 2026-12-20: K6313/K6311 nur A4 hoch; K6314 A4 hoch/quer, A3 hoch, B3 hoch; SD 1157 dazu A3 quer und
+    #: A2 hoch).  K6316: nur A4 hoch angenommen [?].  Vorgabe = erstes Format (die breiten Geraete: eine volle Zeile passt).
     papier: Papier = Papier()
 
     def beschreibung(self, interface: str) -> Typbeschreibung:
@@ -445,11 +493,11 @@ class Grundgeraet:
 
 #: Die waehlbaren Grundgeraete (in der Reihenfolge des Auswahlfelds).  K6312 gibt es nicht (kein Abzug).
 GERAETE = (
-    Grundgeraet("sd1157", "SD 1157/264", (SD1157_264,), Papier("A3", 0.81, 132)),
-    Grundgeraet("k6316", "K6316", (K6316_V24, K6316_IFSS), Papier("A4", 1.42, 80)),
-    Grundgeraet("k6313", "K6313", (K6313, K6313_IFSS), Papier("A4", 0.40, 80)),
-    Grundgeraet("k6314", "K6314", (K6314, K6314_IFSS), Papier("A3", 0.40, 136)),
-    Grundgeraet("k6311", "K6311 - Hardware erschlossen [?]", (K6311, K6311_IFSS), Papier("A4", 0.35, 80)),
+    Grundgeraet("sd1157", "SD 1157/264", (SD1157_264,), Papier(0.81, ("a3q", "a4", "a4q", "a3", "b3", "a2"))),
+    Grundgeraet("k6316", "K6316", (K6316_V24, K6316_IFSS), Papier(1.42, ("a4",))),
+    Grundgeraet("k6313", "K6313", (K6313, K6313_IFSS), Papier(0.40, ("a4",))),
+    Grundgeraet("k6314", "K6314", (K6314, K6314_IFSS), Papier(0.40, ("b3", "a4", "a4q", "a3"))),
+    Grundgeraet("k6311", "K6311 - Hardware erschlossen [?]", (K6311, K6311_IFSS), Papier(0.35, ("a4",))),
 )
 
 #: Grundgeraete, die der Entwurf kennt, der Kern aber nicht faehrt: (Schluessel, Anzeige, Begruendung).

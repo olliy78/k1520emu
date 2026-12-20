@@ -555,7 +555,9 @@ Nach WP12, nur Oberfläche und eine zusätzliche C-ABI-Abfrage; ersetzt die Besc
   Gehäuse von sieben Zeichen Breite und verdeckt die Zeile, an der er druckt.  Hochrollen beendet das Folgen (der Kopf bleibt als Dreieck auf der Schiene), Rollen bis ans Ende
   schaltet es wieder ein.  Über der Oberkante des Endlospapiers liegt die Tischplatte.
 * **Ein runder Punkt je Nadelanschlag** in PDF, Druck und Ansicht: `k1520_printer_dot` liefert den Stempel des Kerns, `ausgabe.anschlaege` findet die Anschläge darin wieder;
-  Durchmesser = Nadelteilung × 1,7 (`NADEL_FAKTOR`, Darstellung, kein Mechanikmaß `[?]`).
+  Durchmesser = Nadelteilung × 1,36 (seit 2026-12-20, vorher 1,7; `NADEL_FAKTOR`, Darstellung, kein Mechanikmaß `[?]`).
 * **PDF-Dialog** startet im Arbeitsordner und merkt sich den zuletzt benutzten Ordner (`printer.pdf_ordner`).
-* **Papier (2026-12-20):** PDF und Druck auf A4 (K6313, K6311, K6316) bzw. A3 quer (K6314, SD 1157); der Druckbereich des Geräts wird gleichmäßig auf die Seite
-  eingepasst, der Drucker bekommt das Format vor dem Dialog vorgeschlagen (Merkposten Nr. 19 e2).  Eigene Symbole für *PDF* und *Drucken* statt der Disketten.
+* **Papier (2026-12-20):** das eingelegte Format ist wählbar (je Grundgerät nur, was es aufnimmt: K6313/K6311 A4 hoch, K6314 A4 hoch/quer, A3 hoch, B3 hoch, SD 1157 zusätzlich
+  A3 quer, A2 hoch); Bild, PDF und Druck folgen ihm (Breite, Seitenhöhe), PDF in Originalgröße, der Drucker bekommt das Format vor dem Dialog.  *Ansicht ▸ Endlospapier*
+  (Führungslochband, nur Bild) und *Ansicht ▸ Leselinien* (grüne Streifen 1/6″, auch PDF/Druck).  Punkte 20 % kleiner (`NADEL_FAKTOR` 1,36).  Eigene Symbole für *PDF* und
+  *Drucken*.  Merkposten Nr. 19 e2.

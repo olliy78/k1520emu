@@ -20,6 +20,12 @@ schaut nur der obere Rand des Blatts heraus).  Wer hochrollt, beendet
 das Folgen; dann zeigt nur noch das Dreieck auf der Schiene, wo der Kopf steht.  Wer bis ans Ende
 rollt (der Ausschnitt, den "Folgen" zeigen wuerde), schaltet es wieder ein.
 
+**Papier** (nur Bahn 0, ``set_papier``): das eingelegte Format bestimmt die sichtbare Breite (linke Kante und Breite in
+Blattpixeln) und - ueber ``set_formular_zeilen`` - die Seitenhoehe mit der Perforation dazwischen.  Punkte neben dem Papier
+werden nicht gezeichnet.  *Endlospapier* (``set_endlos``) setzt links und rechts das Fuehrungslochband an (``LOCHBAND_ZOLL``
+breit, Loecher im Abstand 1/2 Zoll, Perforation als duenne Linie) - nur Bildschirm, nicht im PDF.  *Leselinien*
+(``set_leselinien``): gruene Streifen wie im PDF (``ausgabe.LESELINIE_ZOLL``).
+
 **Masse kommen aus dem Kern** (``printer_geometry``/``printer_sheet_size``): kein Rasterwert ist
 hier fest verdrahtet.
 """
@@ -48,6 +54,13 @@ NADELBAND_ZEILEN = 18
 ZOOM_MIN, ZOOM_MAX = 0.05, 8.0
 #: Zeilen je zwischengespeichertem Band von Anschlagsmitten (``_band``).
 BAND = 32
+#: Fuehrungslochband des Endlospapiers: Breite je Seite, Lochabstand, Lochdurchmesser (Zoll; uebliche Traktorlochung).
+LOCHBAND_ZOLL = 0.5
+LOCH_ABSTAND_ZOLL = 0.5
+LOCH_ZOLL = 0.157
+#: Farben: Tischplatte, Perforation.
+TISCH = QColor(58, 60, 64)
+PERFORATION = QColor(150, 150, 150)
 
 class BlattWidget(QWidget):
     """Zeichnet das Blatt; ``aktualisieren(emu)`` zieht Blatt und Kopf aus dem Kern nach."""
@@ -89,6 +102,9 @@ class BlattWidget(QWidget):
         self._schnitte = []              # Zeilen der Schnitte (K6316)
         self._kopf_sichtbar = True
         self._farbe_punkt = QColor(0, 0, 0)
+        self._papier: Optional[tuple] = None   # (linke Kante, Breite) in Blattpixeln; None = ganzes Blatt (Beleg)
+        self._endlos = True
+        self._leselinien = False
 
     # ── Abfragen ─────────────────────────────────────────────────────────────
 
@@ -140,6 +156,42 @@ class BlattWidget(QWidget):
         if zeilen != self._formular_zeilen:
             self._formular_zeilen = zeilen
             self.update()
+
+    def set_papier(self, x0: float, breite: float) -> None:
+        """Eingelegtes Papier: linke Kante und Breite in Blattpixeln (die Hoehe kommt ueber ``set_formular_zeilen``)."""
+        neu = (float(x0), float(breite))
+        if neu != self._papier:
+            self._papier = neu
+            self._nachfuehren()
+            self.ansicht_geaendert.emit()
+            self.update()
+
+    def papier(self) -> Optional[tuple]:
+        return self._papier
+
+    def set_endlos(self, an: bool) -> None:
+        self._endlos = bool(an)
+        self._nachfuehren()
+        self.ansicht_geaendert.emit()
+        self.update()
+
+    def endlos(self) -> bool:
+        return self._endlos
+
+    def set_leselinien(self, an: bool) -> None:
+        self._leselinien = bool(an)
+        self.update()
+
+    def leselinien(self) -> bool:
+        return self._leselinien
+
+    def bereich_x(self) -> tuple:
+        """Waagerecht darstellbarer Bereich (Blattpixel): das Papier samt Lochband, ohne Papier das ganze Blatt."""
+        if self._papier is None:
+            return (0.0, float(self._breite))
+        x0, b = self._papier
+        rand = LOCHBAND_ZOLL * self._xdpi if self._endlos else 0.0
+        return (x0 - rand, x0 + b + rand)
 
     def set_kopf_sichtbar(self, sichtbar: bool) -> None:
         self._kopf_sichtbar = bool(sichtbar)
@@ -300,14 +352,18 @@ class BlattWidget(QWidget):
     # ── Ansicht ──────────────────────────────────────────────────────────────
 
     def _zoom_einpassen(self) -> None:
-        if self._einpassen and self._breite > 0:
-            self._zoom = min(ZOOM_MAX, max(ZOOM_MIN, self.width() / float(self._breite)))
+        xa, xe = self.bereich_x()
+        if self._einpassen and xe > xa:
+            self._zoom = min(ZOOM_MAX, max(ZOOM_MIN, self.width() / float(xe - xa)))
 
     def _begrenzen(self) -> None:
         sb, sh = self.ansicht_masse()
-        max_ox = max(0.0, self._breite - sb)
+        xa, xe = self.bereich_x()
+        if sb >= xe - xa:                       # alles sichtbar: Papier mittig (ohne Papier links buendig wie bisher)
+            self._ox = xa - (sb - (xe - xa)) / 2.0 if self._papier is not None else xa
+        else:
+            self._ox = min(max(xa, self._ox), xe - sb)
         min_oy, max_oy = self.roll_bereich()
-        self._ox = min(max(0.0, self._ox), max_ox)
         self._oy = min(max(min_oy, self._oy), max_oy)
 
     def _nachfuehren(self) -> None:
@@ -319,10 +375,9 @@ class BlattWidget(QWidget):
         sb, _ = self.ansicht_masse()
         self._oy = self.ende_oy()
         x = self._kopf[0]
-        if sb < self._breite and not (self._ox + 0.05 * sb <= x <= self._ox + 0.95 * sb):
+        xa, xe = self.bereich_x()
+        if sb < xe - xa and not (self._ox + 0.05 * sb <= x <= self._ox + 0.95 * sb):
             self._ox = x - sb / 2.0
-        elif sb >= self._breite:
-            self._ox = 0.0
         self._begrenzen()
 
     def resizeEvent(self, ev):
@@ -346,7 +401,7 @@ class BlattWidget(QWidget):
 
     def paintEvent(self, ev):
         p = QPainter(self)
-        p.fillRect(self.rect(), QColor(58, 60, 64))                       # Tischplatte
+        p.fillRect(self.rect(), TISCH)                                    # Tischplatte
         z = self._zoom
         if self._breite > 0 and z > 0:
             self._blatt_zeichnen(p, z, z * self._seitenverhaeltnis())
@@ -388,7 +443,11 @@ class BlattWidget(QWidget):
         # Blatt (weiss): von Zeile 0 bis zur gelesenen Hoehe, sichtbarer Teil
         links = -self._ox * z
         oben = -self._oy * zy
-        if self._bahn == 0:      # Endlospapier: ab der Oberkante (Zeile 0) bis unter den Kopf, darueber die Tischplatte
+        if self._papier is not None:   # eingelegtes Papier: seine Breite (samt Lochband), ab der Oberkante bis unter den Kopf
+            px0, pb = self._papier
+            links, pbreite = (px0 - self._ox) * z, pb * z
+            blatt = QRectF(links, max(0.0, oben), pbreite, max(0.0, sh - max(0.0, oben)))
+        elif self._bahn == 0:      # Endlospapier: ab der Oberkante (Zeile 0) bis unter den Kopf, darueber die Tischplatte
             blatt = QRectF(links, max(0.0, oben), self._breite * z, max(0.0, sh - max(0.0, oben)))
         else:
             blatt = QRectF(links, oben, self._breite * z, max(self._hoehe, 1) * zy)
@@ -396,19 +455,31 @@ class BlattWidget(QWidget):
         p.save()
         p.setClipRect(sicht)
         p.fillRect(blatt.intersected(sicht), QColor(255, 255, 255))
+        if self._papier is not None and self._endlos:
+            self._lochband_zeichnen(p, z, zy, blatt)
+        if self._papier is not None and self._leselinien:
+            self._leselinien_zeichnen(p, zy, blatt, oben, sh)
+        p.save()
+        p.setClipRect(blatt.intersected(sicht))                           # neben dem Papier keine Punkte
         # Punkte: nur die Baender des sichtbaren Ausschnitts (plus eine Zeile Rand fuer angeschnittene Punkte)
         y0 = int(self._oy) - 4
         y1 = min(self._hoehe, int(self._oy + sh / zy) + 4)
         if y1 > y0:
             self._punkte_zeichnen(p, z, zy, y0, y1)
+        p.restore()
+        if self._papier is not None:          # die Perforation laeuft ueber das Lochband mit
+            xa, xe = self.bereich_x()
+            links, breite_px = (xa - self._ox) * z, xe - xa
+        else:
+            breite_px = self._breite
         # Perforation an den Formulargrenzen
         if self._formular_zeilen > 0:
-            p.setPen(QPen(QColor(150, 150, 150), 1, Qt.DashLine))
+            p.setPen(QPen(PERFORATION, 1, Qt.DashLine))
             k = max(self._formular_zeilen, (int(self._oy) // self._formular_zeilen + 1) * self._formular_zeilen)   # Oberkante ist kein Falz
             while (k - self._oy) * zy < sh:
                 if k <= self._hoehe:
                     y = oben + k * zy
-                    p.drawLine(QPointF(max(0.0, links), y), QPointF(min(self.width(), links + self._breite * z), y))
+                    p.drawLine(QPointF(max(0.0, links), y), QPointF(min(self.width(), links + breite_px * z), y))
                 k += self._formular_zeilen
         # Schnittkanten (K6316): durchgezogen rot, das Papier ist dort getrennt
         if self._schnitte:
@@ -416,8 +487,59 @@ class BlattWidget(QWidget):
             for k in self._schnitte:
                 y = oben + k * zy
                 if 0 <= y <= self.height():
-                    p.drawLine(QPointF(max(0.0, links), y), QPointF(min(self.width(), links + self._breite * z), y))
+                    p.drawLine(QPointF(max(0.0, links), y), QPointF(min(self.width(), links + breite_px * z), y))
         p.restore()
+
+    def _lochband_zeichnen(self, p: QPainter, z: float, zy: float, papier: QRectF) -> None:
+        """Fuehrungslochband links und rechts neben ``papier`` (Bildschirmrechteck): weiss, Loecher (die Tischplatte scheint
+        durch) im Abstand ``LOCH_ABSTAND_ZOLL`` ab der Oberkante, Perforation als duenne gestrichelte Linie."""
+        rand = LOCHBAND_ZOLL * self._xdpi * z
+        streifen = (QRectF(papier.left() - rand, papier.top(), rand, papier.height()),
+                    QRectF(papier.right(), papier.top(), rand, papier.height()))
+        for s in streifen:
+            p.fillRect(s, QColor(255, 255, 255))
+        r = LOCH_ZOLL / 2.0 * self._xdpi * z
+        ry = LOCH_ZOLL / 2.0 * self._ydpi * zy
+        abstand = LOCH_ABSTAND_ZOLL * self._ydpi                           # Blattzeilen
+        oben = -self._oy * zy                                              # Bildschirm-y der Zeile 0
+        k0 = max(0, int((self._oy - abstand) // abstand))
+        p.save()
+        p.setRenderHint(QPainter.Antialiasing, True)
+        p.setPen(QPen(QColor(120, 120, 120), 0.8))
+        p.setBrush(QBrush(TISCH))
+        k = k0
+        while True:
+            y = oben + (k + 0.5) * abstand * zy
+            if y - ry > papier.bottom():
+                break
+            if y + ry >= papier.top():
+                for s in streifen:
+                    p.drawEllipse(QPointF(s.center().x(), y), r, ry)
+            k += 1
+        p.setPen(QPen(PERFORATION, 1, Qt.DashLine))
+        for x in (papier.left(), papier.right()):
+            p.drawLine(QPointF(x, papier.top()), QPointF(x, papier.bottom()))
+        p.restore()
+
+    def _leselinien_zeichnen(self, p: QPainter, zy: float, papier: QRectF, oben: float, sh: float) -> None:
+        """Gruene Streifen (``ausgabe.LESELINIE_ZOLL``) auf dem Papier, je Seite ab ihrer Oberkante (wie im PDF)."""
+        s = ausgabe.LESELINIE_ZOLL * self._ydpi                           # Blattzeilen je Streifen
+        f = self._formular_zeilen if self._formular_zeilen > 0 else 1 << 30
+        y_oben, y_unten = max(0.0, self._oy), self._oy + sh / zy
+        seite = int(y_oben // f)
+        while seite * f < y_unten:
+            k = 1
+            while k * s < f:
+                a = seite * f + k * s
+                if a > y_unten:
+                    break
+                e = min(a + s, (seite + 1) * f)
+                if e >= y_oben:
+                    r = QRectF(papier.left(), oben + a * zy, papier.width(), (e - a) * zy).intersected(papier)
+                    if not r.isEmpty():
+                        p.fillRect(r, ausgabe.LESELINIE_FARBE)
+                k += 2
+            seite += 1
 
     def _kopf_zeichnen(self, p: QPainter, z: float, zy: float) -> None:
         """Der Druckkopf bei "Blatt folgen": undurchsichtiges Gehaeuse, ``KOPF_ZEICHEN`` Zeichen breit, von knapp ueber

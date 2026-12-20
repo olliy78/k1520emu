@@ -71,14 +71,24 @@ Das Blatt lässt sich mit dem Mausrad oder dem Rollbalken zurückrollen, um den 
 Anfang an zu lesen. Das beendet *Blatt folgen*: der Kopf ist dann nur noch als Dreieck auf der
 Schiene zu sehen, und neue Zeilen verschieben die Ansicht nicht. Wer wieder bis ans Ende rollt
 oder *Folgen* einschaltet, springt auf die neueste Zeile, und der Kopf erscheint wieder. Mit
-**Strg + Mausrad** lässt es sich vergrößern; *Blatt einpassen* passt es der Fensterbreite an. Das Papier ist
-15 Zoll breit. Die Punkte werden in der Größe des Nadelabdrucks gezeichnet und gehen wie auf
+**Strg + Mausrad** lässt es sich vergrößern; *Blatt einpassen* passt es der Fensterbreite an. Breite und
+Seitenhöhe sind die des eingelegten Papiers (Reiter *Drucker*, *Papier*); die gestrichelte Linie zwischen
+zwei Seiten ist die Perforation. Die Punkte werden in der Größe des Nadelabdrucks gezeichnet und gehen wie auf
 Papier ineinander über; auch eingepasst bleibt die Schrift dadurch schwarz und lesbar. Das
 Blatt erscheint im richtigen Seitenverhältnis, obwohl die Drucker waagerecht feiner auflösen
 als senkrecht.
 
+Zwei Schalter im Menü *Ansicht* ändern das Aussehen des Papiers:
+
+* **Endlospapier** (Vorgabe an): links und rechts das Führungslochband, je 1/2 Zoll breit, mit den
+  Löchern der Traktoren und einer dünnen gestrichelten Linie als Perforation. Nur im Bild – im PDF
+  und im Ausdruck gibt es das Lochband nicht.
+* **Leselinien (Tabellierpapier)**: vorgedruckte hellgrüne Streifen von je 1/6 Zoll, abwechselnd mit
+  weißen, ab der Oberkante jeder Seite. Sie sind unabhängig vom Zeilenabstand, den der Drucker
+  gerade fährt, und erscheinen auch im PDF und im Ausdruck.
+
 *Datei ▸ Standard zurücksetzen* stellt Fenstergröße, Kästen (Einstellungen oben, Bedienfeld
-unten rechts), *Einpassen*, *Folgen*, Tempo und Seitenlänge wie nach der Installation her und
+unten rechts), *Einpassen*, *Folgen*, *Endlospapier*, *Leselinien*, Tempo und Formularlänge wie nach der Installation her und
 überschreibt die gespeicherte Konfiguration. Grundgerät, Interface-Kassette, Speicherkassette,
 DIL-Schalter, Schnittstellen und das Blatt bleiben.
 
@@ -107,9 +117,22 @@ DIL-Schalter, Schnittstellen und das Blatt bleiben.
   | Rechner schneller (z. B. 10 × : 1 ×) | **nicht verwendbar**: der Rechner sendet in der Zeit, bis das „Halt“ ankommt, tausende Zeichen; ganze Seiten fehlen |
 
   *Unbegrenzt* ist zum Drucken nicht geeignet.
-* **Seitenlänge.** 4, 6, 8 oder 12 Zoll: so wird das Blatt für PDF und Druck in Seiten
-  geteilt (im Bild als gestrichelte Linie). Der Formularvorschub der Firmware fährt dagegen
-  fest 12 Zoll.
+* **Papier.** Das eingelegte Papierformat; angeboten wird nur, was das Gerät aufnimmt:
+
+  | Grundgerät | Papier |
+  |---|---|
+  | K6313, K6311 | A4 hoch |
+  | K6316 | A4 hoch (andere Formate nicht belegt) |
+  | K6314 | B3 hoch (Vorgabe), A4 hoch, A4 quer, A3 hoch |
+  | SD 1157/264 | A3 quer (Vorgabe), A4 hoch, A4 quer, A3 hoch, B3 hoch, A2 hoch |
+
+  Eine volle Zeile des K6314 (136 Zeichen = 13,6 Zoll) passt auf B3 hoch, nicht auf A3 hoch oder
+  A4 quer; was neben das Papier gedruckt würde, geht verloren wie am Gerät. Das Papier bestimmt
+  Breite und Seitenhöhe im Bild, im PDF und im Ausdruck. Die linke Papierkante liegt
+  0,15 Zoll vor der ersten Spalte (am Gerät nicht belegt).
+* **Formularlänge** (nur SD 1157/264): 4, 6, 8 oder 12 Zoll, der Schalter BCH.5..4. Er sagt der
+  Firmware, wie weit der Formularvorschub (FF) fährt; die Seitenhöhe im Bild bleibt die des
+  Papiers.
 
 ### Der Reiter *Schnittstellen*
 
@@ -570,24 +593,19 @@ für alle Rechner mit V.24 den **K6313**, den **K6316 (V.24)** mit S18 EIN oder 
 
 ## Ausgabe: PDF und Drucken
 
-* **Papier.** PDF und Ausdruck kommen auf das Papier des Geräts: **A4** beim K6313, K6311 und
-  K6316 (80 Zeichen je Zeile), **A3** beim K6314 (136 Zeichen) und SD 1157/264 (132 Zeichen).
-  Auf die Seite kommt der Druckbereich, von der ersten Spalte bis zum Ende einer vollen Zeile,
-  mit etwas Rand (was außerhalb gedruckt wurde, kommt mit). Er wird zusammen mit einer
-  Seitenlänge gleichmäßig auf das Blatt eingepasst: eine volle Zeile reicht über die ganze
-  Breite, die Proportionen bleiben, waagerecht mittig, oben bündig. Hoch- oder Querformat wird
-  so gewählt, dass die Schrift größer herauskommt (A4-Geräte hoch, A3-Geräte quer). Eine
-  Seitenlänge von 12 Zoll ist etwas länger als A4: die Seite wird dafür um knapp 3 %
-  verkleinert.
+* **Papier.** PDF und Ausdruck haben das eingelegte Papierformat (Reiter *Drucker*), eine Seite je
+  Papierlänge, die Schrift in Originalgröße. Leselinien kommen mit, das Lochband des
+  Endlospapiers nicht.
 * **Blatt als PDF speichern** (`Strg+Umschalt+D`) schreibt eine Datei mit einer Seite je
-  Formular, im Papierformat des Geräts. Jeder Nadelpunkt ist ein schwarzer Kreis. Leere Seiten
-  am Ende entfallen.
+  Papierlänge; die Seite ist genau das Papier. Jeder Nadelpunkt ist ein schwarzer Kreis. Leere
+  Seiten am Ende entfallen.
   Der Speicherdialog öffnet beim ersten Mal den Arbeitsordner (`Dokumente/K1520emu`, wie die
   Disketten), danach den Ordner, in dem zuletzt ein PDF gespeichert wurde.
 * **Blatt drucken** (`Strg+Umschalt+P`) öffnet den Druckdialog des Betriebssystems, mit dem
   Papierformat und der Ausrichtung des Geräts vorgewählt (sonst nähme das System seine Vorgabe,
-  oft US Letter). Was im Dialog anders eingestellt wird, gilt: der Druckbereich wird dann auf
-  den bedruckbaren Bereich dieses Papiers eingepasst. Eine Seite je Seitenlänge.
+  oft US Letter). Das Papier wird gleichmäßig in den bedruckbaren Bereich eingepasst (ein
+  Drucker kann nicht bis an die Kante drucken), also ein wenig verkleinert; wird im Dialog ein
+  anderes Papier gewählt, wird darauf eingepasst.
 * **Blatt leeren** (`Strg+Umschalt+L`) löscht das Blatt; die Papierlage bleibt. Speichern Sie es
   vorher als PDF: das Blatt wird nicht mit der Konfiguration gesichert.
 
