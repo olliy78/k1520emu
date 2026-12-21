@@ -292,20 +292,21 @@ static double spiegelton(float tiefpass, int per) {
     std::vector<Ay38910::Abtastwert> w(c.abholbereit());
     c.abholen(w.data(), w.size());
     const size_t N = 8192;
+    constexpr double kPi = 3.14159265358979323846;   // kein M_PI: MSVC kennt es nur mit _USE_MATH_DEFINES
     EXPECT_GE(w.size(), N);
     std::vector<double> x(N);
     double mittel = 0;
     for (size_t i = 0; i < N; ++i) mittel += w[i].a;
     mittel /= N;
     for (size_t i = 0; i < N; ++i)
-        x[i] = (w[i].a - mittel) * (0.5 - 0.5 * std::cos(2 * M_PI * i / (N - 1)));
+        x[i] = (w[i].a - mittel) * (0.5 - 0.5 * std::cos(2 * kPi * i / (N - 1)));
     const double fgrund = 1789772.0 / (16.0 * per);
     double grund = 0, spur = 0;
     for (size_t k = 1; k < N / 2; ++k) {
         const double f = 48000.0 * k / N;
         if (f > 20000) break;
         std::complex<double> s = 0;
-        for (size_t i = 0; i < N; ++i) s += x[i] * std::polar(1.0, -2 * M_PI * k * i / N);
+        for (size_t i = 0; i < N; ++i) s += x[i] * std::polar(1.0, -2 * kPi * k * i / N);
         const double m = std::abs(s);
         if (std::fabs(f - fgrund) < 400) grund = std::max(grund, m);
         else spur = std::max(spur, m);
