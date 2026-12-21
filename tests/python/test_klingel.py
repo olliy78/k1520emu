@@ -17,6 +17,7 @@ def test_wav_ist_gueltig():
 
 
 def _klingel(monkeypatch):
+    monkeypatch.delenv("K1520_AUDIO", raising=False)   # die Tests stellen sonst stumm (conftest)
     k = klingel.Klingel()
     monkeypatch.setattr(k, "_effekt_holen", lambda: None)
     gespielt = []
@@ -53,3 +54,12 @@ def test_stumm(monkeypatch):
     k.pruefen(0)
     assert k.pruefen(1)
     assert gespielt == []
+
+
+def test_k1520_audio_stumm_zaehlt_spielt_aber_nicht(monkeypatch):
+    """Testlaeufe (conftest setzt K1520_AUDIO=stumm) piepen nicht im Terminal."""
+    k, gespielt = _klingel(monkeypatch)
+    monkeypatch.setenv("K1520_AUDIO", "stumm")
+    k.pruefen(0)
+    assert k.pruefen(1)
+    assert gespielt == [] and k.toene == 1

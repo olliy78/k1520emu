@@ -13,6 +13,7 @@ QtMultimedia oder ein Geraet, faellt es auf `QApplication.beep()` zurueck.
 from __future__ import annotations
 
 import math
+import os
 import struct
 import tempfile
 from pathlib import Path
@@ -61,6 +62,10 @@ class Klingel:
 
     def _spielen(self) -> None:
         self.toene += 1
+        # K1520_AUDIO=stumm (Tests, CI; tests/python/conftest.py): gezaehlt wird, gespielt nicht - sonst piept jeder
+        # Testlauf, der eine Maschine ein BEL ausgeben laesst, im Terminal bzw. am Lautsprecher.
+        if os.environ.get("K1520_AUDIO", "").strip().lower() == "stumm":
+            return
         eff = self._effekt_holen()
         if eff is not None:
             eff.play()
