@@ -27,7 +27,8 @@ import math
 from pathlib import Path
 from typing import Optional
 
-from PySide6.QtCore import QByteArray, QSize, Qt, QTimer
+import shiboken6
+from PySide6.QtCore import QByteArray, QObject, QSize, Qt, QTimer
 from PySide6.QtGui import QStandardItem, QStandardItemModel
 from PySide6.QtPrintSupport import QPrintDialog, QPrinter
 from PySide6.QtWidgets import (
@@ -984,9 +985,17 @@ class PrinterWindow(QMainWindow):
         kopie, fmt = self.blatt.kopie(), self.papierformat().schluessel
         ausgabe.seite_einrichten(printer, self.papier, fmt)      # eingelegtes Format statt der Systemvorgabe (oft US Letter)
         dlg = self._druckdialog(printer, self)
-        if dlg.exec() != QPrintDialog.Accepted:
-            return False
-        n = ausgabe.drucken(printer, kopie, self.papier, fmt, self.blatt.leselinien())
+        try:
+            if dlg.exec() != QPrintDialog.Accepted:
+                return False
+            n = ausgabe.drucken(printer, kopie, self.papier, fmt, self.blatt.leselinien())
+        finally:
+            # Windows: der QPrinter haelt eine Ausgabedatei (Druck in PDF) bis zu SEINEM Ende offen, painter.end() reicht
+            # nicht (WinError 32, CI 2026-12-21).  Dialog (ein Kind des Fensters, haelt den Drucker) und Drucker freigeben.
+            if isinstance(dlg, QObject) and shiboken6.isValid(dlg):
+                shiboken6.delete(dlg)
+            del dlg
+            shiboken6.delete(printer)
         self.statusBar().showMessage(f"{n} Punkte gedruckt", 8000)
         return True
 

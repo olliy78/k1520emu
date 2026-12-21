@@ -6,7 +6,9 @@ anderen Breite als der tatsaechlichen.  Ist der Kasten schmal, bekommt der Inhal
 weniger Hoehe, als er braucht, und Qt schiebt die Bedienelemente uebereinander (im Reiter
 *Schnittstellen* lagen *Anhalten/Leeren/Sichern* im Textfeld des Monitors).  Hier wird die
 Mindesthoehe aus ``heightForWidth`` bei der Breite des Sichtfensters gesetzt; reicht der Platz
-nicht, rollt der Kasten, statt zu quetschen.
+nicht, rollt der Kasten, statt zu quetschen.  Quer gerollt wird nie: der Rollbereich verlangt die Mindestbreite
+seines Inhalts (samt senkrechtem Rollbalken) als eigene Mindestbreite, der Kasten wird also breit genug (unter
+Windows sind Schriften und Auswahlfelder breiter - dort erschien sonst ein waagerechter Rollbalken, CI 2026-12-21).
 
 **Mausrad.**  Ein Auswahlfeld (``QComboBox``, Drehfeld) unter der Maus aenderte beim Rollen
 des Kastens seinen Wert.  ``MausradSperre`` leitet das Mausrad an den Rollbalken des
@@ -15,7 +17,7 @@ umgebenden Rollbereichs weiter; ein Wert aendert sich nur durch bewusste Auswahl
 
 from __future__ import annotations
 
-from PySide6.QtCore import QEvent, QObject, QTimer
+from PySide6.QtCore import QEvent, QObject, Qt, QTimer
 from PySide6.QtWidgets import (QAbstractScrollArea, QAbstractSpinBox, QApplication, QComboBox, QFrame, QScrollArea,
                                QWidget)
 
@@ -27,6 +29,7 @@ class Rollbereich(QScrollArea):
         super().__init__(parent)
         self.setWidgetResizable(True)
         self.setFrameShape(QFrame.NoFrame)
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         self._geplant = False
 
     def setWidget(self, w: QWidget) -> None:      # noqa: N802 - Qt-Name
@@ -50,6 +53,10 @@ class Rollbereich(QScrollArea):
         if w is None:
             return
         w.setMinimumHeight(0)                     # den eigenen Wert nicht als Untergrenze in die Rechnung tragen
+        # Breite: Inhalt + senkrechter Rollbalken (immer eingerechnet, sonst schaukelt es beim Ein-/Ausblenden)
+        breite = w.minimumSizeHint().width() + self.verticalScrollBar().sizeHint().width() + 2 * self.frameWidth()
+        if self.minimumWidth() != breite:
+            self.setMinimumWidth(breite)
         hoehe = w.minimumSizeHint().height()
         if w.hasHeightForWidth():
             hoehe = max(hoehe, w.heightForWidth(self.viewport().width()))
