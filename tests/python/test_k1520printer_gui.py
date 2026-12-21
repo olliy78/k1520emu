@@ -21,7 +21,7 @@ from PySide6.QtGui import QAction                                      # noqa: E
 from PySide6.QtWidgets import QMessageBox                              # noqa: E402
 
 from app.core_binding import k1520 as K                                # noqa: E402
-from app.printertool import ausgabe, konfig, typen                     # noqa: E402
+from app.printertool import aktionen, ausgabe, konfig, typen           # noqa: E402
 
 BLOCK = 20000          # Takte je Rechenschritt der Tests
 
@@ -222,7 +222,7 @@ def test_online_ohne_neustart_zeigt_den_hinweis_zu_test(fenster):
     assert fenster.emu.printer_lamp(K.DRUCKER_LAMPE_ONLINE) == 1
     assert fenster.bedienfeld.warnung.isVisibleTo(fenster.bedienfeld)
     assert "Neustart" in fenster.bedienfeld.warntext.text()
-    assert "OFFLINE eingeschaltet" in fenster.bedienfeld.hinweise.text()   # der dauernde Hinweis am TEST
+    # Der dauernde Hinweis zu TEST steht seit 2026-12-21 im Handbuch, nicht mehr unter den Tasten.
 
 
 def test_blatt_leeren_und_papier_taste(fenster):
@@ -755,7 +755,6 @@ def test_k6311_geraetewahl_zeigt_tasten_und_lampen_und_den_hinweis_erschlossen(f
     assert fenster.beschreibung.dil_belegung
     assert fenster.reiter.isTabVisible(fenster.reiter.indexOf(fenster.einst_dil))
     assert fenster.emu.printer_switch_get(42) == 1 and fenster.emu.printer_switch_get(43) == 0   # S2.7 EIN, S2.8 AUS
-    assert "erschlossen" in b.hinweise.text() and "Punkt fuer Punkt" in b.hinweise.text()
     lauf(fenster, 3000, schritt=20000, aktualisieren_jeden=100)
     assert fenster.emu.printer_lamp(K.DRUCKER_LAMPE_POW) == 1
     assert fenster.emu.printer_lamp(K.DRUCKER_LAMPE_ONLINE) == 1 and fenster.emu.printer_lamp(K.DRUCKER_LAMPE_FEHLER) == 0
@@ -897,8 +896,7 @@ def test_speicherkassette_feld_immer_sichtbar_vorgabe_markiert_und_hinweis(fenst
     e = fenster.einst_drucker
     assert not e.rom.isHidden() and e.rom.count() == 2                  # SD 1157: repariert + original
     assert e.rom.currentData() == "sd1157-repariert" and "(Vorgabe)" in e.rom.currentText()
-    assert "Güte: ok" in e.rom_text.text() and "Byte 0D34H" in e.rom_text.text()
-    assert "Speicherkassette:" in e.rom_text.text()
+    assert e.rom_text.text() == "Hinweise siehe Handbuch"            # Beschreibung der Saetze im Handbuch (2026-12-21)
     # K6316: ein Satz je Modul - das Feld bleibt trotzdem sichtbar (dieselben drei Felder fuer alle Geraete)
     fenster._neu_anlegen(geraet="k6316", interface="v24")
     assert not e.rom.isHidden() and e.rom.count() == 1 and e.rom.currentData() == "k6316-v24"
@@ -1039,3 +1037,42 @@ def test_standard_zuruecksetzen_stellt_kaesten_ansicht_und_tempo_her_und_speiche
     assert fenster.blatt.einpassen() and fenster.blatt.folgen()
     gespeichert = konfig.laden(str(tmp_path / "k1520printer.yaml"))
     assert gespeichert["general"]["speed"] == 1.0 and gespeichert["general"]["geraet"] == "sd1157"
+
+
+def test_oberflaeche_kaesten_auswahlfelder_und_mausrad(fenster, monkeypatch):
+    """2026-12-21: Bedienfeld so hoch wie sein Inhalt (nicht so hoch wie die Einstellungen), DIL-Auswahlfelder passen in den
+    Kasten (kein waagerechter Rollbalken), Mausrad ueber einem Auswahlfeld rollt den Kasten statt den Wert zu aendern, der
+    aufgeklappte Monitor liegt ueber seinen Knoepfen statt darunter, Blattgroesse in der Statuszeile."""
+    from PySide6.QtCore import QPoint, QPointF
+    from PySide6.QtGui import QWheelEvent
+    from PySide6.QtWidgets import QApplication, QScrollArea
+    monkeypatch.setattr(QMessageBox, "question", staticmethod(lambda *a, **k: QMessageBox.Yes))
+    waehle(fenster, "k6313", "v24")                  # Geraet mit DIL-Gruppen (Auswahlfelder)
+    fenster._kaesten_vorgabe()
+    fenster.resize(1280, 760)
+    fenster.show()
+    for _ in range(5):
+        QApplication.processEvents()
+    assert fenster.dock_bedienfeld.height() < fenster.dock_einstellungen.height()
+    assert not fenster.dock_bedienfeld.widget().verticalScrollBar().isVisible(), "Bedienfeld ganz sichtbar"
+    fenster.reiter.setCurrentWidget(fenster.einst_dil)
+    QApplication.processEvents()
+    for sa in fenster.einst_dil.findChildren(QScrollArea) + [fenster.dock_einstellungen.widget()]:
+        assert not sa.horizontalScrollBar().isVisible()
+    a = fenster.einst_dil._gruppen[0][1]
+    vorher = a.currentIndex()
+    p = QPointF(a.width() / 2, a.height() / 2)
+    QApplication.sendEvent(a, QWheelEvent(p, a.mapToGlobal(p), QPoint(), QPoint(0, -120), Qt.NoButton, Qt.NoModifier,
+                                          Qt.NoScrollPhase, False))
+    assert a.currentIndex() == vorher
+    fenster.reiter.setCurrentWidget(fenster.seriell)
+    b = fenster.seriell.bloecke()[0]
+    b.monitor_knopf.setChecked(True)
+    for _ in range(5):
+        QApplication.processEvents()
+    m = b.monitor
+    unten_text = m.text.mapTo(fenster, QPoint(0, m.text.height())).y()
+    assert m.anhalten.mapTo(fenster, QPoint(0, 0)).y() >= unten_text, "Knoepfe unter dem Textfeld, nicht darin"
+    fenster.aktualisieren()
+    assert fenster.st_blatt.text.text().startswith("Blatt ") and "Zoll" in fenster.st_blatt.text.text()
+    assert "reset" not in aktionen.LEISTE and {"zoom_ein", "zoom_aus", "endlos", "leselinien"} <= set(aktionen.LEISTE)

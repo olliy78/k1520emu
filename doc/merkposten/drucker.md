@@ -408,3 +408,12 @@ Grundgerät/Interface/Speicherkassette Nr. 45, Debugwerkzeuge Nr. 46, Tempo Nr. 
     nach dem DC3, Nr. 40a), mit Halt 24.  Der K6313 verliert im XON/XOFF-Protokoll auch ohne Halt nichts - er liest die SIO bei vollem Puffer nicht aus, und der Wandler stellt
     nur bei freiem Empfänger zu; der Halt verlegt dort nur den Stau in den Wandler.  Wächter `SerialWandler.GeraeteXoffHaeltOhneHakenDc1UndDc4GebenFrei`, `K6316V24.XoffHaltDesWandlersHaeltEinenStauZurueck`,
     `K6313Fluss.XoffHaltDesWandlersHaeltEinenStauZurueck`.
+51. **Oberfläche aufgeräumt (2026-12-21, Anwenderwunsch).**  Lange Texte gehören ins Handbuch, nicht in die Kästen: unter *Speicherkassette* steht nur „Hinweise siehe Handbuch“
+    (Übersicht der Sätze: Handbuch *Die Speicherkassetten im Überblick*), die Hinweise unter den Tasten (`typen.py` `hinweis`/`stand_hinweis`) sind aus dem Bedienfeld entfernt (Handbuch:
+    Bedienfeld-Abschnitte, *Was nachgebildet ist*); das Feld *Blatt* ist in die Statuszeile gewandert (`st_blatt`).  `app/printertool/rollbereich.py`: **`Rollbereich`** setzt die
+    Mindesthöhe des Inhalts aus `heightForWidth` bei der tatsächlichen Breite - `QScrollArea` fragt sonst nur `minimumSizeHint`, das umbrechende Texte bei einer anderen Breite rechnet;
+    Folge war das Übereinanderschieben (Monitor: *Anhalten/Leeren/Sichern* im Textfeld).  **`MausradSperre`** (anwendungsweiter Filter): Mausrad über Auswahl-/Drehfeld rollt den Kasten.
+    **`schmal`**: Auswahlfelder passen sich der Kastenbreite an (die aufgeklappte Liste zeigt die Einträge ganz) - deshalb bekommen die Kästen eine Breite (`KASTEN_BREITE` 460,
+    mindestens 300).  Kastenhöhen der Auslieferung in `_kaesten_vorgabe` (nach dem ersten Anzeigen, nach *Standard zurücksetzen* und nach einem Gerätewechsel; `resizeDocks` vor dem
+    Anzeigen trifft nicht genau); `KAESTEN_STAND` = 2 macht ältere gespeicherte Aufteilungen ungültig.  Behoben dabei: nach einem Gerätewechsel saß das Bedienfeld ohne Rollbereich im
+    Kasten.  Symbolleiste ohne *Neustart* (Netz reicht), mit Lupe −/+, Endlospapier, Leselinien.  Wächter `test_oberflaeche_kaesten_auswahlfelder_und_mausrad`.

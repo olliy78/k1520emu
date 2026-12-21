@@ -27,12 +27,13 @@ import math
 from pathlib import Path
 from typing import Optional
 
-from PySide6.QtCore import QByteArray, QSize, Qt
+from PySide6.QtCore import QByteArray, QSize, Qt, QTimer
 from PySide6.QtGui import QStandardItem, QStandardItemModel
 from PySide6.QtPrintSupport import QPrintDialog, QPrinter
 from PySide6.QtWidgets import (
-    QComboBox, QDockWidget, QFileDialog, QFormLayout, QFrame, QGridLayout, QHBoxLayout, QLabel, QMainWindow, QMessageBox,
-    QPushButton, QScrollArea, QScrollBar, QSizePolicy, QSpinBox, QTabWidget, QToolBar, QVBoxLayout, QWidget,
+    QApplication,
+    QComboBox, QDockWidget, QFileDialog, QFormLayout, QGridLayout, QHBoxLayout, QLabel, QMainWindow, QMessageBox,
+    QPushButton, QScrollBar, QSizePolicy, QSpinBox, QTabWidget, QToolBar, QVBoxLayout, QWidget,
 )
 
 from app import paths
@@ -43,6 +44,7 @@ from app.printertool import aktionen, ausgabe, konfig, typen
 from app.printertool.bedienfeld import Bedienfeld
 from app.printertool.blatt_widget import BlattWidget
 from app.printertool.dil import DilEinstellungen
+from app.printertool.rollbereich import MausradSperre, Rollbereich, schmal
 from app.ui.serial_widget import SerialWidget
 from app.ui.status_bar import SeriellFeld
 from app.ui_help import HelpWindow
@@ -207,8 +209,7 @@ class DruckerEinstellungen(QWidget):
         self._rom_eintraege: dict = {}
         self.rom.setToolTip("Speicherkassette (EPROM-Satz): nur Abzüge, die in diesem Grundgerät an dieser Interface-Kassette laufen.")
         form.addRow("Speicherkassette:", self.rom)
-        self.rom_text = QLabel()
-        self.rom_text.setWordWrap(True)
+        self.rom_text = QLabel("Hinweise siehe Handbuch")       # Beschreibung der Saetze: Handbuch, nicht hier
         form.addRow(self.rom_text)
 
         self.tempo = QComboBox()
@@ -232,16 +233,13 @@ class DruckerEinstellungen(QWidget):
         self.seite_text.setWordWrap(True)
         form.addRow(self.seite_text)
 
-        self.info = QLabel()
-        self.info.setWordWrap(True)
-        form.addRow("Blatt:", self.info)
         lay.addStretch()
 
-        for text in (self.rom_text, self.interface_text, self.seite_text, self.info):
+        for text in (self.rom_text, self.interface_text, self.seite_text):
             text.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.MinimumExpanding)
             text.setStyleSheet("color: gray;")
-        self.rom.currentIndexChanged.connect(self._rom_text)
-        self._rom_text()
+        for feld in (self.geraet, self.interface, self.rom, self.tempo, self.papier, self.seite):
+            schmal(feld)
 
     @staticmethod
     def _eintrag(text: str, schluessel: str, sperrgrund: Optional[str]) -> QStandardItem:
@@ -251,20 +249,6 @@ class DruckerEinstellungen(QWidget):
             item.setEnabled(False)
             item.setToolTip(sperrgrund)
         return item
-
-    def _rom_text(self, _=None):
-        e = self._rom_eintraege.get(self.rom.currentData())
-        if e is None:
-            self.rom_text.setText("")
-            return
-        zeilen = [e.hinweis] if e.hinweis else []
-        zeilen.append(f"Güte: {e.guete}" + (f" · {e.pgm}" if e.pgm else "")
-                      + (f" · Zeichensatz: {e.zeichensatz}" if e.zeichensatz else ""))
-        kassette = " · ".join(t for t in (e.speicherkassette, f"Platine {e.platine}" if e.platine else "",
-                                          f"Zusatz-RAM {e.ram}" if e.ram else "") if t)
-        if kassette:
-            zeilen.append(f"Speicherkassette: {kassette}")
-        self.rom_text.setText("\n".join(zeilen))
 
     def interface_anbieten(self, interfaces, gewaehlt: str, sd1157: bool) -> None:
         """Die Interface-Kassetten des Grundgeraets (Liste (Schluessel, Anzeige)) ins Auswahlfeld."""
@@ -286,7 +270,6 @@ class DruckerEinstellungen(QWidget):
             self.rom.addItem(e.titel + (" (Vorgabe)" if e.ist_vorgabe(interface) else ""), e.schluessel)
         self.rom.setCurrentIndex(max(0, self.rom.findData(gewaehlt)))
         self.rom.blockSignals(False)
-        self._rom_text()
 
     def sperrgrund(self, schluessel: str) -> str:
         return next((g for s, _t, g in typen.GESPERRT if s == schluessel), "")
@@ -295,6 +278,12 @@ class DruckerEinstellungen(QWidget):
 class PrinterWindow(QMainWindow):
     DEFAULT_WIDTH = 1280
     DEFAULT_HEIGHT = 760
+    #: Fassung der gespeicherten Kastenaufteilung (``saveState``).  Erhoeht 2026-12-21 (Bedienfeld war in der Auslieferung so
+    #: hoch wie die Einstellungen): eine aeltere Aufteilung gilt nicht mehr, es gilt die Vorgabe.
+    KAESTEN_STAND = 2
+    #: Breite der Kaesten rechts in der Auslieferung und kleinste Breite.
+    KASTEN_BREITE = 460
+    KASTEN_MIN_BREITE = 300
 
     def __init__(self, konfig_daten: Optional[dict] = None, konfig_pfad: Optional[str] = None,
                  autostart: bool = True):
@@ -371,6 +360,15 @@ class PrinterWindow(QMainWindow):
         # Auslieferung: rechts von oben nach unten Einstellungen, Vorsteckbeleg (nur K6316), Bedienfeld (unten rechts)
         self.splitDockWidget(self.dock_einstellungen, self.dock_beleg, Qt.Vertical)
         self.splitDockWidget(self.dock_beleg, self.dock_bedienfeld, Qt.Vertical)
+        # Breite: die Auswahlfelder passen sich dem Kasten an (rollbereich.schmal) und fordern keine Breite mehr; der Kasten
+        # bekommt sie hier.  Das Bedienfeld so hoch wie sein Inhalt, den Rest bekommen die Einstellungen (DIL, Monitor).
+        for d in (self.dock_einstellungen, self.dock_beleg, self.dock_bedienfeld):
+            d.setMinimumWidth(self.KASTEN_MIN_BREITE)
+        self._kaesten_vorgabe()
+        self._kaesten_nachziehen = True     # nach dem ersten Anzeigen genau (showEvent)
+        # Mausrad ueber einem Auswahlfeld rollt den Kasten, statt den Wert zu aendern (rollbereich.py).
+        self._radsperre = MausradSperre(self)
+        QApplication.instance().installEventFilter(self._radsperre)
 
         # ── Statuszeile ─────────────────────────────────────────────────────
         sb = self.statusBar()
@@ -378,18 +376,20 @@ class PrinterWindow(QMainWindow):
         # (showMessage).  addWidget-Felder blendet Qt bei jeder Meldung aus - das sah aus, als ueberschreibe sich die Zeile.
         self.st_typ = SeriellFeld()
         self.st_zustand = SeriellFeld()
+        self.st_blatt = SeriellFeld()                    # Groesse des bedruckten Blatts (frueher Reiter *Drucker*)
         self.st_verbindung = SeriellFeld()
-        for w in (self.st_typ, self.st_zustand, self.st_verbindung):
+        for w in (self.st_typ, self.st_zustand, self.st_blatt, self.st_verbindung):
             sb.addPermanentWidget(w)
 
         # ── Zustand aus der Konfiguration ───────────────────────────────────
-        self._standard_kaesten = self.saveState()       # Kastenaufteilung der Auslieferung (Standard zuruecksetzen)
+        self._standard_kaesten = self.saveState(self.KAESTEN_STAND)       # Kastenaufteilung der Auslieferung (Standard zuruecksetzen)
         self._einstellungen_anzeigen()
         w = daten.get("window", {}) or {}
         self.resize(int(w.get("width", self.DEFAULT_WIDTH)), int(w.get("height", self.DEFAULT_HEIGHT)))
         if isinstance(w.get("dock_state"), str):
             try:
-                self.restoreState(QByteArray(base64.b64decode(w["dock_state"])))
+                if self.restoreState(QByteArray(base64.b64decode(w["dock_state"])), self.KAESTEN_STAND):
+                    self._kaesten_nachziehen = False   # die Aufteilung des Anwenders gilt
             except Exception:                                     # noqa: BLE001 - kaputter Zustand: Vorgabe
                 pass
         self.act_einpassen.setChecked(bool(dr.get("einpassen", True)))
@@ -416,15 +416,32 @@ class PrinterWindow(QMainWindow):
     def _dock(self, titel: str, widget: QWidget, name: str) -> QDockWidget:
         d = QDockWidget(titel, self)
         d.setObjectName(name)
-        rolle = QScrollArea()                       # zu wenig Hoehe: rollen statt Knoepfe zusammenquetschen
-        rolle.setWidgetResizable(True)
-        rolle.setFrameShape(QFrame.NoFrame)
+        rolle = Rollbereich()                       # zu wenig Hoehe: rollen statt Knoepfe zusammenquetschen
         rolle.setWidget(widget)
         d.setWidget(rolle)
         d.setFeatures(QDockWidget.DockWidgetMovable | QDockWidget.DockWidgetFloatable)
         d.setFocusPolicy(Qt.NoFocus)
         self.addDockWidget(Qt.RightDockWidgetArea, d)
         return d
+
+    def _kaesten_vorgabe(self) -> None:
+        """Aufteilung der Auslieferung: Kaesten rechts ``KASTEN_BREITE`` breit; Bedienfeld so hoch wie sein Inhalt, der
+        Vorsteckbeleg (K6316) hoechstens 140 Punkte (er rollt), den Rest bekommen die Einstellungen (DIL, Monitor)."""
+        self.resizeDocks([self.dock_einstellungen], [self.KASTEN_BREITE], Qt.Horizontal)
+        bedien = self.bedienfeld.minimumSizeHint().height() + 30          # + Titelzeile des Kastens
+        beleg = min(140, self.beleg.minimumSizeHint().height() + 30) if self.beschreibung.hat_vorsteck else 0
+        rest = max(200, max(self.height(), self.DEFAULT_HEIGHT) - 140 - bedien - beleg)
+        if beleg:
+            self.resizeDocks([self.dock_einstellungen, self.dock_beleg, self.dock_bedienfeld], [rest, beleg, bedien],
+                             Qt.Vertical)
+        else:
+            self.resizeDocks([self.dock_einstellungen, self.dock_bedienfeld], [rest, bedien], Qt.Vertical)
+
+    def showEvent(self, ev) -> None:                # noqa: N802 - Qt-Name
+        super().showEvent(ev)
+        if self._kaesten_nachziehen:                # resizeDocks vor dem ersten Anzeigen trifft die Hoehen nicht genau
+            self._kaesten_nachziehen = False
+            QTimer.singleShot(0, self._kaesten_vorgabe)
 
     def _menues_bauen(self) -> None:
         mb = self.menuBar()
@@ -573,8 +590,13 @@ class PrinterWindow(QMainWindow):
             self.bedienfeld.schalter.connect(self._schalter)
             self.bedienfeld.netz.connect(self._netz_aus_bedienfeld)
             self.bedienfeld.neustart.connect(self._neustart)
-            self.dock_bedienfeld.setWidget(self.bedienfeld)
+            # In den Rollbereich des Kastens, nicht an seine Stelle (sonst rollte das Bedienfeld nach einem Geraetewechsel
+            # nicht mehr).  takeWidget zuerst: setWidget loeschte das alte selbst, deleteLater dann ein zweites Mal.
+            rolle = self.dock_bedienfeld.widget()
+            rolle.takeWidget()
+            rolle.setWidget(self.bedienfeld)
             alt.deleteLater()
+            QTimer.singleShot(0, self._kaesten_vorgabe)   # anderes Geraet, anderes Bedienfeld: Hoehen neu verteilen
         if hasattr(self, "einst_dil") and self.einst_dil.beschreibung is not self.beschreibung:
             alt, self.einst_dil = self.einst_dil, DilEinstellungen(self.beschreibung)
             self.einst_dil.schalter.connect(self._schalter)
@@ -847,10 +869,8 @@ class PrinterWindow(QMainWindow):
         groesse = self.emu.printer_sheet_size()
         if groesse is not None:
             x, y = self.blatt.raster()
-            info = (f"{groesse[0]} × {groesse[1]} Punkte ({groesse[0] / x:.1f} × {groesse[1] / y:.1f} Zoll), "
-                    f"Raster {x} × {y} je Zoll")
-            if info != self.einst_drucker.info.text():
-                self.einst_drucker.info.setText(info)
+            self.st_blatt.zeige(f"Blatt {groesse[0] / x:.1f} × {groesse[1] / y:.1f} Zoll",
+                                f"Bedrucktes Blatt: {groesse[0]} × {groesse[1]} Punkte, Raster {x} × {y} je Zoll")
 
     def _seriell_status(self, server: str, server_tipp: str, verbindung: str, verbindung_tipp: str) -> None:
         self._verbindung_anzeigen(server, "\n".join(t for t in (server_tipp, verbindung_tipp) if t))
@@ -942,7 +962,8 @@ class PrinterWindow(QMainWindow):
             return
         vorgabe = konfig.standard()
         allg, dr, w = (vorgabe.get(k, {}) or {} for k in ("general", "printer", "window"))
-        self.restoreState(self._standard_kaesten)
+        self.restoreState(self._standard_kaesten, self.KAESTEN_STAND)
+        QTimer.singleShot(0, self._kaesten_vorgabe)
         for d in (self.dock_einstellungen, self.dock_bedienfeld):
             d.setVisible(True)
             d.setFloating(False)
@@ -974,7 +995,7 @@ class PrinterWindow(QMainWindow):
                         "pdf_ordner": self._pdf_ordner},
             "schnittstellen": self.seriell.zustand_lesen(),
             "window": {"width": self.width(), "height": self.height(),
-                       "dock_state": base64.b64encode(bytes(self.saveState())).decode("ascii")},
+                       "dock_state": base64.b64encode(bytes(self.saveState(self.KAESTEN_STAND))).decode("ascii")},
         }
 
     def closeEvent(self, ev) -> None:

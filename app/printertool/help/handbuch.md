@@ -64,8 +64,11 @@ eintippen, mit Eingabe bestätigen. Die Zeile wird gedruckt, sobald ein Zeilenen
   Es wird aus dem gewählten Grundgerät gebaut und sieht je Gerät anders aus.
 * **Titelzeile:** Grundgerät und Interface-Kassette, z. B. *Drucker K6313 (V.24)*.
 * **Statuszeile** (rechtsbündig, wie bei den Rechner-Emulatoren): Grundgerät mit Interface, Zustand (online,
-  offline, Netz aus, FEHLER) und die Schnittstelle mit *verbunden* oder *nicht verbunden*
-  (Tooltip: Server-Port und Gegenstelle). Links erscheinen kurze Meldungen.
+  offline, Netz aus, FEHLER), die Größe des bedruckten Blatts in Zoll (Tooltip: in Punkten und das Raster je
+  Zoll) und die Schnittstelle mit *verbunden* oder *nicht verbunden* (Tooltip: Server-Port und Gegenstelle).
+  Links erscheinen kurze Meldungen.
+* **Symbolleiste:** PDF, Drucken, Netz, Leeren, Einpassen, Kleiner/Größer (Lupe), Folgen, Endlospapier,
+  Leselinien und Handbuch. *Neustart* steht nur im Menü *Drucker*: Netz aus und wieder ein tut dasselbe.
 
 Das Blatt lässt sich mit dem Mausrad oder dem Rollbalken zurückrollen, um den Ausdruck von
 Anfang an zu lesen. Das beendet *Blatt folgen*: der Kopf ist dann nur noch als Dreieck auf der
@@ -78,7 +81,7 @@ Papier ineinander über; auch eingepasst bleibt die Schrift dadurch schwarz und 
 Blatt erscheint im richtigen Seitenverhältnis, obwohl die Drucker waagerecht feiner auflösen
 als senkrecht.
 
-Zwei Schalter im Menü *Ansicht* ändern das Aussehen des Papiers:
+Zwei Schalter im Menü *Ansicht* und in der Symbolleiste ändern das Aussehen des Papiers:
 
 * **Endlospapier** (Vorgabe an): links und rechts das Führungslochband, je 1/2 Zoll breit, mit den
   Löchern der Traktoren und einer dünnen gestrichelten Linie als Perforation. Nur im Bild – im PDF
@@ -103,8 +106,8 @@ DIL-Schalter, Schnittstellen und das Blatt bleiben.
   der neuen Kassette läuft, sonst gilt deren Vorgabe.
 * **Speicherkassette.** Immer sichtbar, auch wenn es nur einen Satz gibt. Angeboten werden nur
   EPROM-Sätze, die in diesem Grundgerät **und** an dieser Interface-Kassette laufen; die Vorgabe
-  ist markiert. Darunter stehen Hinweis, Güte, Programmstand, Zeichensatz und der Aufbau der
-  Kassette (Platine, Zusatz-RAM). Ein Wechsel startet den Drucker neu.
+  ist markiert. Was die Sätze unterscheidet, steht in *Die Speicherkassetten im Überblick*. Ein
+  Wechsel startet den Drucker neu.
 * **Tempo.** Rechengeschwindigkeit gegenüber dem echten Drucker (Echtzeit, 2 ×, 5 ×, 10 ×, unbegrenzt). Beim Drucken über die
   Schnittstelle gilt: **der Drucker mindestens so schnell wie der Rechner.** Solange eine Schnittstelle verbunden ist, rechnen
   beide Programme in Scheiben von höchstens 2 ms Maschinenzeit, damit das „Halt“ des Druckers (DC3 bzw. DTR) rechtzeitig
@@ -185,14 +188,41 @@ Originalabzüge liegen im Quellbaum unter `doc/EPROMS/`, zur Laufzeit wird nur d
 gebraucht. Je Eintrag nennt der Katalog das **Grundgerät**, die **Interface-Kassetten**, an
 denen der Abzug läuft, und die **Speicherkassette** (Bezeichnung, Platine, Zusatz-RAM).
 
-Je Eintrag zeigt die Oberfläche:
+Im Auswahlfeld steht je Eintrag der **Titel** (bei K6313/K6314/K6311 die Etikettenkennung des Abzugs, z. B.
+`3.35-3-80/13`), mit dem Zusatz *(Vorgabe)* beim vorgeschlagenen Satz. Hinweis, Güte, Programmstand und
+Zeichensatz stehen im Katalog und zusammengefasst in der Tabelle unten.
 
-* den **Titel** (bei K6313/K6314/K6311 die Etikettenkennung des Abzugs, z. B. `3.35-3-80/13`),
-  mit dem Zusatz *(Vorgabe)* beim vorgeschlagenen Satz,
-* einen **Hinweis**, zum Beispiel welche Schnittstellen oder Zeichensätze der Satz hat,
-* die **Güte**: `ok`, `unvollstaendig`, `defekt` oder `unbekannt`,
-* Programmstand und Zeichensatz,
-* den Aufbau der **Speicherkassette**.
+### Die Speicherkassetten im Überblick
+
+V.24 und IFSS: an welcher Interface-Kassette der Satz angeboten wird. Alle Sätze drucken Selbsttest und Text
+Punkt für Punkt wie der Zeichengenerator im ROM, soweit nicht anders vermerkt.
+
+| Grundgerät | Satz | Schnittstelle | Zeichensatz, Besonderes |
+|---|---|---|---|
+| SD 1157 | *repariert* (Vorgabe) | V.24, IFSS | ein Byte (0D34H) gegenüber dem Abzug geändert; damit läuft die Schnittstelle |
+| SD 1157 | *Original-Abzug* | V.24, IFSS | unverändert; Selbsttest läuft, über die Schnittstelle bleibt der Puffer nach dem ersten Zeichen voll |
+| K6316 | IFSS-Satz (I1–I5) | IFSS | fünf EPROMs zu 2 KiB im Schnittstellenmodul |
+| K6316 | V.24-Satz (V1–V5) | V.24 | fünf EPROMs zu 2 KiB im Schnittstellenmodul |
+| K6313 | 3.35-3-80/13 | V.24, IFSS | EPSON, international |
+| K6313 | 3.35-3-85/13 | V.24, IFSS | EPSON, international, Zusatz 1715 |
+| K6313 | 3.35-3-80/28 | V.24 | HCD 80, anderer Programmzweig, nicht einzeln geprüft |
+| K6313 | 3.38-3-08/03 | V.24, IFSS | US ASCII/Kyrillisch; IFSP fehlt |
+| K6313 | 5.35-3-85/00 | V.24 | neue Platine, EPSON/1715; erste Zeile nach Netz-Ein mit Fremdpunkten |
+| K6313 | 3.08-3-50/07 (16 KiB) | V.24, IFSS | ISO-Befehlssatz, Latein/Kyrillisch, mit Prüfprogrammen (nicht gefahren) |
+| K6313 | 3.08-3-52/07 (16 KiB) | V.24, IFSS | ISO, deutsch und US ASCII |
+| K6314 | 4.35-3-80/09 | V.24, IFSS | Breitversion, EPSON, international |
+| K6314 | 4.35-3-80/08, /07, /06 | V.24, IFSS | Breitversion (HCD 132), international; untereinander wenige Byte verschieden |
+| K6314 | 4.35-3-85/08 | V.24, IFSS | EPSON, international, Zusatz 1715 |
+| K6314 | 4.35-3-08/06 | V.24, IFSS | US ASCII/Kyrillisch |
+| K6314 | 6.35-3-85/00 | V.24, IFSS | neue Platine, EPSON/1715; erste Zeile nach Netz-Ein mit Fremdpunkten |
+| K6314 | 4.08-3-50/08 (16 KiB) | V.24, IFSS | ISO, mit Prüfprogrammen (nicht gefahren); IFSP fehlt |
+| K6314 | 4.B8-3-40/00, /01 | V.24, IFSS | ISO, US ASCII; IFSP fehlt |
+| K6311 | 1.21-2-80/62 (Etikett GERMAN) | V.24 | druckt US ASCII |
+| K6311 | 1.21-2-80/62 (Etikett UK ASCII) | V.24 | druckt den deutschen Satz mit Pfund (siehe unten) |
+| K6311 | 1.33-2-52/12 (8 KiB) | IFSS | HCD 132, deutsch; 7 Bit, ungerade Parität, 9600 Bd fest |
+
+Die Sätze der K6313/K6314 stecken auf einer Speicherkassette mit Zusatz-RAM (1 KiB ab 3000H und 1 KiB ab
+3800H; bei den 16-KiB-Sätzen ein 27128 und 2 KiB ab F000H). Centronics und IFSP sind in keinem Satz nachgebildet.
 
 **Vorgabe** ist je Kombination aus Grundgerät und Interface-Kassette genau ein Satz. Beim SD 1157
 ist das *repariert*: im Original-Abzug ist vermutlich ein Bit gekippt (Byte 0D34H), der

@@ -42,15 +42,15 @@ _SPEC: List[Tuple] = [
     # ── Ansicht ─────────────────────────────────────────────────────────────
     ("einpassen", "Blatt &einpassen", "reset-view", "Ctrl+Shift+B",
      "Das Blatt auf die Fensterbreite einpassen", "_einpassen_aktion", True),
-    ("zoom_ein", "Z&oom +", None, None, "Vergrößern (auch Strg + Mausrad)", "_zoom_plus", False),
-    ("zoom_aus", "Zoo&m -", None, None, "Verkleinern (auch Strg + Mausrad)", "_zoom_minus", False),
+    ("zoom_ein", "Z&oom +", "zoom-in", None, "Vergrößern (auch Strg + Mausrad)", "_zoom_plus", False),
+    ("zoom_aus", "Zoo&m -", "zoom-out", None, "Verkleinern (auch Strg + Mausrad)", "_zoom_minus", False),
     ("folgen", "Blatt &folgen", "folgen", "Ctrl+Shift+F",
      "Das Papier läuft beim Druck nach oben, der Druckkopf steht unten auf der neuesten Zeile", "_folgen_aktion", True),
     # Kein Kuerzel: Darstellung, selten umgestellt.
-    ("endlos", "&Endlospapier", None, None,
+    ("endlos", "&Endlospapier", "endlos", None,
      "Endlospapier: Führungslochband links und rechts mit Perforation (nur im Bild, nicht im PDF und Ausdruck)",
      "_endlos_aktion", True),
-    ("leselinien", "&Leselinien (Tabellierpapier)", None, None,
+    ("leselinien", "&Leselinien (Tabellierpapier)", "leselinien", None,
      "Vorgedruckte grüne Streifen im Abstand von 1/6 Zoll - im Bild, im PDF und im Ausdruck", "_leselinien_aktion", True),
 
     # ── Hilfe ───────────────────────────────────────────────────────────────
@@ -60,10 +60,13 @@ _SPEC: List[Tuple] = [
 
 #: Beschriftung in der Symbolleiste.
 KURZ = {"pdf": "PDF", "drucken": "Drucken", "power": "Netz", "reset": "Neustart",
-        "blatt_leeren": "Leeren", "einpassen": "Einpassen", "folgen": "Folgen", "hilfe": "Handbuch"}
+        "blatt_leeren": "Leeren", "einpassen": "Einpassen", "zoom_ein": "Größer", "zoom_aus": "Kleiner",
+        "folgen": "Folgen", "endlos": "Endlos", "leselinien": "Leselinien", "hilfe": "Handbuch"}
 
 #: Inhalt der Symbolleiste ("" = Trennstrich).
-LEISTE = ["pdf", "drucken", "", "power", "reset", "", "blatt_leeren", "", "einpassen", "folgen", "", "hilfe"]
+#: Neustart steht nicht darin: Netz aus/ein tut dasselbe (Menue *Drucker* hat ihn weiter).
+LEISTE = ["pdf", "drucken", "", "power", "", "blatt_leeren", "", "einpassen", "zoom_aus", "zoom_ein", "folgen", "",
+          "endlos", "leselinien", "", "hilfe"]
 
 
 def erzeuge_aktionen(fenster) -> None:

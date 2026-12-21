@@ -14,9 +14,10 @@ from typing import Dict, List, Optional
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QStandardItem
-from PySide6.QtWidgets import (QCheckBox, QComboBox, QGridLayout, QLabel, QScrollArea, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QCheckBox, QComboBox, QGridLayout, QLabel, QVBoxLayout, QWidget)
 
 from app.printertool import typen
+from app.printertool.rollbereich import Rollbereich, schmal
 
 
 class DilEinstellungen(QWidget):
@@ -33,11 +34,9 @@ class DilEinstellungen(QWidget):
 
         aussen = QVBoxLayout(self)
         aussen.setContentsMargins(0, 0, 0, 0)
-        flaeche = QScrollArea()
-        flaeche.setWidgetResizable(True)
+        flaeche = Rollbereich()
         aussen.addWidget(flaeche)
         innen = QWidget()
-        flaeche.setWidget(innen)
         lay = QVBoxLayout(innen)
 
         kopf = QLabel("Haken = ON.  Am Gerät stellt man die Schalter bei ausgeschaltetem Netz um; ein Neustart "
@@ -69,7 +68,7 @@ class DilEinstellungen(QWidget):
                 gitter.addWidget(beschr, zeile, 2)
             else:
                 nr = QLabel(f"{e.schalter[0][0]} … {e.schalter[-1][0]}")
-                auswahl = QComboBox()
+                auswahl = schmal(QComboBox(), 8)        # passt sich der Breite des Kastens an
                 for text, stellung in e.optionen:
                     auswahl.addItem(f"{text}   ({self._stellung_text(e, stellung)})", stellung)
                 auswahl.activated.connect(lambda i, g=e, a=auswahl: self._gewaehlt(g, a, i))
@@ -89,6 +88,7 @@ class DilEinstellungen(QWidget):
             h.setStyleSheet("color: gray;")
             lay.addWidget(h)
         lay.addStretch()
+        flaeche.setWidget(innen)                 # erst gefuellt einsetzen: Rollbereich rechnet die Hoehe sofort
 
     # ── Zugriff fuer Tests und Fenster ───────────────────────────────────────
 
