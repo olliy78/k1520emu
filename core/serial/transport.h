@@ -1,6 +1,6 @@
 /**
  * @file transport.h
- * @brief Transporte hinter dem Wandler: Telnet, RFC 2217 (Netz) und Datei —
+ * @brief Transporte hinter dem Wandler: Telnet, RFC 2217, Roh-TCP (Netz) und Datei —
  *        Entwurf 19 §6.4, §6.6, §7.4, §7.5.
  *
  * @details
@@ -102,6 +102,22 @@ public:
 
 private:
     ::serial::TelnetCodec codec_;
+};
+
+/// Roh-TCP: kein Protokoll, jedes Byte geht unveraendert in beide Richtungen (auch 0xFF,
+/// CR ohne angehaengtes NUL).  Gegenstueck eines Seriell-Netz-Wandlers im Raw-Modus bzw.
+/// eines Programms, das einen blanken Socket oeffnet.  Leitungen wie bei Telnet:
+/// Eingaenge = „verbunden".
+class RohTransport : public NetzTransport {
+public:
+    void start(Wandler& w) override { w.anbinden(); }
+    void eingabe(const uint8_t* d, size_t n) override { ein_.insert(ein_.end(), d, d + n); }
+    std::vector<uint8_t> nimmNutzdaten() override { std::vector<uint8_t> r; r.swap(ein_); return r; }
+    void sende(const uint8_t* d, size_t n) override { aus_.insert(aus_.end(), d, d + n); }
+    std::vector<uint8_t> nimmAusgabe() override { std::vector<uint8_t> r; r.swap(aus_); return r; }
+
+private:
+    std::vector<uint8_t> ein_, aus_;
 };
 
 /// Telnet + COM-PORT-OPTION (§7.5).

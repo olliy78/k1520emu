@@ -37,7 +37,7 @@ Interrupt (Status-IR), Statuslesen, transparente Attribute, Zeichenattribute 11C
 |---|---|---|
 | Speicherkarte: EPROM < 1000H, BWS 1000–17FF, Zeilentabelle 1780H, 8275 1C00/1C01 (/DM) | HW `EinschaltmeldungImBildspeicher`, `…62Komma8Hz` (Tabelle), DIFF `RollenNachDer24Zeile` (Tabelle gedreht) | Spiegel in 1000–1FFF nicht dekodiert [U] |
 | Strobe 4000H ZG1 / 2000H ZG2 (RS-Flipflop, ganzes Bild) | HW `ZeichensatzWechselGiltFuerDasGanzeBild`; DIFF `ZeichensatzUmschaltungSiSo` | Z61 = P8TEZS, Z62 = P8TDZS [U, Befund §4.3] |
-| Strobe 8000H Klingel | HW `HostzeichenKlingelUndSchieberegister`; DIFF `Bel` | Ton nicht nachgebildet (Zähler) |
+| Strobe 8000H Klingel | HW `HostzeichenKlingelUndSchieberegister`; DIFF `Bel` | Zähler im Kern; die Oberfläche spielt bei Zuwachs einen Ton (`app/klingel.py`, 2 kHz/120 ms angenommen) |
 | Strobe C000H TRES, Schieberegister 2 × 74LS299, P2 = Byte ROL 1, P33 | HW `HostzeichenKlingelUndSchieberegister`, `TastaturLeitungBitweise` | weitere Takte bei vollem Register verworfen [A] |
 | Watchdog 74123 an P36 | HW `WatchdogSetztEineHaengendeFirmwareZurueck` | 100 ms [U] |
 | UART 9600 Bd 8N2 (Senden), Empfang 8 Bit, Bit 7 gelöscht, 00H/7FH verworfen | DIFF `EmpfangBit7GeloeschtNulUndDelVerworfen`, `Adm31_HVP_ESC_Gleich` (DEL) | — |

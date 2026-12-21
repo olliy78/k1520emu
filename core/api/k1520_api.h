@@ -229,7 +229,7 @@ K1520_API K1520Handle k1520_create_p8000(const char* konfig);
  * Keine Laufwerke.
  * @param konfig  wie bei k1520_create_p8000: `firmware` (5.0; 6.0 gehoert zu anderer Hardware),
  *                `zeichensatz` (ezs-dzs | dzs-ezs), `teiler` (7 | 8), `art` (telnet | rfc2217 |
- *                datei), `rolle` (client | server), `host`, `port`, `datei`, `verbinden` (0 | 1).
+ *                datei | roh), `rolle` (client | server), `host`, `port`, `datei`, `verbinden` (0 | 1).
  *                Fehler → NULL, Grund in k1520_last_init_error.
  */
 K1520_API K1520Handle k1520_create_p8000_terminal(const char* konfig);
@@ -627,7 +627,7 @@ K1520_API void k1520_serial_send(K1520Handle h, K1520SerialPort port, uint8_t by
 /* ─── Serielle Schnittstellen nach aussen (Entwurf 19 §8, AP-S6) ───────────────
  * Je Maschine eine Liste einstellbarer Schnittstellen (Index = Reihenfolge der Karten,
  * A5120: 0 DFÜ/V.24, 1 DFÜ/IFSS, 2 Drucker; K8915: 0 Drucker/IFSS1, 1 V.24, 2 DFÜ/IFSS2).
- * Die Betriebsart (Telnet / RFC 2217 / Datei) laeuft in einem eigenen I/O-Faden des
+ * Die Betriebsart (Telnet / RFC 2217 / Datei / Roh-TCP) laeuft in einem eigenen I/O-Faden des
  * Kerns; die GUI FRAGT AB
  * (k1520_serial_status), es gibt keinen Rueckruf aus dem I/O-Faden.  Alle Funktionen duerfen
  * aus jedem Faden gerufen werden, auch waehrend k1520_run() laeuft.
@@ -641,7 +641,9 @@ K1520_API void k1520_serial_send(K1520Handle h, K1520SerialPort port, uint8_t by
  *     `groesse` < 4 → false.
  * Zeichenketten: UTF-8, nullterminiert, bei zu kleinem Feld an einer Zeichengrenze
  * abgeschnitten.  Aufzaehlungen sind `int` (Zahlenwerte = Entwurf 19 §8). */
-typedef enum { K1520_SER_TELNET = 0, K1520_SER_RFC2217 = 1, K1520_SER_DATEI = 2 } K1520SerBetriebsart;
+/* K1520_SER_ROH: blanker TCP-Strom ohne Telnet-Verhandlung, jedes Byte unveraendert (auch FFH). */
+typedef enum { K1520_SER_TELNET = 0, K1520_SER_RFC2217 = 1, K1520_SER_DATEI = 2,
+               K1520_SER_ROH = 3 } K1520SerBetriebsart;
 typedef enum { K1520_SER_SERVER = 0, K1520_SER_CLIENT = 1 } K1520SerRolle;
 typedef enum { K1520_SER_AUS = 0, K1520_SER_VERBINDET, K1520_SER_LAUSCHT,
                K1520_SER_VERBUNDEN, K1520_SER_FEHLER } K1520SerZustand;

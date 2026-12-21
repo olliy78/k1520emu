@@ -154,7 +154,7 @@ bool SerialHub::konfigurieren(int i, const SerialKonfig& k) {
     const auto quellen = eintraege_[static_cast<size_t>(i)]->anschluss->taktquellen().size();
     if (k.taktquelle < 0 || (k.taktquelle > 0 && static_cast<size_t>(k.taktquelle) >= quellen))
         return false;
-    if (static_cast<int>(k.betriebsart) < 0 || static_cast<int>(k.betriebsart) > 2) return false;
+    if (static_cast<int>(k.betriebsart) < 0 || static_cast<int>(k.betriebsart) > 3) return false;
     if (static_cast<int>(k.rolle) < 0 || static_cast<int>(k.rolle) > 1) return false;
 
     std::lock_guard<std::mutex> l(m_);
@@ -458,7 +458,8 @@ void SerialHub::bearbeite(Eintrag& e, Uhr::time_point jetzt) {
             // §7.1: Server hat eine Verbindung — jede weitere wird angenommen und sofort
             // geschlossen, die bestehende bleibt unberuehrt.  Das Lauschen bleibt (sonst
             // koennte ein anderes Programm den Port in der Zwischenzeit belegen).
-            if (e.konfig.betriebsart == Betriebsart::Telnet) {
+            if (e.konfig.betriebsart == Betriebsart::Telnet ||
+                e.konfig.betriebsart == Betriebsart::Roh) {
                 static const char belegt[] = "belegt\r\n";
                 net::senden(s.fd(), belegt, sizeof belegt - 1);
             }
@@ -509,6 +510,8 @@ void SerialHub::anbinden(Eintrag& e, net::Socket&& sock, const std::string& gege
                                                        : ::serial::TelnetRolle::Client;
     if (e.konfig.betriebsart == Betriebsart::Rfc2217)
         e.transport = std::make_unique<Rfc2217Transport>(rolle);
+    else if (e.konfig.betriebsart == Betriebsart::Roh)
+        e.transport = std::make_unique<RohTransport>();
     else
         e.transport = std::make_unique<TelnetTransport>(rolle);
     e.verbindung  = std::move(sock);
