@@ -636,6 +636,9 @@ für alle Rechner mit V.24 den **K6313**, den **K6316 (V.24)** mit S18 EIN oder 
   auch bei Breit- oder Fettdruck, und nationale Zeichen kommen richtig heraus (z. B. Ä Ö Ü ß beim K6313 mit deutschem
   Zeichensatz). Grafik und noch nicht zugeordnete Zeichen (Kyrillisch außer den Versalien des K6316, Grafikzeichen)
   erscheinen als „�“. Text, der vor dem letzten *Blatt leeren* gedruckt wurde, ist mit dem Blatt weg.
+  Tabellen und Einzüge bleiben beim Kopieren aus dem PDF erhalten in Betrachtern, die den hinterlegten Zeilentext
+  auswerten (z. B. Evince, Okular, Acrobat). Betrachter auf Grundlage von pdfium (Chrome, Edge) fassen mehrere
+  Leerzeichen zu einem zusammen; dafür gibt es *Text kopieren* (unten).
 * **Text kopieren** (*Datei ▸ Text kopieren* oder Rechtsklick auf das Blatt) legt denselben Text als Klartext in
   die Zwischenablage: Zeile für Zeile, mit Einzug, größere Zeilenabstände als Leerzeilen (höchstens zwei, ein
   Seitenvorschub ergibt also keine Seite voller Leerzeilen). Ohne Tastenkürzel.

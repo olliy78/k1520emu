@@ -108,8 +108,14 @@ def _textbefehle(texte, hoehe_pt: float, codes: _Codes, mcid0: int) -> Tuple[Lis
         gr = max(1.0, zelle / _COURIER)
         x0 = x - vorne * zelle
         basis = hoehe_pt - (y + _GRUNDLINIE * h)
-        aus.append(f"/P <</MCID {mcid0 + n}>> BDC BT 3 Tr /F1 {_zahl(gr)} Tf "
-                   f"1 0 0 1 {_zahl(x0)} {_zahl(basis)} Tm <{codes.kodieren(' ' * vorne + kern).hex().upper()}> Tj ET EMC")
+        # /ActualText = die Zeile, wie sie kopiert und vorgelesen wird.  Ohne sie setzen Betrachter die Woerter aus den
+        # Glyphenlagen neu zusammen und machen aus mehreren Leerzeichen eines (Tabellen fallen zusammen), der Einzug fehlt.
+        echt = (" " * vorne + kern).encode("utf-16-be").hex().upper()
+        # (Gemessen: pdfium - Chrome, Qt - wertet /ActualText nicht aus und fasst jeden Leerraum zusammen, auch U+00A0/
+        # U+2007; dort bleibt nur das Kopieren aus dem Programm selbst, Datei ▸ Text kopieren.)
+        glyphen = " " * vorne + kern
+        aus.append(f"/P <</MCID {mcid0 + n}>> BDC /Span <</ActualText <FEFF{echt}>>> BDC BT 3 Tr /F1 {_zahl(gr)} Tf "
+                   f"1 0 0 1 {_zahl(x0)} {_zahl(basis)} Tm <{codes.kodieren(glyphen).hex().upper()}> Tj ET EMC EMC")
         n += 1
     return aus, n
 

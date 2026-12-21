@@ -440,3 +440,11 @@ Grundgerät/Interface/Speicherkassette Nr. 45, Debugwerkzeuge Nr. 46, Tempo Nr. 
     `ausgabe.blatt_text` - Einzug aus dem Abstand zur am weitesten links stehenden Zeile, Leerzeilen aus dem Zeilenabstand (Bezug = unteres Viertel der
     Abstaende, nicht der Median: auf kurzen Blaettern zoegen Absaetze ihn hoch), hoechstens zwei.  Waechter `test_text_kopieren_im_menue_und_per_rechtsklick`,
     `test_blatt_text_mit_einzug_und_leerzeilen`.
+    **Tabellen im PDF (2026-12-21):** jede Zeile traegt ihren Text zusaetzlich als `/Span <</ActualText ...>>` (in der /P-Klammer; Poppler wertet
+    ActualText NUR an `/Span` aus).  Ohne sie setzen Betrachter die Woerter aus den Glyphenlagen neu zusammen: Poppler bricht bei mehreren
+    Leerzeichen die Spalte um, pdfium macht eines daraus.  Gemessen: Poppler (Evince/Okular/pdftotext) liefert die Tabelle wie gedruckt;
+    **pdfium (Chrome, Edge, QtPdf) wertet ActualText nicht aus und fasst jeden Leerraum zusammen**, auch U+00A0/U+2007/U+2002 im Glyphenstrom
+    (versucht, verworfen) - dort hilft nur *Text kopieren* im Programm.  Einzug fuer PDF und Zwischenablage gemeinsam (`ausgabe.eingerueckt`):
+    x0 = erster Anschlag = erstes NICHT leere Zeichen, also ersetzt der Einzug mitgelesene fuehrende Leerzeichen (K6313 liest sie mal mit, mal
+    nicht); Zeichenschritt aus der ganzen Zeile, nicht aus Einzelstuecken (vorauslesende Abzuege).  Waechter
+    `test_jede_zeile_traegt_ihren_text_als_actualtext`, `test_einzug_kommt_vom_ersten_anschlag_nicht_von_gelesenen_leerzeichen`.

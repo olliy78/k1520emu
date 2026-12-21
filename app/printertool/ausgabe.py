@@ -228,11 +228,12 @@ def pdf_speichern(pfad: str, kopie: BlattKopie, papier: Papier = Papier(), forma
     streifen = [(0.0, o * 72.0, bw, hh * 72.0) for o, hh in leselinien_streifen(fmt.hoehe_zoll)] if leselinien else []
     farbe = (LESELINIE_FARBE.redF(), LESELINIE_FARBE.greenF(), LESELINIE_FARBE.blueF())
     blaetter, gesamt = [], 0
+    links = _links(textzeilen(kopie, 0, 1 << 30))
     for y0, y1 in seiten(kopie, seiten_zeilen(kopie, fmt)):
         deckung, stride, w, h, n = seitendeckung(kopie, papier, fmt, y0, y1)
         gesamt += n
         texte = []
-        for x0, ty0, x1, ty1, t in textzeilen(kopie, y0, y1):
+        for x0, ty0, x1, ty1, t in eingerueckt(kopie, textzeilen(kopie, y0, y1), links):
             # Rechteck der Anschlaege in Punkten auf dem Papier (linke Kante wie beim Rastern: papier.x0_zoll)
             texte.append(((x0 / kopie.xdpi - papier.x0_zoll) * 72.0, (ty0 - y0) / kopie.ydpi * 72.0,
                           (x1 - x0) / kopie.xdpi * 72.0, (ty1 - ty0) / kopie.ydpi * 72.0, t))
@@ -296,6 +297,26 @@ def textzeilen(kopie: BlattKopie, y0: int, y1: int) -> List[Tuple[int, int, int,
     return aus
 
 
+def _links(zeilen) -> int:
+    return min((z[0] for z in zeilen), default=0)
+
+
+def eingerueckt(kopie: BlattKopie, zeilen, links: int):
+    """Zeilen mit Einzug: vorn so viele Leerzeichen, wie die Zeile (in ihren Zeichenschritten) rechts von ``links`` - der am
+    weitesten links stehenden Zeile des Blatts - beginnt.  Gemeinsam fuer Zwischenablage und PDF, damit Tabellen und
+    eingerueckte Absaetze beim Kopieren aus beiden gleich aussehen."""
+    aus = []
+    for x0, y0, x1, y1, t in zeilen:
+        # x0 ist der erste Anschlag, also das erste NICHT leere Zeichen - auch wenn die Firmware fuehrende Leerzeichen
+        # mitgelesen hat.  Der Einzug ersetzt sie deshalb.  Zeichenschritt aus der ganzen Zeile (erstes bis letztes
+        # Zeichen): die Lage einzelner Stuecke ist bei vorauslesenden Abzuegen (K6313) bis ~0,6 Zeichen verschoben.
+        kern = t.strip(" ")
+        p = (x1 - x0) / (len(kern) - 0.3) if len(kern) > 1 else float(x1 - x0) * 1.4
+        einzug = int(round((x0 - links) / max(1.0, p)))
+        aus.append((x0, y0, x1, y1, " " * einzug + t.lstrip(" ")))
+    return aus
+
+
 def blatt_text(kopie: BlattKopie) -> str:
     """Der gedruckte Text des ganzen Blatts als Klartext (Zwischenablage): Zeilen von oben nach unten, Einzug aus dem
     Abstand zur am weitesten links stehenden Zeile (in Zeichenschritten der Zeile), Leerzeilen aus groesseren
@@ -303,20 +324,15 @@ def blatt_text(kopie: BlattKopie) -> str:
     zeilen = textzeilen(kopie, 0, 1 << 30)
     if not zeilen:
         return ""
-    links = min(z[0] for z in zeilen)
     abstaende = sorted(b[1] - a[1] for a, b in zip(zeilen, zeilen[1:]) if b[1] > a[1])
     # unteres Viertel statt Median: Absaetze und Seitenvorschuebe ziehen den Median auf kurzen Blaettern nach oben
     zeilenschritt = abstaende[len(abstaende) // 4] if abstaende else 1
-    stuecke = sorted(kopie.text or (), key=lambda s: (s[1], s[0]))
     aus = []
-    for i, (x0, y0, x1, y1, t) in enumerate(zeilen):
+    for i, (x0, y0, x1, y1, t) in enumerate(eingerueckt(kopie, zeilen, _links(zeilen))):
         if i:
             leer = int(round((y0 - zeilen[i - 1][1]) / zeilenschritt)) - 1
             aus.extend([""] * max(0, min(2, leer)))
-        p = max(1.0, _schritt([s for s in stuecke if s[1] == y0 and s[4].strip(" ")] or [(x0, y0, x1, y1, t)]))
-        vorne = len(t) - len(t.lstrip(" "))
-        einzug = max(0, int(round((x0 - links) / p)) - vorne) if x0 > links else 0
-        aus.append((" " * einzug + t).rstrip())
+        aus.append(t.rstrip())
     return "\n".join(aus) + "\n"
 
 

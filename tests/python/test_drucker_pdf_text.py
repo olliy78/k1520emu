@@ -130,3 +130,26 @@ def test_blatt_text_mit_einzug_und_leerzeilen():
     assert ausgabe.blatt_text(k) == "Kopf\n  eingerueckt\n\n\nnach zwei Leerzeilen\n\n\nSeite 2\n"
     assert ausgabe.blatt_text(_kopie([])) == ""
 
+
+
+def test_jede_zeile_traegt_ihren_text_als_actualtext(app, tmp_path):
+    """Mehrere Leerzeichen (Tabellen) und der Einzug ueberleben das Kopieren nur ueber /ActualText; ohne sie setzen
+    Betrachter die Woerter aus den Glyphenlagen neu zusammen (Poppler: Spaltenbruch, pdfium: ein Leerzeichen)."""
+    import re
+    import zlib
+    zeile = "  K5601         80       2"
+    pdf_raster.schreiben(str(tmp_path / "t.pdf"), [pdf_raster.Seite(595, 842, texte=[(36, 36, 300, 9, zeile)])])
+    inhalt = b"".join(zlib.decompress(m.group(1)) for m in
+                      re.finditer(rb"stream\n(.*?)\nendstream", (tmp_path / "t.pdf").read_bytes(), re.S)
+                      if m.group(1)[:1] == b"x")
+    erwartet = b"/ActualText <FEFF" + zeile.encode("utf-16-be").hex().upper().encode() + b">"
+    assert erwartet in inhalt
+
+
+def test_einzug_kommt_vom_ersten_anschlag_nicht_von_gelesenen_leerzeichen():
+    """Der K6313 liest fuehrende Leerzeichen mal mit, mal nicht; x0 ist immer der erste Anschlag - der Einzug richtet
+    sich nur nach ihm (sonst stehen die Zeilen einer Tabelle verschieden weit eingerueckt)."""
+    k = _kopie([(100, 10, 100 + 20 * 4 + 14, 28, "Kopf"),
+                (140, 46, 140 + 20 * 2 + 14, 64, "  Typ"),       # Leerzeichen mitgelesen
+                (140, 82, 140 + 20 * 4 + 14, 100, "K560")])       # nicht mitgelesen
+    assert ausgabe.blatt_text(k) == "Kopf\n  Typ\n  K560\n"
