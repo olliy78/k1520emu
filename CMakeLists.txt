@@ -662,7 +662,8 @@ if(BUILD_K1520)
         core/peripherals/druckwerk/blattmodell.cpp core/peripherals/druckwerk/nadelkopf.cpp
         core/peripherals/druckwerk/papierweg.cpp core/peripherals/druckwerk/geregelter_wagen.cpp
         core/peripherals/druckwerk/nadeldruckwerk.cpp core/peripherals/druckwerk/schrittwagen.cpp
-        core/peripherals/druckwerk/vorsteckbeleg.cpp core/peripherals/druckwerk/blatt_raster.cpp)
+        core/peripherals/druckwerk/vorsteckbeleg.cpp core/peripherals/druckwerk/blatt_raster.cpp
+        core/peripherals/druckwerk/textprotokoll.cpp)
     target_include_directories(k1520_druckwerk PUBLIC ${CMAKE_SOURCE_DIR})
     add_library(k1520_printer_karten STATIC core/cards/printer/sd1157_steuerung.cpp core/cards/printer/k6316_steuerung.cpp
         core/cards/printer/k6313_ccb.cpp)
@@ -677,7 +678,7 @@ if(BUILD_K1520)
     target_link_libraries(k1520_printer_roms PUBLIC k1520_util ${CMAKE_DL_LIBS})
     target_include_directories(k1520_printer_roms PUBLIC ${CMAKE_SOURCE_DIR})
     target_compile_definitions(k1520_printer_roms PRIVATE K1520_PRINTER_ROMS_DEFAULT="${K1520_PRINTER_ROMS_DEFAULT}")
-    add_library(k1520_printer STATIC core/machines/printer/printer_machine.cpp)
+    add_library(k1520_printer STATIC core/machines/printer/printer_machine.cpp core/machines/printer/drucker_zeichen.cpp)
     target_link_libraries(k1520_printer PUBLIC k1520_printer_roms k1520_printer_karten k1520_raf k1520_k6022 k1520_k5020 k1520_floppy2 k1520_bus k1520_logger k1520_serial)
     target_include_directories(k1520_printer PUBLIC ${CMAKE_SOURCE_DIR})
 

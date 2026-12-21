@@ -589,6 +589,16 @@ int k1520_printer_sheet_cuts(K1520Handle h, int bahn, int* y, int cap) {
     return static_cast<int>(s.size());
 }
 
+int k1520_printer_text(K1520Handle h, int bahn, char* buf, int cap) {
+    auto* p = printerOf(h);
+    if (!p || bahn != 0) return 0;
+    std::string s;
+    for (const auto& t : p->druck().text().stuecke())
+        s += std::to_string(t.x0) + '\t' + std::to_string(t.y0) + '\t' + std::to_string(t.x1) + '\t' + std::to_string(t.y1) + '\t' + t.text + '\n';
+    if (buf && cap > 0) std::memcpy(buf, s.data(), std::min(s.size(), static_cast<size_t>(cap)));
+    return static_cast<int>(s.size());
+}
+
 int k1520_printer_sheet_clear(K1520Handle h) {
     auto* p = printerOf(h);
     if (!p) return 0;

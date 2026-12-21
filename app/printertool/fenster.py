@@ -320,6 +320,9 @@ class PrinterWindow(QMainWindow):
         # ── Mitte: das Blatt ────────────────────────────────────────────────
         self.ansicht = BlattAnsicht()
         self.blatt = self.ansicht.blatt
+        # Rechtsklick auf das Blatt: dieselbe Aktion wie im Menue (Datei ▸ Text kopieren).
+        self.blatt.setContextMenuPolicy(Qt.ActionsContextMenu)
+        self.blatt.addAction(self.act_text_kopieren)
         self.setCentralWidget(self.ansicht)
         self.blatt.folgen_beendet.connect(lambda: self.act_folgen.setChecked(False))
         self.blatt.folgen_begonnen.connect(lambda: self.act_folgen.setChecked(True))
@@ -439,7 +442,7 @@ class PrinterWindow(QMainWindow):
     def _menues_bauen(self) -> None:
         mb = self.menuBar()
         m = mb.addMenu("&Datei")
-        for n in ("pdf", "drucken", None, "standard", None, "beenden"):
+        for n in ("pdf", "drucken", "text_kopieren", None, "standard", None, "beenden"):
             m.addSeparator() if n is None else m.addAction(getattr(self, f"act_{n}"))
         m = mb.addMenu("D&rucker")
         for n in ("power", "reset", None, "selbsttest", None, "blatt_leeren"):
@@ -893,9 +896,25 @@ class PrinterWindow(QMainWindow):
         if not pfad.lower().endswith(".pdf"):
             pfad += ".pdf"
         self._pdf_ordner = str(Path(pfad).resolve().parent)
-        n = ausgabe.pdf_speichern(pfad, self.blatt.kopie(), self.papier, self.papierformat().schluessel, self.blatt.leselinien())
+        kopie = self._kopie_mit_text()
+        n = ausgabe.pdf_speichern(pfad, kopie, self.papier, self.papierformat().schluessel, self.blatt.leselinien())
         self.statusBar().showMessage(f"{n} Punkte nach {pfad} geschrieben", 8000)
         return True
+
+    def _kopie_mit_text(self):
+        """Blatt samt Textschicht (Entwurf 49 §16) - fuer PDF und Zwischenablage."""
+        kopie = self.blatt.kopie()
+        kopie.text = self.emu.printer_text() if self.emu is not None else []
+        kopie.text_luecken = self._geraet == "sd1157"   # liest die Zelle des Leerzeichens nicht immer (Merkposten 52)
+        return kopie
+
+    def _text_kopieren(self) -> str:
+        text = ausgabe.blatt_text(self._kopie_mit_text())
+        QApplication.clipboard().setText(text)
+        n = text.count("\n")
+        self.statusBar().showMessage(f"{n} Zeilen Text in die Zwischenablage kopiert" if n
+                                     else "Das Blatt enthält keinen Text", 8000)
+        return text
 
     def _pdf_startordner(self) -> str:
         """Ordner des Speicherdialogs: der zuletzt benutzte, sonst der Arbeitsordner des Anwenders

@@ -579,3 +579,8 @@ k1520_add_test(gun_net_system SRC test_gun_net_system.cpp
 k1520_add_test(gide_austausch SRC test_gide_austausch.cpp
                               LIBS k1520_a5120 k1520_k8915 k1520_gide k1520_floppy k1520_fs k1520_logger k1520_testsupport
                               LABELS "${_lbl}" DEFS LOG_LEVEL=2 TIMEOUT 240)
+
+# Textprotokoll der Drucker (Entwurf 49 §16): Text aus den Zugriffen auf den Zeichengenerator, alle Familien
+k1520_add_test(drucker_text SRC test_drucker_text.cpp
+                     LIBS k1520_printer k1520_serial k1520_logger
+                     LABELS "${_lbl};fach_drucker" TIMEOUT 600 DEFS LOG_LEVEL=2)

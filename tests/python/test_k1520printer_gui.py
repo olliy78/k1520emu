@@ -1080,3 +1080,23 @@ def test_oberflaeche_kaesten_auswahlfelder_und_mausrad(fenster, monkeypatch):
     fenster.aktualisieren()
     assert fenster.st_blatt.text.text().startswith("Blatt ") and "Zoll" in fenster.st_blatt.text.text()
     assert "reset" not in aktionen.LEISTE and {"zoom_ein", "zoom_aus", "endlos", "leselinien"} <= set(aktionen.LEISTE)
+
+
+def test_text_kopieren_im_menue_und_per_rechtsklick(fenster):
+    """Datei ▸ Text kopieren und das Kontextmenue des Blatts sind dieselbe Aktion; sie legt den gedruckten Text
+    (Textschicht, Entwurf 49 §16) in die Zwischenablage."""
+    from PySide6.QtCore import Qt
+    from PySide6.QtWidgets import QApplication
+    datei = next(m for m in fenster.menuBar().findChildren(type(fenster.menuBar().addMenu("x")))
+                 if m.title() == "&Datei")
+    assert fenster.act_text_kopieren in datei.actions()
+    assert fenster.blatt.contextMenuPolicy() == Qt.ActionsContextMenu
+    assert fenster.blatt.actions() == [fenster.act_text_kopieren]
+    QApplication.clipboard().setText("")
+    fenster.act_text_kopieren.trigger()
+    assert "keinen Text" in fenster.statusBar().currentMessage()
+    selbsttest(fenster)
+    fenster.act_text_kopieren.trigger()
+    text = QApplication.clipboard().text()
+    assert text.count("\n") >= 3 and "ABC" in text.replace(" ", "")
+    assert "Zwischenablage" in fenster.statusBar().currentMessage()

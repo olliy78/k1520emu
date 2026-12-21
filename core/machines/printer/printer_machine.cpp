@@ -5,6 +5,7 @@
  */
 
 #include "core/machines/printer/printer_machine.h"
+#include "core/machines/printer/drucker_zeichen.h"
 #include "core/logger.h"
 
 const char* PrinterMachine::typName(Config::Typ t)
@@ -150,6 +151,17 @@ PrinterMachine::PrinterMachine(const Config& cfg)
     steuerung_->attachToBus(bus_);
     // Kette mit der Steuerung als einziger Karte (CTC, PIO, SIO stehen in ihr, Reihenfolge dort).
     bus_.setInterruptChain({&steuerung_->unterbrechung()});
+    // Textprotokoll (Entwurf 49 §16): Lage des Zeichengenerators im ROM dieser Steuerung
+    {
+        using drucker_zeichen::Familie;
+        Familie f = Familie::K6313;
+        const std::vector<uint8_t>* rom = &cfg_.k6313.rom_extern;
+        if (sd1157_) { f = Familie::Sd1157; rom = &cfg_.sd1157.rom_extern; }
+        else if (k6316_) { f = Familie::K6316; rom = &cfg_.k6316.rom_extern; }
+        else if (cfg_.typ == Config::Typ::K6311_V24 || cfg_.typ == Config::Typ::K6311_Ifss) f = Familie::K6311;
+        auto satz = drucker_zeichen::fuer(f, *rom);
+        steuerung_->druck().text().einrichten(std::move(satz.tabellen), std::move(satz.zeichen));
+    }
     // Schnittstellen nach aussen (Entwurf 19 §3, 49 §4.4): Reihenfolge = Hub-Index = C-ABI-Index: IFSS (B), V.24 (A).
     steuerung_->setzeHubAktiv(true);
     hub_.registriere(steuerung_->serialAnschluss(false));

@@ -206,7 +206,7 @@ K6313Ccb::K6313Ccb(K1520Bus& bus, const Config& cfg)
         if (ch == 0) { ctc101_.clkTrg(1, lvl); ctc101_.clkTrg(2, lvl); eingang_neu_ = true; }   // eingang_neu_: Interruptkette neu bewerten
     }, 0x01);
 
-    cpu_.readByte     = [this](uint16_t a)            { return bus_.memRead(a); };
+    cpu_.readByte     = [this](uint16_t a)            { druck_.text().gelesen(a); return bus_.memRead(a); };   // Textprotokoll: nur CPU-Lesen
     cpu_.writeByte    = [this](uint16_t a, uint8_t d) { bus_.memWrite(a, d); };
     cpu_.readPort     = [this](uint16_t p)            { return bus_.ioRead(p); };
     cpu_.writePort    = [this](uint16_t p, uint8_t d) { bus_.ioWrite(p, d); };

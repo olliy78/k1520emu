@@ -561,3 +561,13 @@ Nach WP12, nur Oberfläche und eine zusätzliche C-ABI-Abfrage; ersetzt die Besc
   A3 quer, A2 hoch); Bild, PDF und Druck folgen ihm (Breite, Seitenhöhe), PDF in Originalgröße, der Drucker bekommt das Format vor dem Dialog.  *Ansicht ▸ Endlospapier*
   (Führungslochband, nur Bild) und *Ansicht ▸ Leselinien* (grüne Streifen 1/6″, auch PDF/Druck).  Punkte 20 % kleiner (`NADEL_FAKTOR` 1,36).  **Raster** (Merkposten Nr. 49): Ansicht aus Kacheln, PDF/Druck als 300-dpi-Bild, gerastert im Kern (`k1520_printer_raster`, ohne Kernsperre/GIL); DTR-Halt des Wandlers gegen Verluste bei langsamer Oberfläche (Nr. 48).  Eigene Symbole für *PDF* und
   *Drucken*.  Merkposten Nr. 19 e2.
+
+## 16  Textschicht im PDF (2026-12-21, Anwenderwunsch)
+
+Das PDF soll den gedruckten Text enthalten - markier-, kopier- und durchsuchbar, vorlesbar.  **Festlegung:** der Text wird beim Drucken an der Quelle
+abgegriffen, nicht aus dem Bild erkannt (Vorschlag des Anwenders: „abzweigen, bevor die Punktraster generiert werden - dann funktioniert es auch mit den
+verschiedenen Schriften").  Die Firmware holt jedes Zeichen aus ihrem Zeichengenerator; der Kern merkt sich die gelesenen Zellen und ordnet sie den
+folgenden Nadelanschlaegen zu (`Textprotokoll`), C-ABI `k1520_printer_text` (Zeilen `x0 TAB y0 TAB x1 TAB y1 TAB text`), Python `printer_text()`.  Die
+Oberflaeche fuegt die Stuecke zu Zeilen (`ausgabe.textzeilen`) und legt sie unsichtbar ueber das Bild (`pdf_raster`), das PDF ist getaggt.
+Einzelheiten, Messungen und Grenzen: Merkposten drucker.md Nr. 52.  Offen: Zuordnung der Zellen jenseits von 7FH (Kyrillisch, Grafik), nationale Zellen
+des K6311; der Systemdruck (`QPrinter`) bleibt ein Bild.

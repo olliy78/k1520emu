@@ -366,6 +366,11 @@ K1520_API int      k1520_printer_sheet_rows(K1520Handle h, int bahn, int y0, int
 K1520_API int      k1520_printer_sheet_cuts(K1520Handle h, int bahn, int* y, int cap);
 /** Blatt leeren (Bahn bleibt, Papierlage bleibt). */
 K1520_API int      k1520_printer_sheet_clear(K1520Handle h);
+/** Gedruckter Text (Entwurf 49 §16): je Stueck eine Zeile `x0 TAB y0 TAB x1 TAB y1 TAB text LF` (Blattpixel, x1/y1 ausschliesslich,
+ *  text UTF-8 in Leserichtung; aus den Zugriffen der Firmware auf den Zeichengenerator, nicht aus dem Raster).  Schreibt hoechstens
+ *  @p cap Bytes nach @p buf (darf NULL sein) und liefert die noetige Laenge ohne abschliessende Null (0 = kein Text/kein Drucker).
+ *  Bahn 0; andere Bahnen liefern 0. */
+K1520_API int      k1520_printer_text(K1520Handle h, int bahn, char* buf, int cap);
 /** Kopf: x in Blattpixeln (Wagenposition), y = Zeile der Nadel 1 bei der Papierlage von Bahn 0,
  *  *lauf = 1 solange der Wagen laeuft.  Zeiger duerfen NULL sein. */
 K1520_API int      k1520_printer_head(K1520Handle h, int* x_pixel, int* y_zeile, int* lauf);

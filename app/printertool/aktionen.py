@@ -22,6 +22,10 @@ _SPEC: List[Tuple] = [
      "Das Blatt als PDF-Datei speichern (eine Seite je Formular, Punkte als Kreise)", "_pdf_speichern", False),
     ("drucken", "Blatt &drucken…", "print", "Ctrl+Shift+P",
      "Das Blatt über die Druckfunktion des Betriebssystems ausdrucken", "_drucken", False),
+    # Kein Kuerzel: Strg+Umschalt+C ist im Emulator nicht vergeben, die Kuerzeltabelle des Handbuchs bleibt klein.
+    ("text_kopieren", "&Text kopieren", "copy", None,
+     "Den gedruckten Text des Blatts in die Zwischenablage kopieren (auch per Rechtsklick auf das Blatt)",
+     "_text_kopieren", False),
     # Kein Kuerzel (wie im Emulator): ein Griff, den man selten und mit Bedacht tut.
     ("standard", "&Standard zurücksetzen", "reset-view", None,
      "Fenster, Kästen, Ansicht, Tempo und Seitenlänge auf die Auslieferung zurücksetzen — überschreibt die "

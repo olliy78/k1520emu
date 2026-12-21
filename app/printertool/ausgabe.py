@@ -65,6 +65,10 @@ class BlattKopie:
     punkt_breite: int = 2        #: Stempel eines Anschlags (``printer_dot``)
     punkt_hoehe: int = 1
     teilung: int = 2             #: Nadelteilung in Zeilen
+    #: Gedruckter Text (Entwurf 49 §16, ``printer_text``): ``(x0, y0, x1, y1, text)`` in Blattpixeln; leer = keine Textschicht.
+    text: list = None
+    #: Leerzeichen aus dem Abstand ergaenzen (SD 1157: liest die Zelle des Leerzeichens nicht immer, Lage je Zeichen genau).
+    text_luecken: bool = False
 
     def durchmesser_zoll(self) -> float:
         """Durchmesser des gemalten Punkts in Zoll."""
@@ -227,9 +231,93 @@ def pdf_speichern(pfad: str, kopie: BlattKopie, papier: Papier = Papier(), forma
     for y0, y1 in seiten(kopie, seiten_zeilen(kopie, fmt)):
         deckung, stride, w, h, n = seitendeckung(kopie, papier, fmt, y0, y1)
         gesamt += n
-        blaetter.append(pdf_raster.Seite(bw, bh, w, h, B.drucker_bits(deckung, stride, w, h) if n else b"", streifen, farbe))
+        texte = []
+        for x0, ty0, x1, ty1, t in textzeilen(kopie, y0, y1):
+            # Rechteck der Anschlaege in Punkten auf dem Papier (linke Kante wie beim Rastern: papier.x0_zoll)
+            texte.append(((x0 / kopie.xdpi - papier.x0_zoll) * 72.0, (ty0 - y0) / kopie.ydpi * 72.0,
+                          (x1 - x0) / kopie.xdpi * 72.0, (ty1 - ty0) / kopie.ydpi * 72.0, t))
+        blaetter.append(pdf_raster.Seite(bw, bh, w, h, B.drucker_bits(deckung, stride, w, h) if n else b"", streifen, farbe,
+                                         texte))
     pdf_raster.schreiben(pfad, blaetter, titel)
     return gesamt
+
+
+def _schritt(stuecke) -> float:
+    """Zeichenschritt einer Zeile in Pixeln: Median der Abstaende aufeinanderfolgender Einzelzeichen-Stuecke (SD 1157),
+    sonst aus dem laengsten Stueck (Rechteck endet an der letzten Spalte des letzten Zeichens)."""
+    einzel = [s[0] for s in stuecke if len(s[4].strip(" ")) == 1]
+    d = sorted(b - a for a, b in zip(einzel, einzel[1:]) if b > a)
+    if d:
+        return float(d[len(d) // 2])
+    lang = max(stuecke, key=lambda s: len(s[4].strip(" ")))
+    k = len(lang[4].strip(" "))
+    return (lang[2] - lang[0]) / max(0.7, k - 0.3) if k > 1 else float(lang[2] - lang[0]) * 1.4
+
+
+def textzeilen(kopie: BlattKopie, y0: int, y1: int) -> List[Tuple[int, int, int, int, str]]:
+    """Textstuecke einer Seite (oben in [y0, y1)) zu Zeilen gefuegt: gleiche Hoehe, nach x geordnet (der SD 1157 liest
+    zeichenweise, die anderen zeilenweise).  Ein ueberdrucktes Stueck (Fettdruck: derselbe Text noch einmal an praktisch
+    derselben Stelle) faellt weg.  Leerzeichen, die die Firmware nicht gelesen hat (der SD 1157 holt die Zelle des
+    Leerzeichens nicht immer), werden aus dem Abstand ergaenzt: Rechteck = erstes bis letztes gedrucktes Zeichen."""
+    alle = sorted((s for s in (kopie.text or ()) if y0 <= s[1] < y1), key=lambda s: (s[1], s[0]))
+    aus = []
+    i = 0
+    while i < len(alle):
+        j = i
+        while j < len(alle) and alle[j][1] == alle[i][1]:
+            j += 1
+        zeile = list(alle[i:j])
+        i = j
+        if not any(s[4].strip(" ") for s in zeile):
+            continue
+        p = max(1.0, _schritt(zeile))
+        text, rechts_x, gesehen = "", None, []          # rechts_x: Anfang des letzten Einzelzeichen-Stuecks (sonst None)
+        for x0, sy0, x1, sy1, t in zeile:
+            kern = t.strip(" ")
+            if kern and any(k == kern and abs(gx - x0) < p / 2 for gx, k in gesehen):
+                continue                                  # ueberdruckt
+            gesehen.append((x0, kern))
+            if kopie.text_luecken and rechts_x is not None and len(kern) == 1:
+                # Nur zwischen zwei Einzelzeichen-Stuecken (SD 1157: ein Stueck je Zeichen, Lage genau).  Abzuege, die
+                # vorauslesen (K6313, K6311), ordnen Anschlaege einem Stueck verspaetet zu - dort sagt die Lage eines
+                # Stuecks nichts ueber Leerzeichen; die liest die Firmware dort aber zuverlaessig mit.  Erst ab 1,75
+                # Schritten fehlt sicher ein Zeichen (K6313: Einzelstuecke bis 1,6 Schritte auseinander).
+                vorhanden = (len(text) - len(text.rstrip(" "))) + (len(t) - len(t.lstrip(" ")))
+                luecke = (x0 - rechts_x) / p
+                fehlt = int(round(luecke)) - 1 - vorhanden if luecke >= 1.75 else 0
+                text = text.rstrip(" ") + " " * (max(0, fehlt) + vorhanden) + t.lstrip(" ")
+            else:
+                text += t
+            if kern:
+                rechts_x = x0 if len(kern) == 1 else None
+        z0 = [s for s in zeile]
+        if text.strip(" "):
+            aus.append((min(s[0] for s in z0), z0[0][1], max(s[2] for s in z0), max(s[3] for s in z0), text))
+    return aus
+
+
+def blatt_text(kopie: BlattKopie) -> str:
+    """Der gedruckte Text des ganzen Blatts als Klartext (Zwischenablage): Zeilen von oben nach unten, Einzug aus dem
+    Abstand zur am weitesten links stehenden Zeile (in Zeichenschritten der Zeile), Leerzeilen aus groesseren
+    Zeilenabstaenden (hoechstens zwei, damit ein Seitenvorschub nicht Dutzende erzeugt)."""
+    zeilen = textzeilen(kopie, 0, 1 << 30)
+    if not zeilen:
+        return ""
+    links = min(z[0] for z in zeilen)
+    abstaende = sorted(b[1] - a[1] for a, b in zip(zeilen, zeilen[1:]) if b[1] > a[1])
+    # unteres Viertel statt Median: Absaetze und Seitenvorschuebe ziehen den Median auf kurzen Blaettern nach oben
+    zeilenschritt = abstaende[len(abstaende) // 4] if abstaende else 1
+    stuecke = sorted(kopie.text or (), key=lambda s: (s[1], s[0]))
+    aus = []
+    for i, (x0, y0, x1, y1, t) in enumerate(zeilen):
+        if i:
+            leer = int(round((y0 - zeilen[i - 1][1]) / zeilenschritt)) - 1
+            aus.extend([""] * max(0, min(2, leer)))
+        p = max(1.0, _schritt([s for s in stuecke if s[1] == y0 and s[4].strip(" ")] or [(x0, y0, x1, y1, t)]))
+        vorne = len(t) - len(t.lstrip(" "))
+        einzug = max(0, int(round((x0 - links) / p)) - vorne) if x0 > links else 0
+        aus.append((" " * einzug + t).rstrip())
+    return "\n".join(aus) + "\n"
 
 
 def seite_einrichten(printer, papier: Papier = Papier(), format_schluessel: str = "") -> None:

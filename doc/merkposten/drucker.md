@@ -417,3 +417,26 @@ Grundgerät/Interface/Speicherkassette Nr. 45, Debugwerkzeuge Nr. 46, Tempo Nr. 
     mindestens 300).  Kastenhöhen der Auslieferung in `_kaesten_vorgabe` (nach dem ersten Anzeigen, nach *Standard zurücksetzen* und nach einem Gerätewechsel; `resizeDocks` vor dem
     Anzeigen trifft nicht genau); `KAESTEN_STAND` = 2 macht ältere gespeicherte Aufteilungen ungültig.  Behoben dabei: nach einem Gerätewechsel saß das Bedienfeld ohne Rollbereich im
     Kasten.  Symbolleiste ohne *Neustart* (Netz reicht), mit Lupe −/+, Endlospapier, Leselinien.  Wächter `test_oberflaeche_kaesten_auswahlfelder_und_mausrad`.
+52. **Textschicht im PDF (2026-12-21, Anwenderwunsch: kopierbar und barrierefrei; Entwurf 49 §16).**  Der Text wird **nicht aus dem Raster erkannt**
+    (versucht: dieselbe Glyphe liegt je Zeile um Bruchteile eines Punkts anders - Wagenlauf, Druckrichtung -, Schablonen trafen nur teilweise), sondern
+    **beim Drucken mitgeschrieben**: `Textprotokoll` (`core/peripherals/druckwerk/textprotokoll.*`, im `Nadeldruckwerk`) merkt sich die Zellen, die die
+    CPU aus dem Zeichengenerator liest (gemeldet aus `cpu_.readByte` der drei Karten - NICHT aus dem Bus, sonst liest der Debugger mit), und haengt sie an den
+    naechsten Nadelanschlag; die folgenden Anschlaege bilden das Rechteck.  **Neue Zelle** = andere Zelle oder ein Byte derselben Zelle zum zweiten Mal ("LL").
+    Gemessen: K6311 liest vor jeder Zeile alle Zellen der Zeile in Druckrichtung (Leerzeichen eingeschlossen), K6313 liest einige Zeichen **voraus** (die
+    Lage eines Stuecks ist bis ~0,6 Zeichen verschoben, die Reihenfolge stimmt), SD 1157 je Zeichen mit genauer Lage, **liest aber die Zelle des
+    Leerzeichens nicht immer** - deshalb ergaenzt `ausgabe.textzeilen` Leerzeichen aus dem Abstand NUR beim SD 1157 (`BlattKopie.text_luecken`) und nur
+    zwischen Einzelzeichen-Stuecken ab 1,75 Schritten; bei den vorauslesenden Abzuegen erfaende die Regel Leerzeichen.
+    Lage der Tabellen: `core/machines/printer/drucker_zeichen.*` (wie die Orakel, aus dem ROM abgeleitet, kein Katalogfeld).  Zuordnung ausserhalb ASCII: EPSON-
+    Auslandszeichen der K6313/K6314-Abzuege in den Zellen 00H-1FH **am Zellbild** erkannt (am Abzug 33538013 abgelesen, Reihenfolge wie EPSON FX), Null mit
+    Schraegstrich 7FH = "0", K6316 Zellen 00H-1EH = kyrillische Versalien in KOI-7-Folge; alles andere U+FFFD.  **Offen:** Kyrillisch/Grafik der
+    16-KiB-Abzuege (Zellen ab 80H, je Abzug bis 128 belegt), nationale Zellen des K6311 (80H-9CH) - die Tabelle reicht bei K6313/K6314 nur bis 7FH, damit
+    ein Lesen dahinter nicht als Zeichen zaehlt.
+    PDF (`pdf_raster.py`): je Zeile unsichtbarer Text (`3 Tr`), Schriftgroesse = Zeichenschritt / 0,6 (Courier, nicht eingebettet), **keine Streckung
+    mit `Tz`** (bei 134 % nahm pdftotext jeden Wortabstand als Spaltenbruch); Codes je Datei vergeben, `/ToUnicode`; getaggt (`/MarkInfo`, Strukturbaum
+    Document -> P je Zeile mit MCID, `/Lang de-DE`), Bild und Leselinien `/Artifact`.  Gemessen mit der Druckprobe (40 Zeilen): alle acht Geraet/Interface-
+    Kombinationen 40/40 buchstabengleich (pdftotext), "Grüße aus §1: ÄÖÜ äöü ß" am K6313 mit `ESC R 2`.  Wächter `DruckerText.*`, `DruckerTextNational.*`,
+    `DruckerTextLeeren.*`, `py_drucker_pdf_text`.
+    **Text kopieren** (*Datei ▸ Text kopieren*, Rechtsklick auf das Blatt = `Qt.ActionsContextMenu` mit derselben Aktion, ohne Kuerzel):
+    `ausgabe.blatt_text` - Einzug aus dem Abstand zur am weitesten links stehenden Zeile, Leerzeilen aus dem Zeilenabstand (Bezug = unteres Viertel der
+    Abstaende, nicht der Median: auf kurzen Blaettern zoegen Absaetze ihn hoch), hoechstens zwei.  Waechter `test_text_kopieren_im_menue_und_per_rechtsklick`,
+    `test_blatt_text_mit_einzug_und_leerzeilen`.

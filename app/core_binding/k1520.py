@@ -478,6 +478,8 @@ _lib.k1520_printer_sheet_rows.argtypes = [K1520Handle, ctypes.c_int, ctypes.c_in
 _lib.k1520_printer_sheet_rows.restype = ctypes.c_int
 _lib.k1520_printer_sheet_cuts.argtypes = [K1520Handle, ctypes.c_int, ctypes.POINTER(ctypes.c_int), ctypes.c_int]
 _lib.k1520_printer_sheet_cuts.restype = ctypes.c_int
+_lib.k1520_printer_text.argtypes = [K1520Handle, ctypes.c_int, ctypes.c_char_p, ctypes.c_int]
+_lib.k1520_printer_text.restype = ctypes.c_int
 _lib.k1520_printer_sheet_clear.argtypes = [K1520Handle]
 _lib.k1520_printer_sheet_clear.restype = ctypes.c_int
 _lib.k1520_printer_head.argtypes = [K1520Handle, ctypes.POINTER(ctypes.c_int), ctypes.POINTER(ctypes.c_int),
@@ -3269,6 +3271,24 @@ class K1520Emulator:
         puffer = (ctypes.c_int * n)()
         _lib.k1520_printer_sheet_cuts(self._handle, bahn, puffer, n)
         return list(puffer)
+
+    def printer_text(self, bahn: int = 0) -> list:
+        """Gedruckter Text (Entwurf 49 §16): Liste ``(x0, y0, x1, y1, text)`` in Blattpixeln, je Druckvorgang ein Stueck
+        (eine Zeile oder - SD 1157 - ein Zeichen), Text in Leserichtung.  Aus dem Zeichengenerator, nicht aus dem Raster."""
+        for _ in range(4):                       # waechst der Text zwischen Groesse und Abholung, noch einmal
+            n = int(_lib.k1520_printer_text(self._handle, bahn, None, 0))
+            if n <= 0:
+                return []
+            puffer = ctypes.create_string_buffer(n + 256)
+            m = int(_lib.k1520_printer_text(self._handle, bahn, puffer, n + 256))
+            if m <= n + 256:
+                break
+        aus = []
+        for zeile in puffer.raw[:m].decode("utf-8", "replace").split("\n"):
+            teile = zeile.split("\t", 4)
+            if len(teile) == 5:
+                aus.append((int(teile[0]), int(teile[1]), int(teile[2]), int(teile[3]), teile[4]))
+        return aus
 
     def printer_sheet_clear(self) -> bool:
         return bool(_lib.k1520_printer_sheet_clear(self._handle))

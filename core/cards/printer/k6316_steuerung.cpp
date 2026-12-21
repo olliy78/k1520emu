@@ -168,7 +168,7 @@ K6316Steuerung::K6316Steuerung(K1520Bus& bus, const Config& cfg)
     anschluesse_[1] = std::make_unique<Anschluss>(*this, true);
     kette_ = {&ctc5_, &ctc10_, &pio12_, &sio_};
 
-    cpu_.readByte     = [this](uint16_t a)            { return bus_.memRead(a); };
+    cpu_.readByte     = [this](uint16_t a)            { druck_.text().gelesen(a); return bus_.memRead(a); };   // Textprotokoll: nur CPU-Lesen
     cpu_.writeByte    = [this](uint16_t a, uint8_t d) { bus_.memWrite(a, d); };
     cpu_.readPort     = [this](uint16_t p)            { return bus_.ioRead(p); };
     cpu_.writePort    = [this](uint16_t p, uint8_t d) { bus_.ioWrite(p, d); };

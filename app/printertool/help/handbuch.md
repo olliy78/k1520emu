@@ -629,6 +629,16 @@ für alle Rechner mit V.24 den **K6313**, den **K6316 (V.24)** mit S18 EIN oder 
 * **Blatt als PDF speichern** (`Strg+Umschalt+D`) schreibt eine Datei mit einer Seite je
   Papierlänge; die Seite ist genau das Papier. Die Punkte sind ein Rasterbild mit 300 dpi in Schwarz-Weiß: eine dicht beschriebene Seite kostet einige hundert Kilobyte, und das PDF lässt sich auch mit vielen Seiten zügig ansehen. Leere
   Seiten am Ende entfallen.
+  **Der Text steht mit im PDF**: unsichtbar über dem Bild, an der Stelle der gedruckten Zeichen. Man kann ihn markieren,
+  kopieren und durchsuchen, und ein Vorleseprogramm liest ihn zeilenweise vor (das PDF ist getaggt; Bild und Leselinien
+  sind als Schmuck markiert). Er wird nicht aus dem Bild erkannt, sondern beim Drucken mitgeschrieben: die Firmware holt
+  jedes Zeichen aus ihrem Zeichengenerator, und der Emulator merkt sich, welches. Deshalb stimmt er Zeichen für Zeichen,
+  auch bei Breit- oder Fettdruck, und nationale Zeichen kommen richtig heraus (z. B. Ä Ö Ü ß beim K6313 mit deutschem
+  Zeichensatz). Grafik und noch nicht zugeordnete Zeichen (Kyrillisch außer den Versalien des K6316, Grafikzeichen)
+  erscheinen als „�“. Text, der vor dem letzten *Blatt leeren* gedruckt wurde, ist mit dem Blatt weg.
+* **Text kopieren** (*Datei ▸ Text kopieren* oder Rechtsklick auf das Blatt) legt denselben Text als Klartext in
+  die Zwischenablage: Zeile für Zeile, mit Einzug, größere Zeilenabstände als Leerzeilen (höchstens zwei, ein
+  Seitenvorschub ergibt also keine Seite voller Leerzeilen). Ohne Tastenkürzel.
   Der Speicherdialog öffnet beim ersten Mal den Arbeitsordner (`Dokumente/K1520emu`, wie die
   Disketten), danach den Ordner, in dem zuletzt ein PDF gespeichert wurde.
 * **Blatt drucken** (`Strg+Umschalt+P`) schickt je Seite ein verlustfreies Rasterbild mit 300 dpi. Es öffnet den Druckdialog des Betriebssystems, mit dem
