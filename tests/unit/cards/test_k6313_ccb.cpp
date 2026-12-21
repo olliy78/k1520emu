@@ -7,6 +7,8 @@
  */
 
 #include <gtest/gtest.h>
+
+#include <bitset>
 #include <cstdint>
 #include <fstream>
 #include <iterator>
@@ -205,7 +207,7 @@ TEST(K6313Ccb, VorgabeDilSetzt52Und132)
     EXPECT_TRUE(k.ccb.dil(5, 2));
     EXPECT_TRUE(k.ccb.dil(13, 2));
     EXPECT_FALSE(k.ccb.dil(5, 1));
-    EXPECT_EQ(__builtin_popcount(k.ccb.dilMaske()), 2);
+    EXPECT_EQ(std::bitset<32>(k.ccb.dilMaske()).count(), 2u);   // kein __builtin_popcount (MSVC)
     EXPECT_EQ(k.zeilen(3), 0x04) << "Normalstellung beim Einschalten: Spalte 3, Zeile 2 = 1, Zeile 3 = 0 (ROM 018CH)";
 }
 
