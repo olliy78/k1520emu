@@ -113,7 +113,7 @@ std::vector<std::string> teile(const std::string& s) {
     return v;
 }
 
-bool innerhalb(const fs::path& wurzel, const fs::path& p) {
+bool innerhalbText(const fs::path& wurzel, const fs::path& p) {
     auto w = wurzel.begin(), q = p.begin();
     for (; w != wurzel.end(); ++w, ++q) {
         if (q == p.end() || *w != *q) {
@@ -123,6 +123,21 @@ bool innerhalb(const fs::path& wurzel, const fs::path& p) {
         }
     }
     return true;
+}
+
+/// Liegt @p p (bereits kanonisch) in @p wurzel?  Zuerst der Textvergleich; scheitert er, entscheidet die DATEIIDENTITAET
+/// der vorhandenen Vorfahren von @p p (fs::equivalent).  Noetig unter Windows: derselbe Ordner erscheint dort mit
+/// Kurznamen (RUNNER~1) oder anderer Schreibweise, weakly_canonical loest das nicht in jedem Fall auf (Windows-CI
+/// 2026-12-21: ein Verweis INNERHALB der Freigabe wurde abgewiesen).  Die Identitaet erlaubt nie mehr als den
+/// Ordner selbst - ein ausbrechender Verweis hat keinen Vorfahren, der die Wurzel IST.
+bool innerhalb(const fs::path& wurzel, const fs::path& p) {
+    if (innerhalbText(wurzel, p)) return true;
+    std::error_code ec;
+    for (fs::path a = p; !a.empty(); a = a.parent_path()) {
+        if (fs::exists(a, ec) && fs::equivalent(a, wurzel, ec) && !ec) return true;
+        if (a == a.parent_path()) break;   // Wurzel des Laufwerks
+    }
+    return false;
 }
 
 std::string utf8(const fs::path& p) {

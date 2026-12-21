@@ -78,7 +78,8 @@ TEST(KermitFreigabe, PfadfallenWerdenAbgewiesen) {
         EXPECT_FALSE(fe.empty());
     }
     EXPECT_TRUE(f.aufloesen("a/./b/../c", p, fe));
-    EXPECT_EQ(p, t.p / "a" / "c");
+    // kanonisch vergleichen: unter Windows ist der Temp-Ordner oft ein Kurzname (RUNNER~1), die Freigabe kanonisch
+    EXPECT_EQ(p, fs::weakly_canonical(t.p) / "a" / "c");
     EXPECT_TRUE(f.aufloesen("com10", p, fe));   // nur COM1–9 sind reserviert
 }
 

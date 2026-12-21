@@ -275,8 +275,12 @@ TEST(K8915Scpx, TastenAusZweitemFadenKommenVollstaendigUndInFolgeAn)
         m.keyRelease(QK_RETURN);
         fertig.store(true);
     });
-    // Lauffaden: in kleinen Abschnitten, damit sich Tippen und run() verschraenken.
-    for (long long t = 0; t < 400'000'000 && !fertig.load(); t += m.run(20'000)) {}
+    // Lauffaden: in kleinen Abschnitten, damit sich Tippen und run() verschraenken - bis der Tippfaden FERTIG ist.
+    // Keine Taktgrenze: unter Windows schlaeft sleep_for(300 us) rund 15 ms, das Tippen dauert ~1 s Wanduhr, und
+    // 400 Mio. Takte waren auf dem MSVC-Bau vorher um; die Resttasten kamen dann gedrueckt+losgelassen zugleich an
+    // und gingen unter (Windows-CI 2026-12-21).  Die Notbremse ist Wanduhrzeit.
+    const auto frist = std::chrono::steady_clock::now() + std::chrono::seconds(60);
+    while (!fertig.load() && std::chrono::steady_clock::now() < frist) m.run(20'000);
     tipper.join();
     ASSERT_TRUE(fertig.load());
 
