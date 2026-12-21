@@ -464,11 +464,14 @@ _K6311_BASIS = dict(
                   "Lampen ist aus dem ROM abgelesen.  Das Druckbild (Text ueber V.24, Selbsttest) stimmt Punkt fuer Punkt mit dem Zeichengenerator im ROM "
                   "ueberein.  Nicht nachgebildet: Centronics, Summer; Fettdruck/Unterstreichen sind nicht gegen ein Orakel geprueft.",
 )
-K6311 = Typbeschreibung(geraet="k6311", titel="K6311 (V.24) - Hardware erschlossen [?]", interface="v24",
+K6311 = Typbeschreibung(geraet="k6311", titel="K6311 (V.24)", interface="v24",
                         **{**_K6311_BASIS, "dil_belegung": _K6311_DIL, "dil_basis": 32, "dil_anzahl": 12,
                            "dil_vorgabe": _K6311_DIL_VORGABE})
 #: IFSS (WP8g): nur der Abzug 13325212 (8 KiB, Daten ueber SIO-Kanal B); Selbsttest/Text stimmen mit dem Zeichengenerator im ROM ueberein.
-K6311_IFSS = Typbeschreibung(geraet="k6311", titel="K6311 (IFSS) - Hardware erschlossen [?]", interface="ifss", **_K6311_BASIS)
+#: KEINE DIL-Schalter (nachgeprueft 2026-12-21): das Manual (Abschn. 7.5) nennt fuer das IFSS-Modul feste Werte - 9600 Bd, 7 Bit, ungerade Paritaet,
+#: 1 Stoppbit - und keine Schalter (die gibt es nur am V.24-Modul, Abschn. 7.3); der Abzug liest BCH/BDH nie (weder IN A,(n) noch IN r,(C)) und
+#: schreibt WR4 = 45H fest.  Ein DTR-Protokoll gibt es an der Stromschleife nicht: Fluss nur ueber DC1/DC3 bzw. DC4.
+K6311_IFSS = Typbeschreibung(geraet="k6311", titel="K6311 (IFSS)", interface="ifss", **_K6311_BASIS)
 
 
 @dataclass(frozen=True)
@@ -497,7 +500,7 @@ GERAETE = (
     Grundgeraet("k6316", "K6316", (K6316_V24, K6316_IFSS), Papier(1.42, ("a4",))),
     Grundgeraet("k6313", "K6313", (K6313, K6313_IFSS), Papier(0.40, ("a4",))),
     Grundgeraet("k6314", "K6314", (K6314, K6314_IFSS), Papier(0.40, ("b3", "a4", "a4q", "a3"))),
-    Grundgeraet("k6311", "K6311 - Hardware erschlossen [?]", (K6311, K6311_IFSS), Papier(0.35, ("a4",))),
+    Grundgeraet("k6311", "K6311", (K6311, K6311_IFSS), Papier(0.35, ("a4",))),
 )
 
 #: Grundgeraete, die der Entwurf kennt, der Kern aber nicht faehrt: (Schluessel, Anzeige, Begruendung).

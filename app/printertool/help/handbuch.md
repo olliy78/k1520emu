@@ -58,8 +58,8 @@ eintippen, mit Eingabe bestätigen. Die Zeile wird gedruckt, sobald ein Zeilenen
   Nach dem Start schaut nur der obere Rand des Blatts aus dem Drucker; darüber liegt die Tischplatte.
   Das Dreieck auf der Schiene am unteren Rand zeigt die x-Position des Wagens (Statuszeile: Zoll
   und Spalte bei 10 Zeichen je Zoll).
-* **Rechts oben: die Einstellungen** mit den Reitern *Drucker*, *DIL-Schalter* (nur K6313, K6314 und
-  K6316) und *Schnittstellen*.
+* **Rechts oben: die Einstellungen** mit den Reitern *Drucker*, *DIL-Schalter* (K6313, K6314, K6316
+  und K6311 an V.24; das IFSS-Modul des K6311 hat keine Schalter, es arbeitet fest mit 9600 Bd, 7 Bit, ungerader Parität) und *Schnittstellen*.
 * **Rechts unten: das Bedienfeld** mit Netzschalter, Lampen, Tasten und Schaltern des Druckers.
   Es wird aus dem gewählten Grundgerät gebaut und sieht je Gerät anders aus.
 * **Titelzeile:** Grundgerät und Interface-Kassette, z. B. *Drucker K6313 (V.24)*.
