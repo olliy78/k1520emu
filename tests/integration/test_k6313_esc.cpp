@@ -402,7 +402,9 @@ TEST(K6313Esc, SummerIstInDerTonstreckeZuHoeren)
     l.m->audioWavStop();
     std::ifstream f(wav, std::ios::binary);
     std::vector<char> roh((std::istreambuf_iterator<char>(f)), {});
-    if (!std::getenv("K1520_SUMMER_WAV_BEHALTEN")) std::filesystem::remove(wav);
+    f.close();                                     // Windows: eine offene Datei laesst sich nicht loeschen
+    std::error_code fehler;
+    if (!std::getenv("K1520_SUMMER_WAV_BEHALTEN")) std::filesystem::remove(wav, fehler);
     ASSERT_GT(roh.size(), 44u);
     // 16-Bit-Stereo nach dem 44-Byte-Kopf.  Je 10-ms-Fenster der Effektivwert des linken Kanals: der Ton dauert 0,3 s und ist
     // LEISE (Piezo-Klang, Anwenderwunsch 2026-12-21: Spitze unter 0,2 Vollaussteuerung; vorher Rechteck 0,25).
