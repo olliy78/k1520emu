@@ -115,7 +115,7 @@ TEST(KermitFreigabe, AusbrechenderSymlink) {
     fs::create_symlink(draussen.p / "geheim", t.p / "link", ec);
     fs::create_symlink(draussen.p / "fehlt", t.p / "haengt", ec);   // Ziel fehlt
     fs::create_directory(t.p / "drin");
-    fs::create_symlink(t.p / "drin", t.p / "gut", ec);
+    fs::create_directory_symlink(t.p / "drin", t.p / "gut", ec);   // Windows: ein Datei-Verweis fuehrt nicht in ein Verzeichnis
     Freigabe f(t.p);
     fs::path p;
     std::string fe;

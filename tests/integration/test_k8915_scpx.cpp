@@ -265,11 +265,13 @@ TEST(K8915Scpx, TastenAusZweitemFadenKommenVollstaendigUndInFolgeAn)
     constexpr uint32_t QK_RETURN = 0x01000004;
     std::atomic<bool> fertig{false};
     std::atomic<long> scheiben{0};   // vom Lauffaden gezaehlte run()-Abschnitte = Maschinenzeit
-    // Halten und Pause in MASCHINENZEIT (3 Abschnitte = 60 000 Takte), nicht in Wanduhrzeit: unter Windows schlaeft
-    // sleep_for(300 us) rund 15 ms, der schnelle Lauffaden rechnete in der Zeit weit mehr - die Taste lief in die
-    // Dauerwiederholung ("qweeeeeeeeeertz", Windows-CI 2026-12-21).
+    std::atomic<long> bis{0};        // so weit darf der Lauffaden rechnen, dann wartet er auf den Tippfaden
+    // Halten und Pause in MASCHINENZEIT (3 Abschnitte = 60 000 Takte) und im GLEICHSCHRITT: unter Windows schlaeft
+    // sleep_for(300 us) rund 15 ms bzw. bekommt der Tippfaden nicht verlaesslich Rechenzeit, der Lauffaden rechnete
+    // derweil weiter - die Taste lief in die Dauerwiederholung ("qweeeeeeeeeertz", "ddir"; Windows-CI 2026-12-21).
     auto warte = [&](long n) {
         const long ziel = scheiben.load() + n;
+        bis.store(ziel);
         while (scheiben.load() < ziel) std::this_thread::yield();
     };
     std::thread tipper([&] {
@@ -280,13 +282,19 @@ TEST(K8915Scpx, TastenAusZweitemFadenKommenVollstaendigUndInFolgeAn)
             warte(3);
         }
         m.keyPress(QK_RETURN, false, false);
+        warte(3);
         m.keyRelease(QK_RETURN);
+        warte(3);
         fertig.store(true);
     });
     // Lauffaden: in kleinen Abschnitten, damit sich Tippen und run() verschraenken - bis der Tippfaden FERTIG ist
     // (Notbremse Wanduhrzeit).
     const auto frist = std::chrono::steady_clock::now() + std::chrono::seconds(60);
-    while (!fertig.load() && std::chrono::steady_clock::now() < frist) { m.run(20'000); scheiben.fetch_add(1); }
+    while (!fertig.load() && std::chrono::steady_clock::now() < frist) {
+        if (scheiben.load() >= bis.load()) { std::this_thread::yield(); continue; }   // Tippfaden ist dran
+        m.run(20'000);
+        scheiben.fetch_add(1);
+    }
     tipper.join();
     ASSERT_TRUE(fertig.load());
 

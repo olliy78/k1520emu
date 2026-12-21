@@ -575,6 +575,7 @@ def test_drucken_ueber_den_systemdialog_mit_ersatz(fenster, tmp_path, monkeypatc
     seite = doc.render(0, QSize(1200, 900)).convertToFormat(PySide6.QtGui.QImage.Format_Grayscale8)
     dunkel = sum(1 for b in bytes(seite.constBits())[:seite.bytesPerLine() * seite.height()] if b < 128)
     assert dunkel > 200                                           # die Punkte sind da (eingepasst, aber da)
+    doc.close()                                                   # Windows: sonst bleibt die PDF gesperrt (unlink unten)
 
     class Abbruch(Ersatzdialog):
         def exec(self):
