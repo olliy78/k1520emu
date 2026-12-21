@@ -459,7 +459,7 @@ Grundgerät/Interface/Speicherkassette Nr. 45, Debugwerkzeuge Nr. 46, Tempo Nr. 
     das Protokoll da.
     *Summer:* `K1520Machine` legt die Tonstrecke (`TonAusgabe`) jetzt auch OHNE SOUND-Karte an (`tonAusgabeAnlegen`, `tonSenke`, `tonTempo`);
     `PrinterMachine::summerAbtasten` tastet `DruckerSteuerung::summerPegel()` (bisher nur K6313Ccb: D104 B6) mit 48 kHz in Maschinenzeit ab,
-    Hochpass (ein ruhender Pegel ist Stille), bei Tempo f f-fache Takte je Abtastwert (Ton f-mal hoeher, Puffer laeuft nicht ueber).  Gerechnet wird
+    Hochpass ~1 kHz + Bandpass 3 kHz Q 4 = Klang eines kleinen Piezo-Summers, Spitze ~0,14 (Anwenderwunsch: leiser, "quaekiger"; ein ruhender Pegel ist Stille), bei Tempo f f-fache Takte je Abtastwert (Ton f-mal hoeher, Puffer laeuft nicht ueber).  Gerechnet wird
     nur, solange jemand zuhoert (Senke gesetzt).  Oberflaeche: *Drucker ▸ Summer hoerbar* (`printer.ton`, Vorgabe an), bei Tempo "unbegrenzt"
     `audio_stop`.  `k1520_printer` linkt dafuer `k1520_sound_k1520`/`k1520_audio`.  Tests laufen mit `K1520_AUDIO=stumm` (conftest).
     Waechter `K6313Esc.SummerIstInDerTonstreckeZuHoeren` (360 Flanken, 0,3 s), `test_v24_vorgabe_9600_8n1_dtr_in_statuszeile_und_beim_zuruecksetzen`.

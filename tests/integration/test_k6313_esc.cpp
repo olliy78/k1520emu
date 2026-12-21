@@ -6,6 +6,7 @@
  */
 #include <gtest/gtest.h>
 #include <algorithm>
+#include <cmath>
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
@@ -401,19 +402,24 @@ TEST(K6313Esc, SummerIstInDerTonstreckeZuHoeren)
     l.m->audioWavStop();
     std::ifstream f(wav, std::ios::binary);
     std::vector<char> roh((std::istreambuf_iterator<char>(f)), {});
-    std::filesystem::remove(wav);
+    if (!std::getenv("K1520_SUMMER_WAV_BEHALTEN")) std::filesystem::remove(wav);
     ASSERT_GT(roh.size(), 44u);
-    // 16-Bit-Stereo nach dem 44-Byte-Kopf: Vorzeichenwechsel des linken Kanals zaehlen = Flanken des Summers
+    // 16-Bit-Stereo nach dem 44-Byte-Kopf.  Je 10-ms-Fenster der Effektivwert des linken Kanals: der Ton dauert 0,3 s und ist
+    // LEISE (Piezo-Klang, Anwenderwunsch 2026-12-21: Spitze unter 0,2 Vollaussteuerung; vorher Rechteck 0,25).
     const size_t n = (roh.size() - 44) / 4;
-    int wechsel = 0, laut = 0;
-    int16_t vor = 0;
-    for (size_t i = 0; i < n; ++i) {
-        int16_t s;
-        std::memcpy(&s, roh.data() + 44 + 4 * i, 2);
-        if (std::abs(s) > 2000) ++laut;
-        if ((s > 0) != (vor > 0) && std::abs(s - vor) > 4000) ++wechsel;
-        vor = s;
+    int laut = 0;
+    double spitze = 0.0;
+    for (size_t i = 0; i + 480 <= n; i += 480) {
+        double q = 0.0;
+        for (size_t k = i; k < i + 480; ++k) {
+            int16_t s;
+            std::memcpy(&s, roh.data() + 44 + 4 * k, 2);
+            q += static_cast<double>(s) * s;
+            spitze = std::max(spitze, std::abs(s) / 32768.0);
+        }
+        if (std::sqrt(q / 480) / 32768.0 > 0.01) ++laut;
     }
-    EXPECT_NEAR(wechsel, 360, 20) << "Flanken im Ton";
-    EXPECT_NEAR(laut / 48000.0, 0.3, 0.05) << "Dauer des Tons in Sekunden";
+    EXPECT_NEAR(laut * 0.01, 0.3, 0.04) << "Dauer des Tons in Sekunden";
+    EXPECT_GT(spitze, 0.05) << "zu hoeren";
+    EXPECT_LT(spitze, 0.2) << "leise wie ein kleiner Piezo";
 }

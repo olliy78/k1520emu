@@ -169,6 +169,7 @@ private:
     void summerAbtasten(int takte);
     double summer_rest_ = 0.0;      ///< Maschinentakte seit dem letzten Abtastwert
     float  summer_x_ = 0.0f, summer_y_ = 0.0f;   ///< Hochpass: letzter Ein-/Ausgang
+    float  bp_x1_ = 0.0f, bp_x2_ = 0.0f, bp_y1_ = 0.0f, bp_y2_ = 0.0f;   ///< Bandpass (Piezo-Resonanz)
     static constexpr std::size_t SUMMER_BLOCK = 256;
     float  summer_puffer_[2 * SUMMER_BLOCK] = {};
     std::size_t summer_n_ = 0;

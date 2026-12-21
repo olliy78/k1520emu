@@ -679,7 +679,7 @@ Ehrlich gesagt, wie genau:
   Zeile nach dem Netz-Ein trägt Fremdpunkte; ab der zweiten Zeile stimmt das Bild.
 * **IFSS-Kassette** des K6313/K6311: es gibt keinen Plan; ihre Wirkungsweise (Pegelwandlung,
   fest aktive Steuerleitungen) ist aus dem ROM erschlossen [?].
-* **Summer** (BEL 0,3 s, Papierende 3 s, je etwa 600 Hz): beim **K6313/K6314** über die Tonausgabe des
+* **Summer** (BEL 0,3 s, Papierende 3 s; leise und schnarrend wie ein kleiner Piezo-Summer: 600 Hz mit Resonanz bei etwa 3 kHz): beim **K6313/K6314** über die Tonausgabe des
   Rechners zu hören (*Drucker ▸ Summer hörbar*, ohne Tastenkürzel; abschaltbar am Gerät mit DIL 6-2). Zu hören
   nur bei einem Tempo von 1x bis 10x; schneller als Echtzeit klingt er entsprechend höher, bei *unbegrenzt* ist er
   stumm. SD 1157, K6316 und K6311: kein Summer nachgebildet.

@@ -245,12 +245,22 @@ void PrinterMachine::summerAbtasten(int takte)
     // schneller, ein Wirts-Abtastwert umfasst dann f-mal so viele Takte (der Ton wird hoeher, der Puffer laeuft nicht ueber).
     const double abstand = static_cast<double>(CPU_HZ) * tonTempo() / k1520::audio::kAbtastrate;
     summer_rest_ += takte;
-    const float x = steuerung_->summerPegel() ? 0.25f : -0.25f;
+    const float x = steuerung_->summerPegel() ? 1.0f : -1.0f;
+    // Klang eines kleinen Piezo-Summers (Anwenderwunsch 2026-12-21: leiser, "quaekiger"): Hochpass ~1 kHz nimmt dem
+    // 600-Hz-Rechteck den Grundton, ein Bandpass bei 3 kHz (Q 4, RBJ) bildet die Resonanz der Piezoscheibe nach.
+    // Feste Koeffizienten fuer 48 kHz Wirtsabtastrate.
+    constexpr float HP = 0.88f;                                   // einpoliger Hochpass, Eckfrequenz ~1 kHz
+    constexpr float B0 = 0.04565f, A1 = -1.76341f, A2 = 0.90870f;  // Bandpass 3000 Hz, Q 4 (b1 = 0, b2 = -b0), normiert
+    constexpr float PEGEL = 0.12f;                                // Gesamtlautstaerke (vorher 0,25 Rechteck: zu laut)
     while (summer_rest_ >= abstand) {
         summer_rest_ -= abstand;
-        summer_y_ = x - summer_x_ + 0.995f * summer_y_;          // Hochpass ~40 Hz: Gleichanteil weg
+        const float hp = x - summer_x_ + HP * summer_y_;
         summer_x_ = x;
-        summer_puffer_[2 * summer_n_] = summer_puffer_[2 * summer_n_ + 1] = summer_y_;
+        summer_y_ = hp;
+        const float bp = B0 * (hp - bp_x2_) - A1 * bp_y1_ - A2 * bp_y2_;
+        bp_x2_ = bp_x1_; bp_x1_ = hp; bp_y2_ = bp_y1_; bp_y1_ = bp;
+        const float aus = PEGEL * (0.35f * hp + 1.6f * bp);
+        summer_puffer_[2 * summer_n_] = summer_puffer_[2 * summer_n_ + 1] = aus;
         if (++summer_n_ == SUMMER_BLOCK) {
             senke->schreibe(summer_puffer_, summer_n_);
             summer_n_ = 0;
