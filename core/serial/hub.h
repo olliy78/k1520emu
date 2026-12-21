@@ -6,7 +6,7 @@
  * @details
  * Einer je Maschine.  Er besitzt je registriertem `SerialAnschluss` einen `Wandler`
  * und betreibt dahinter den Transport der eingestellten Betriebsart (Telnet / RFC 2217 /
- * Datei / Roh-TCP) in einem **eigenen I/O-Faden** (Leitsatz 5: kein Netz im Emulationsfaden).
+ * Datei / Raw-TCP) in einem **eigenen I/O-Faden** (Leitsatz 5: kein Netz im Emulationsfaden).
  *
  * **Einbindung in eine Maschine (AP-S5):**
  * @code
@@ -52,9 +52,9 @@
 namespace k1520::serial {
 
 // Zahlenwerte = C-ABI (§8, K1520SerBetriebsart/K1520SerRolle/K1520SerZustand).
-/// Roh = blanker TCP-Strom ohne Telnet (jedes Byte unveraendert, auch 0xFF), wie ein
+/// Raw = blanker TCP-Strom ohne Telnet (jedes Byte unveraendert, auch 0xFF), wie ein
 /// Seriell-Netz-Wandler im Raw-Modus an einem echten Geraet.
-enum class Betriebsart : int { Telnet = 0, Rfc2217 = 1, Datei = 2, Roh = 3 };
+enum class Betriebsart : int { Telnet = 0, Rfc2217 = 1, Datei = 2, Raw = 3 };
 enum class Rolle : int { Server = 0, Client = 1 };
 enum class Zustand : int { Aus = 0, Verbindet = 1, Lauscht = 2, Verbunden = 3, Fehler = 4 };
 

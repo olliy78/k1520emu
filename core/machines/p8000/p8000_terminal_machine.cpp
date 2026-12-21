@@ -74,8 +74,8 @@ bool P8000TerminalMachine::konfigAusText(const char* text, Config& cfg, std::str
             if (val == "telnet") cfg.leitung.betriebsart = Betriebsart::Telnet;
             else if (val == "rfc2217") cfg.leitung.betriebsart = Betriebsart::Rfc2217;
             else if (val == "datei") cfg.leitung.betriebsart = Betriebsart::Datei;
-            else if (val == "roh") cfg.leitung.betriebsart = Betriebsart::Roh;
-            else { fehler = "P8000-Terminal: art = " + val + " unbekannt (telnet | rfc2217 | datei | roh)"; return false; }
+            else if (val == "raw") cfg.leitung.betriebsart = Betriebsart::Raw;
+            else { fehler = "P8000-Terminal: art = " + val + " unbekannt (telnet | rfc2217 | datei | raw)"; return false; }
         } else if (key == "rolle") {
             if (val == "client") cfg.leitung.rolle = Rolle::Client;
             else if (val == "server") cfg.leitung.rolle = Rolle::Server;

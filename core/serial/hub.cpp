@@ -459,7 +459,7 @@ void SerialHub::bearbeite(Eintrag& e, Uhr::time_point jetzt) {
             // geschlossen, die bestehende bleibt unberuehrt.  Das Lauschen bleibt (sonst
             // koennte ein anderes Programm den Port in der Zwischenzeit belegen).
             if (e.konfig.betriebsart == Betriebsart::Telnet ||
-                e.konfig.betriebsart == Betriebsart::Roh) {
+                e.konfig.betriebsart == Betriebsart::Raw) {
                 static const char belegt[] = "belegt\r\n";
                 net::senden(s.fd(), belegt, sizeof belegt - 1);
             }
@@ -510,8 +510,8 @@ void SerialHub::anbinden(Eintrag& e, net::Socket&& sock, const std::string& gege
                                                        : ::serial::TelnetRolle::Client;
     if (e.konfig.betriebsart == Betriebsart::Rfc2217)
         e.transport = std::make_unique<Rfc2217Transport>(rolle);
-    else if (e.konfig.betriebsart == Betriebsart::Roh)
-        e.transport = std::make_unique<RohTransport>();
+    else if (e.konfig.betriebsart == Betriebsart::Raw)
+        e.transport = std::make_unique<RawTransport>();
     else
         e.transport = std::make_unique<TelnetTransport>(rolle);
     e.verbindung  = std::move(sock);

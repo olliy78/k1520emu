@@ -155,13 +155,13 @@ TEST(SerialHub, TelnetRundlaufZwischenZweiHubs) {
     }
 }
 
-// Roh-TCP: ein blanker Socket (wie ein Programm am Seriell-Netz-Wandler eines echten
+// Raw-TCP: ein blanker Socket (wie ein Programm am Seriell-Netz-Wandler eines echten
 // Geraets) — kein Telnet-Vorspann, ein einzelnes FFH kommt als FFH an (nicht als IAC),
 // CR ohne angehaengtes NUL.  Anlass: Fremdclient ohne IAC-Verdopplung verlor jedes erste FFH.
-TEST(SerialHub, RohTcpReichtJedesByteUnveraendertDurch) {
+TEST(SerialHub, RawTcpReichtJedesByteUnveraendertDurch) {
     Seite a;
     Uhrwerk u{{&a}};
-    ASSERT_TRUE(a.hub.konfigurieren(0, server(Betriebsart::Roh)));
+    ASSERT_TRUE(a.hub.konfigurieren(0, server(Betriebsart::Raw)));
     ASSERT_TRUE(a.hub.start(0));
     const uint16_t port = a.st().port_aktiv;
     ASSERT_NE(port, 0);
@@ -169,12 +169,12 @@ TEST(SerialHub, RohTcpReichtJedesByteUnveraendertDurch) {
     net::Fehler f;
     auto ziele = net::aufloesen("127.0.0.1", port, &f);
     ASSERT_FALSE(ziele.empty()) << f.text;
-    net::Socket roh = net::verbindenAlle(ziele, 2000, &f);
-    ASSERT_TRUE(roh) << f.text;
+    net::Socket sock = net::verbindenAlle(ziele, 2000, &f);
+    ASSERT_TRUE(sock) << f.text;
     ASSERT_TRUE(u.warte([&] { return a.zustand() == Zustand::Verbunden; }, 5000));
 
     const std::string hin = std::string("\xFF\r\x00\xFF\xFF\xFA\x00", 7);
-    net::senden(roh.fd(), hin.data(), hin.size());
+    net::senden(sock.fd(), hin.data(), hin.size());
     ASSERT_TRUE(u.warte([&] { return a.a.gelesenText() == hin; }, 3000))
         << "Gast las " << a.a.gelesenText().size() << " Bytes";
 
@@ -185,16 +185,16 @@ TEST(SerialHub, RohTcpReichtJedesByteUnveraendertDurch) {
     while (empfangen.size() < zurueck.size() && Uhr::now() < ende) {
         u.schritt();
         std::vector<net::PollEintrag> pe(1);
-        pe[0].fd    = roh.fd();
+        pe[0].fd    = sock.fd();
         pe[0].lesen = true;
         net::warten(pe, 5);
         char buf[256];
-        const auto r = net::empfangen(roh.fd(), buf, sizeof buf);
+        const auto r = net::empfangen(sock.fd(), buf, sizeof buf);
         if (r.status == net::IoStatus::Ok) empfangen.append(buf, r.n);
     }
     u.laufe(100);   // nichts darf nachkommen (keine Telnet-Verhandlung)
     char buf[256];
-    const auto r = net::empfangen(roh.fd(), buf, sizeof buf);
+    const auto r = net::empfangen(sock.fd(), buf, sizeof buf);
     if (r.status == net::IoStatus::Ok) empfangen.append(buf, r.n);
     EXPECT_EQ(empfangen, zurueck);
     EXPECT_TRUE(a.a.cts);   // Eingaenge = „verbunden" wie bei Telnet
@@ -762,8 +762,8 @@ TEST(SerialHubGegenseite, Rfc2217ServerBeantwortetJedenBefehlMitDemGastwert) {
     std::vector<::serial::Rfc2217Ereignis> ev;
     std::string daten;
     auto pumpe = [&] {
-        const std::string roh = c.hole();
-        k.eingabe(reinterpret_cast<const uint8_t*>(roh.data()), roh.size());
+        const std::string sock = c.hole();
+        k.eingabe(reinterpret_cast<const uint8_t*>(sock.data()), sock.size());
         for (auto& e : k.nimmEreignisse()) ev.push_back(e);
         const auto nd = k.nimmNutzdaten();
         daten.append(nd.begin(), nd.end());

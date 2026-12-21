@@ -124,8 +124,8 @@ SIO1-B, DFÜ = SIO2-A) geht in diesem Modell auf; `Config::pruefstecker` ist die
 
 | Einstellung | Werte | Vorgabe | Wirkung / Hinweis |
 |-------------|-------|---------|-------------------|
-| **Betriebsart** | `Telnet`, `RFC2217`, `Datei`, `Roh-TCP` | `Telnet` | Datei: Dateiauswahl erscheint sofort beim Umschalten; Roh-TCP (2026-12-21) = blanker Socket ohne Telnet, jedes Byte unverändert |
-| **Rolle** | `Client`, `Server` | `Server` | nur Netz (Telnet/RFC2217/Roh-TCP) |
+| **Betriebsart** | `Telnet`, `RFC2217`, `Datei`, `Raw-TCP` | `Telnet` | Datei: Dateiauswahl erscheint sofort beim Umschalten; Raw-TCP (2026-12-21) = blanker Socket ohne Telnet, jedes Byte unverändert |
+| **Rolle** | `Client`, `Server` | `Server` | nur Netz (Telnet/RFC2217/Raw-TCP) |
 | **Host/IP** | Text | `127.0.0.1` | nur Client; im Server deaktiviert; Klassifikation §7.3 |
 | **Port** | 1–65535 | `5000` | Server: bei Belegung nächster freier darüber (§7.2) |
 | **Rx/Tx-Loop** | an/aus | aus (K8915: s. u.) | Prüfstecker: TxD→RxD am Stecker; siehe §6.5 |
@@ -400,7 +400,7 @@ feste `char[]`, UTF-8. Kein Rückruf aus dem I/O-Faden nach Python — die GUI *
 
 ```c
 typedef enum { K1520_SER_TELNET=0, K1520_SER_RFC2217=1, K1520_SER_DATEI=2,
-               K1520_SER_ROH=3 /* 2026-12-21 */ } K1520SerBetriebsart;
+               K1520_SER_RAW=3 /* 2026-12-21 */ } K1520SerBetriebsart;
 typedef enum { K1520_SER_SERVER=0, K1520_SER_CLIENT=1 } K1520SerRolle;
 typedef enum { K1520_SER_AUS=0, K1520_SER_VERBINDET, K1520_SER_LAUSCHT,
                K1520_SER_VERBUNDEN, K1520_SER_FEHLER } K1520SerZustand;
@@ -690,7 +690,7 @@ der `K1520Ser*`-Strukturen und die Enum-Werte.
 Kastenschalter `dock_serial` in `actions.REIHENFOLGE` (kein Kürzel), Statuszeile
 `SeriellFeld` ×2 (`MachineStatus.set_seriell`, Knopfdruck zieht sofort nach), Handbuch
 „Schnittstellen", `11_python_app.md` §10.10. Festlegungen:
-- **Konfiguration:** Betriebsart/Rolle als Wörter (`telnet`/`rfc2217`/`datei`/`roh`,
+- **Konfiguration:** Betriebsart/Rolle als Wörter (`telnet`/`rfc2217`/`datei`/`raw`,
   `server`/`client`), `taktquelle` als **Name** aus dem Kern; Unbrauchbares wird einzeln
   übergangen. Speichern in `closeEvent` VOR dem Beenden (sonst wäre `aktiv` immer falsch).
 - **Maschinenwechsel** (`_apply_drive_types` baut Maschine + Hub neu): Stand und `aktiv`

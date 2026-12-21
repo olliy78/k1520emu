@@ -35,8 +35,8 @@ Konfigurationen sind über den NAMEN verschlüsselt; alte Namen bildet
 - **Telnet heisst: FFH ist IAC** (RFC 854/856, auch im BINARY-Modus).  Ein Client, der ein
   einzelnes FFH schickt, verliert es — das ist richtig so, nicht „Startbit rastet nicht"
   (Anwenderbericht 2026-12-21, WEGA-Remote putfile/getfile).  Fuer solche Gegenstellen gibt es
-  die Betriebsart **Roh-TCP** (`Betriebsart::Roh` = 3, `RohTransport`): kein Vorspann, keine
-  Verdopplung, kein CR-NUL.  Wächter `SerialHub.RohTcpReichtJedesByteUnveraendertDurch`.
+  die Betriebsart **Raw-TCP** (`Betriebsart::Raw` = 3, `RawTransport`): kein Vorspann, keine
+  Verdopplung, kein CR-NUL.  Wächter `SerialHub.RawTcpReichtJedesByteUnveraendertDurch`.
 
 - **Maßstab ist die Maschinenzeit.** Der Wandler taktet jedes Zeichen in Maschinentakten
   nach der vom Gast programmierten Baud (SIO-Teiler × CTC-Takte); läuft der Gast 10×,

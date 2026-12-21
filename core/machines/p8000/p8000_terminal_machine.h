@@ -55,7 +55,7 @@ public:
                             k1520::p8000::P8000TerminalEinheitConfig& c, std::string& fehler);
     /// Ganzer Konfigurationstext „schluessel=wert,…" (NULL/"" = Vorgabe); false + Grund.
     /// Schluessel: firmware (5.0), zeichensatz (ezs-dzs | dzs-ezs = Bestueckung ZG1-ZG2),
-    /// teiler (7 | 8), art (telnet | rfc2217 | datei | roh), rolle (client | server), host, port,
+    /// teiler (7 | 8), art (telnet | rfc2217 | datei | raw), rolle (client | server), host, port,
     /// datei, verbinden (0 | 1).
     static bool konfigAusText(const char* text, Config& cfg, std::string& fehler);
 

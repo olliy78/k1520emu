@@ -918,7 +918,7 @@ def test_serial_enum_values_match_the_binding():
             n = int(v) if v.strip() else n
             werte[k.strip()] = n
             n += 1
-    assert len(werte) == 4 + 2 + 5 + 4   # Betriebsart seit 2026-12-21 mit ROH
+    assert len(werte) == 4 + 2 + 5 + 4   # Betriebsart seit 2026-12-21 mit RAW
     for k, v in werte.items():
         pyname = k.replace("K1520_", "", 1)
         assert getattr(B, pyname) == v, k

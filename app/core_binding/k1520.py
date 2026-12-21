@@ -1215,7 +1215,7 @@ def _protokolliere_taste(was: str, keycode: int, shift: bool = False,
 # ─── Serielle Schnittstellen nach aussen (Entwurf 19 §8) ──────────────────────
 # Zahlenwerte = k1520_api.h.  Die Strukturen muessen bytegleich zum Header sein;
 # test_c_api.py/test_serial_api.py pruefen sizeof gegen die Bibliothek.
-SER_TELNET, SER_RFC2217, SER_DATEI, SER_ROH = 0, 1, 2, 3   # K1520SerBetriebsart
+SER_TELNET, SER_RFC2217, SER_DATEI, SER_RAW = 0, 1, 2, 3   # K1520SerBetriebsart
 SER_SERVER, SER_CLIENT = 0, 1                          # K1520SerRolle
 SER_AUS, SER_VERBINDET, SER_LAUSCHT, SER_VERBUNDEN, SER_FEHLER = 0, 1, 2, 3, 4  # K1520SerZustand
 HOST_UNGUELTIG, HOST_IPV4, HOST_IPV6, HOST_NAME = 0, 1, 2, 3                   # K1520HostArt
