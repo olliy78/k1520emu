@@ -427,11 +427,15 @@ Und eine **IFSS** ist eine Stromschleife (20 mA); für sie braucht es einen
 
 * **Telnet** — Zeichen über das Netz, ohne Steuerleitungen (siehe oben).
 * **RFC2217** — wie Telnet, mit Baudrate, Format und Steuerleitungen.
+* **Raw-TCP** — eine blanke Netzverbindung ohne Telnet: jedes Byte geht unverändert
+  durch, auch FFH (bei Telnet muss die Gegenstelle ein FFH als FFH FFH schicken, sonst
+  verschwindet es). Das passt zu Programmen, die sonst an einem Seriell-Netz-Wandler im
+  „Raw"-Modus am echten Gerät hängen, und zu einfachen Socket-Werkzeugen wie `nc`.
 * **Datei** — alles, was der Rechner sendet, wird in eine Datei geschrieben (etwa
   für einen Drucker). Beim Umschalten fragt ein Dialog nach dem Namen; **Starten**
   legt die Datei neu an (und überschreibt eine vorhandene).
 
-**Rolle** (nur Telnet/RFC2217): als **Server** wartet der Emulator auf Verbindungen,
+**Rolle** (nur Telnet/RFC2217/Raw-TCP): als **Server** wartet der Emulator auf Verbindungen,
 als **Client** wählt er sich selbst bei einer Gegenstelle ein (**Host** und **Port**).
 Ein Server nimmt eine Verbindung zur Zeit an; jede weitere wird abgewiesen. Ist der
 eingestellte Port belegt, nimmt **Starten** den nächsten freien darüber — der
