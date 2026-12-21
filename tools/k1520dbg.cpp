@@ -3343,6 +3343,10 @@ int main(int argc, char** argv){
         }
 
         // ── session ──
+        // Die Befehlskette ist in ZWEI Ketten geteilt (zweite_kette): MSVC zaehlt jedes `else if` als weitere
+        // Verschachtelung und bricht ab 128 mit C1061 ab ("blocks nested too deeply"; Release v0.4.0, 2026-12-21).
+        // Neue Befehle in die zweite Kette haengen.
+        bool zweite_kette = false;
         if (cmd=="q"||cmd=="quit") break;
         // §0.4 topic help: `help floppy` / `help dualcpu` — the two recipes that were
         // the least discoverable (this session cost 8+ runs for want of them).
@@ -4044,8 +4048,10 @@ int main(int argc, char** argv){
                                                                   displays16[i]?"  (U8001)":""); } }
         else if (cmd=="undisp" && t.size()>1){ size_t i=(size_t)parseNum(t[1]);
             if(i<displays.size()){ displays.erase(displays.begin()+i); displays16.erase(displays16.begin()+i); } }
+        else zweite_kette = true;
+        if (zweite_kette) {
         // ══ WATCH: memory watchpoints (range + value-cond) and I/O-port watches ══
-        else if ((cmd=="wp"||cmd=="wpr"||cmd=="wb"||cmd=="wpa"||cmd=="wbr"||cmd=="wba") && t.size()>1){
+        if ((cmd=="wp"||cmd=="wpr"||cmd=="wb"||cmd=="wpa"||cmd=="wbr"||cmd=="wba") && t.size()>1){
             MemWatch w; parseRange(t[1], w.lo, w.hi);
             // wp/wpr/wpa = drucken bei Schreiben/Lesen/beidem, wb/wbr/wba = anhalten.
             w.rd = (cmd=="wpr"||cmd=="wbr"||cmd=="wpa"||cmd=="wba");
@@ -5074,6 +5080,7 @@ int main(int argc, char** argv){
             fprintf(stderr,"  keywait %s (keys: naechstes Zeichen erst, wenn der Gast das vorige aus dem Tastatur-SIO geholt hat; nur A5120/K7637)\n",
                     key_wait?"ON":"off"); }
         else fprintf(stderr,"  ? unknown command '%s' (try help)\n",cmd.c_str());
+        }   // zweite_kette
     }
     if (trace_fp){ fclose(trace_fp); fprintf(stderr,"trace closed (%ld line(s))\n",trace_lines); }
     if (emlog_fp && emlog_file) fclose(emlog_fp);
