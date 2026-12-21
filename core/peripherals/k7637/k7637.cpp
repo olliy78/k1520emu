@@ -155,14 +155,19 @@ void K7637::setSicherheitsstecker(int kennung, bool geraet_passt) {
     sl_low_ = neu;
 }
 
-void K7637::applyCommandByte(uint8_t byte) {
+bool K7637::istVorkommando(uint8_t byte) const {
+    const uint8_t summe = static_cast<uint8_t>(edge_acc_ + fallingEdges(byte));
+    return ((15 - summe) & 0x0F) == 10;
+}
+
+bool K7637::applyCommandByte(uint8_t byte) {
     // Der Zaehler D7:1 ist auf 15 voreingestellt und zaehlt je Flanke herunter;
     // sein (negierter) Stand ist das Kommando.  Ueber zwei Bytes hinweg zaehlt er
     // weiter — daher die Zweibyte-Kommandos mit dem Vorkommando 55H.
     edge_acc_ = static_cast<uint8_t>(edge_acc_ + fallingEdges(byte));
     const uint8_t counter = static_cast<uint8_t>((15 - edge_acc_) & 0x0F);
 
-    if (counter == 10) return;           // Vorkommando 55H: zweites Byte abwarten
+    if (counter == 10) return false;     // Vorkommando 55H: zweites Byte abwarten
     edge_acc_ = 0;
 
     switch (counter) {
@@ -196,6 +201,7 @@ void K7637::applyCommandByte(uint8_t byte) {
 
         default: break;                   // kein gueltiges Kommando
     }
+    return true;
 }
 
 bool K7637::processTxCommands() {
@@ -208,13 +214,18 @@ bool K7637::processTxCommands() {
         uint8_t byte = ch.txGet();
 
         // Die echte K7637 quittiert ein als gueltig erkanntes Kommando mit dem
-        // Zeichen TYP (hohes Nibble 0x8x).  Wir quittieren JEDES Byte: das BIOS
-        // wartet nach jedem gesendeten Byte auf diese Antwort — bei der
-        // Tastaturerkennung (`coityp`: Reset senden, Typcode erwarten) wie im
-        // LED-Handschlag (`lmpout`).  Ein Typcode-Byte, das als Taste gelesen
-        // wird, ist harmlos: es steht in keiner Codetabelle und liefert 0.
-        sendByte(TYPE_CODE);
-
+        // Zeichen TYP (hohes Nibble 0x8x) - jedes Einbyte-Kommando, bei den
+        // Zweibyte-Kommandos aber erst das zweite Byte: das Vorkommando 55H allein
+        // ist noch kein Kommando.  Beleg (2026-11-19): das BIOS des SCPX 1.7 am A5120
+        // schaltet waehrend eines Druckerstaus G04 mit `DI; OUT 55H; OUT 55H`, wartet
+        // auf EINE Quittung und gibt danach die Unterbrechungen frei.  Eine zweite
+        // Quittung fuer das Vorkommando kam dann als Tastendruck an, und PIP brach mit
+        // „ABORTED" ab.  (CP/A `coityp`/`lmpout` senden Einbyte-Kommandos.)
+        // Ein Typcode-Byte, das als Taste gelesen wird, ist harmlos: es steht in keiner
+        // Codetabelle und liefert 0 - nur meldet die Konsole dann „Taste da".
+        // TYP kommt VOR dem, was das Kommando selbst sendet (00H: TYP, dann die Codes der
+        // Bediensicherung) - also erst entscheiden, ob es ein vollstaendiges Kommando ist.
+        if (!istVorkommando(byte)) sendByte(TYPE_CODE);
         applyCommandByte(byte);
     }
     return touched;

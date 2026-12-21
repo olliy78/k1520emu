@@ -169,15 +169,17 @@ TEST(K6313Ccb, TastenmatrixDilSchalterUndTastenJeSpalteUndZeile)
     EXPECT_EQ(k.zeilen(7), 0x04);
     k.ccb.setDil(14, 2, false);
     EXPECT_EQ(k.zeilen(5), 0x08);
-    // Tasten: Spalte 1
+    // Tasten: LF/FF in Spalte 1; ON/OFF LINE in Spalte 3 Zeile 3 parallel zu DIL 5-1 (ROM 018CH/02AFH/0331H, berichtigt 2026-12-21)
     EXPECT_EQ(k.zeilen(1), 0);
-    k.ccb.setTaste(1, true);   // ON/OFF LINE = Zeile 3
-    EXPECT_EQ(k.zeilen(1), 0x08);
+    k.ccb.setTaste(1, true);
+    EXPECT_EQ(k.zeilen(1), 0x00) << "Spalte 1 Zeile 3 fragt die Firmware nie ab";
+    EXPECT_EQ(k.zeilen(3), 0x09) << "ON/OFF LINE = Spalte 3 Zeile 3 (dazu 18-2 in Zeile 0)";
     k.ccb.setTaste(1, false);
+    EXPECT_EQ(k.zeilen(3), 0x01);
     k.ccb.setTaste(2, true);   // LF vor = Zeile 1
     k.ccb.setTaste(4, true);   // FF = Zeile 2
     EXPECT_EQ(k.zeilen(1), 0x06);
-    EXPECT_EQ(k.zeilen(0), 0) << "die Tasten haengen nur an der Spalte 1";
+    EXPECT_EQ(k.zeilen(0), 0) << "LF/FF haengen nur an der Spalte 1";
 }
 
 TEST(K6313Ccb, JederSchalterHatGenauEineZelleDerMatrix)
@@ -187,11 +189,14 @@ TEST(K6313Ccb, JederSchalterHatGenauEineZelleDerMatrix)
     for (int s = 0; s < 8; ++s)
         for (int z = 0; z < 4; ++z) {
             const int e = K6313Ccb::matrixZelle(s, z);
+            if (e == 0x7F) continue;   // leer (Spalte 1 Zeile 3, seit 2026-12-21)
             if (e >= 0) { ASSERT_LT(e, K6313Ccb::DIL_ANZAHL); ++zaehler[e]; }
             else if (e >= -4) ++tasten[-e];
         }
     for (int i = 0; i < K6313Ccb::DIL_ANZAHL; ++i) EXPECT_EQ(zaehler[i], 1) << "Schalter " << i / 2 + 5 << "-" << i % 2 + 1;
-    for (int t = 1; t <= 4; ++t) EXPECT_EQ(tasten[t], 1) << "Taste " << t;
+    // Taste 1 (ON/OFF LINE) hat keine eigene Zelle: sie liegt parallel zu DIL 5-1 (Spalte 3 Zeile 3, K6313Ccb::zeilen)
+    EXPECT_EQ(tasten[1], 0) << "Taste 1";
+    for (int t = 2; t <= 4; ++t) EXPECT_EQ(tasten[t], 1) << "Taste " << t;
 }
 
 TEST(K6313Ccb, VorgabeDilSetzt52Und132)

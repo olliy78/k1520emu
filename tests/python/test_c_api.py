@@ -429,8 +429,8 @@ def test_printer_sd1157_can_be_created_and_runs_its_rom():
     das Original-ROM laeuft an; K6316 (noch nicht gebaut), unbekannte Typen und Schluessel → NULL mit Grund."""
     from app.core_binding.k1520 import _lib, K1520Handle, K1520Emulator
 
-    for konfig in (None, b"schnittstelle=ifss", b"schnittstelle=v24"):
-        handle = _lib.k1520_create_printer(0, konfig)
+    for interface in (None, b"ifss", b"v24"):
+        handle = _lib.k1520_create_printer(b"sd1157", interface, None)
         assert handle, _lib.k1520_last_init_error()
         h = K1520Handle(handle)
         try:
@@ -447,7 +447,7 @@ def test_printer_sd1157_can_be_created_and_runs_its_rom():
     assert handle, _lib.k1520_last_init_error()
     _lib.k1520_destroy(K1520Handle(handle))
 
-    h3 = _lib.k1520_create_printer(3, b"dil=0x3")               # K6313 (WP8c): 5-1, 5-2 ON
+    h3 = _lib.k1520_create_printer(b"k6313", b"v24", b"dil=0x3")               # K6313 (WP8c): 5-1, 5-2 ON
     assert h3, _lib.k1520_last_init_error()
     try:
         h3 = K1520Handle(h3)
@@ -459,9 +459,9 @@ def test_printer_sd1157_can_be_created_and_runs_its_rom():
         assert _lib.k1520_run(h3, 200_000) > 0
     finally:
         _lib.k1520_destroy(h3)
-    assert not _lib.k1520_create_printer(3, b"betriebsart=endlos")   # K6316-Schluessel gilt nicht am K6313
+    assert not _lib.k1520_create_printer(b"k6313", b"v24", b"betriebsart=endlos")   # K6316-Schluessel gilt nicht am K6313
 
-    h11 = _lib.k1520_create_printer(4, b"schalter_baud=0xBF,schalter_format=0x3F")   # K6311 (WP8e): Hardware nur aus dem ROM erschlossen [?]
+    h11 = _lib.k1520_create_printer(b"k6311", b"v24", b"schalter_baud=0xBF,schalter_format=0x3F")   # K6311 (WP8e): Hardware nur aus dem ROM erschlossen [?]
     assert h11, _lib.k1520_last_init_error()
     try:
         h11 = K1520Handle(h11)
@@ -470,7 +470,12 @@ def test_printer_sd1157_can_be_created_and_runs_its_rom():
         assert _lib.k1520_printer_lamp(h11, 3) == -1                                  # PE-Lampe: das ROM schreibt keine
         assert _lib.k1520_printer_key(h11, 21, 1) == 1 and _lib.k1520_printer_key(h11, 24, 1) == 1   # WP8f: Tasten ON LINE ... D105 A6
         assert _lib.k1520_printer_key(h11, 21, 0) == 1 and _lib.k1520_printer_key(h11, 25, 1) == 0
-        assert _lib.k1520_printer_switch_get(h11, 32) == -1 and _lib.k1520_printer_switch(h11, 32, 1) == 0   # keine DIL-Schalter
+        # WP10: DIL-Schalter S1.1..S1.4 = 32..35, S2.1..S2.8 = 36..43 (Manual K6311/K6312 Abschn. 7.3), 1 = EIN = Bit 0
+        assert _lib.k1520_printer_switch_get(h11, 44) == -1 and _lib.k1520_printer_switch(h11, 44, 1) == 0   # hinter S2.8 nichts
+        assert _lib.k1520_printer_switch_get(h11, 33) == 0           # schalter_baud BFH: S1.2 (Bit 7) = 1 = AUS
+        assert _lib.k1520_printer_switch_get(h11, 34) == 1           # S1.3 (Bit 6) = 0 = EIN -> 4800 Bd
+        assert _lib.k1520_printer_switch_get(h11, 42) == 0           # schalter_format 3FH: S2.7 (Bit 1) AUS
+        assert _lib.k1520_printer_switch(h11, 42, 1) == 1 and _lib.k1520_printer_switch_get(h11, 42) == 1
         assert _lib.k1520_printer_switch_get(h11, 3) == 1                             # Papier da (D104 A6 = 0)
         assert _lib.k1520_run(h11, 200_000) > 0
         for _ in range(100):                                                          # bis ON LINE (D105 A2): ~20 Mio. Takte
@@ -480,12 +485,33 @@ def test_printer_sd1157_can_be_created_and_runs_its_rom():
         assert _lib.k1520_printer_lamp(h11, 0) == 1 and _lib.k1520_printer_lamp(h11, 1) == 0   # ON LINE an, ERR aus
     finally:
         _lib.k1520_destroy(h11)
-    assert not _lib.k1520_create_printer(4, b"dil=0x3")                # K6313-Schluessel gilt nicht am K6311
-    assert not _lib.k1520_create_printer(4, b"schalter_baud=300")      # > 255
-    assert not _lib.k1520_create_printer(3, b"schalter_baud=1")        # nur am K6311
+    for if14 in (b"v24", b"ifss"):                              # K6314 (WP11): Breitversion des K6313, dieselben Schluessel wie das K6313
+        h14 = _lib.k1520_create_printer(b"k6314", if14, b"dil=0x3,rom=k6314-43538008" if if14 == b"v24" else b"rom=k6314-43538008")
+        assert h14, _lib.k1520_last_init_error()
+        try:
+            h14 = K1520Handle(h14)
+            assert _lib.k1520_machine_type(h14) == 7
+            assert _lib.k1520_printer_lamp(h14, 5) == 1               # POW
+            assert _lib.k1520_printer_key(h14, 21, 1) == 1            # Tasten wie am K6313
+            assert _lib.k1520_run(h14, 200_000) > 0
+        finally:
+            _lib.k1520_destroy(h14)
+    assert not _lib.k1520_create_printer(b"k6314", b"v24", b"rom=k6313-33538013")    # ROM eines anderen Grundgeraets
+    assert "k6314" in _lib.k1520_last_init_error().decode()
+    assert not _lib.k1520_create_printer(b"k6313", b"ifss", b"rom=k6313-53538500")   # Abzug laeuft nur an V.24 (WP12)
+    assert "k6313-33538013" in _lib.k1520_last_init_error().decode() and "53538500" in _lib.k1520_last_init_error().decode()
+    assert not _lib.k1520_create_printer(b"k6312", b"v24", None)                      # K6312 gibt es nicht (kein Abzug)
+    assert b"k6312" in _lib.k1520_last_init_error()
 
-    for typ in (1, 2):                                          # K6316: IFSS / V.24 (WP2a)
-        h6 = _lib.k1520_create_printer(typ, b"betriebsart=schneiden,dil=0x8")
+    h = _lib.k1520_create_printer(b"k6311", b"v24", b"dil=0x430")                    # WP10: K6311-Schalter (S2.1, S2.2, S2.7 EIN)
+    assert h, _lib.k1520_last_init_error()
+    _lib.k1520_destroy(K1520Handle(h))
+    assert not _lib.k1520_create_printer(b"k6311", b"v24", b"dil=x")                   # keine Zahl
+    assert not _lib.k1520_create_printer(b"k6311", b"v24", b"schalter_baud=300")      # > 255
+    assert not _lib.k1520_create_printer(b"k6313", b"v24", b"schalter_baud=1")        # nur am K6311
+
+    for modul in (b"ifss", b"v24"):                             # K6316: Schnittstellenmodul IFSS / V.24 (WP2a)
+        h6 = _lib.k1520_create_printer(b"k6316", modul, b"betriebsart=schneiden,dil=0x8")
         assert h6, _lib.k1520_last_init_error()
         try:
             h6 = K1520Handle(h6)
@@ -519,14 +545,15 @@ def test_printer_sd1157_can_be_created_and_runs_its_rom():
         finally:
             _lib.k1520_destroy(h6)
 
-    for typ, konfig, grund in ((1, b"rom=original", b"unbekannt"), (9, None, b"Druckertyp"),
-                               (0, b"schnittstelle=x", b"schnittstelle"), (0, b"vis=1", b"vis")):
-        assert not _lib.k1520_create_printer(typ, konfig)
+    for geraet, interface, konfig, grund in ((b"k6316", b"ifss", b"rom=original", b"unbekannt"), (b"k9999", b"v24", None, b"geraet"),
+                                             (b"sd1157", b"x", None, b"interface"), (b"sd1157", b"v24", b"schnittstelle=x", b"schnittstelle"),
+                                             (b"sd1157", b"v24", b"vis=1", b"vis")):
+        assert not _lib.k1520_create_printer(geraet, interface, konfig)
         assert grund in _lib.k1520_last_init_error()
 
-    emu = K1520Emulator(machine="sd1157")
+    emu = K1520Emulator(machine="printer", geraet="sd1157", interface="ifss")
     try:
-        assert emu.machine == "sd1157"
+        assert emu.machine == "printer"
     finally:
         del emu
 
@@ -541,7 +568,7 @@ def test_printer_sheet_keys_lamps_and_switches_through_the_c_api():
     KEY_PV1, KEY_TEST = 1, 3
     LAMP_ONLINE, LAMP_FEHLER = 0, 1
 
-    handle = _lib.k1520_create_printer(0, None)
+    handle = _lib.k1520_create_printer(b"sd1157", b"ifss", None)
     assert handle, _lib.k1520_last_init_error()
     h = K1520Handle(handle)
     try:
@@ -549,6 +576,9 @@ def test_printer_sheet_keys_lamps_and_switches_through_the_c_api():
         xz, yz, bahnen = c.c_int(), c.c_int(), c.c_int()
         assert _lib.k1520_printer_geometry(h, c.byref(xz), c.byref(yz), c.byref(bahnen)) == 1
         assert (xz.value, yz.value, bahnen.value) == (200, 144, 1)
+        pb, ph, pt = c.c_int(), c.c_int(), c.c_int()
+        assert _lib.k1520_printer_dot(h, c.byref(pb), c.byref(ph), c.byref(pt)) == 1
+        assert (pb.value, ph.value, pt.value) == (2, 1, 2)          # SD 1157: 2 Pixel x 1 Zeile, Nadeln 1/72"
         breite, hoehe = c.c_int(), c.c_int()
         assert _lib.k1520_printer_sheet_size(h, 0, c.byref(breite), c.byref(hoehe)) == 1
         assert breite.value == 3000
@@ -615,6 +645,7 @@ def test_printer_sheet_keys_lamps_and_switches_through_the_c_api():
     hm = K1520Handle(m)
     try:
         assert _lib.k1520_printer_geometry(hm, None, None, None) == 0
+        assert _lib.k1520_printer_dot(hm, None, None, None) == 0
         assert _lib.k1520_printer_sheet_size(hm, 0, None, None) == 0
         assert _lib.k1520_printer_sheet_version(hm, 0) == 0
         assert _lib.k1520_printer_sheet_clear(hm) == 0

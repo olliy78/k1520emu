@@ -6,6 +6,12 @@
  */
 #include <gtest/gtest.h>
 #include <algorithm>
+#include <cmath>
+#include <cstdlib>
+#include <cstring>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
 #include <string>
 #include <vector>
 
@@ -380,4 +386,64 @@ TEST(K6313Esc, NeuePlatine53538500DruckStimmtAbDerZweitenZeileMitDemOrakelUebere
         if (k == 0) EXPECT_NE(m, "") << "Zeile 0 traegt die Fremdpunkte des Anlaufs (Grenze, siehe Merkposten Nr. 37)";
         else EXPECT_EQ(m, "") << "Zeichen " << c;
     }
+}
+
+TEST(K6313Esc, SummerIstInDerTonstreckeZuHoeren)
+{
+    // Entwurf 49 §17: der Pegel von D104 B6 wird mit 48 kHz in Maschinenzeit abgetastet.  BEL = 360 Flanken je 2048 Takte
+    // = 600 Hz fuer 0,3 s; ausserhalb davon Stille (Hochpass: ein ruhender Pegel ergibt 0).
+    Lauf l(konfig("33538013"));
+    l.bereit();
+    const std::string wav = (std::filesystem::temp_directory_path() / "k6313_summer_test.wav").string();
+    ASSERT_TRUE(l.m->audioWavStart(wav));
+    l.fahre(500'000);                      // vorher: Stille
+    l.sende(1, "\x07");
+    l.fahre(1'500'000);
+    l.m->audioWavStop();
+    std::ifstream f(wav, std::ios::binary);
+    std::vector<char> roh((std::istreambuf_iterator<char>(f)), {});
+    f.close();                                     // Windows: eine offene Datei laesst sich nicht loeschen
+    std::error_code fehler;
+    if (!std::getenv("K1520_SUMMER_WAV_BEHALTEN")) std::filesystem::remove(wav, fehler);
+    ASSERT_GT(roh.size(), 44u);
+    // 16-Bit-Stereo nach dem 44-Byte-Kopf.  Je 10-ms-Fenster der Effektivwert des linken Kanals: der Ton dauert 0,3 s und ist
+    // LEISE (Piezo-Klang, Anwenderwunsch 2026-12-21: Spitze unter 0,2 Vollaussteuerung; vorher Rechteck 0,25).
+    const size_t n = (roh.size() - 44) / 4;
+    int laut = 0;
+    double spitze = 0.0;
+    for (size_t i = 0; i + 480 <= n; i += 480) {
+        double q = 0.0;
+        for (size_t k = i; k < i + 480; ++k) {
+            int16_t s;
+            std::memcpy(&s, roh.data() + 44 + 4 * k, 2);
+            q += static_cast<double>(s) * s;
+            spitze = std::max(spitze, std::abs(s) / 32768.0);
+        }
+        if (std::sqrt(q / 480) / 32768.0 > 0.01) ++laut;
+    }
+    EXPECT_NEAR(laut * 0.01, 0.3, 0.04) << "Dauer des Tons in Sekunden";
+    EXPECT_GT(spitze, 0.05) << "zu hoeren";
+    EXPECT_LT(spitze, 0.2) << "leise wie ein kleiner Piezo";
+}
+
+TEST(K6313Tasten, OnOffLineBringtDenDruckerNachDemPapierendeWiederOnline)
+{
+    // Anwenderbefund 2026-12-21: nach Papier heraus/hinein blieb der K6313 offline.  ON/OFF LINE liegt in der Matrix in Spalte 3
+    // Zeile 3 (parallel zu DIL 5-1), nicht in Spalte 1 - dort fragt die Firmware sie nie ab (k6313_ccb.cpp, MATRIX).
+    Lauf l(konfig("33538013"));
+    l.bereit();
+    ASSERT_TRUE(l.st().lampe(1)) << "ON LINE nach dem Netz-Ein";
+    auto taste = [&] { l.st().setTaste(1, true); l.fahre(400'000); l.st().setTaste(1, false); l.fahre(2'500'000); };
+    l.st().setPapierDa(false);
+    l.fahre(10'000'000);
+    EXPECT_FALSE(l.st().lampe(1)) << "Papierende: offline";
+    l.st().setPapierDa(true);
+    l.fahre(2'500'000);
+    EXPECT_FALSE(l.st().lampe(1)) << "Papier wieder da: bleibt offline bis zur Taste";
+    taste();
+    EXPECT_TRUE(l.st().lampe(1)) << "ON/OFF LINE: wieder online";
+    taste();
+    EXPECT_FALSE(l.st().lampe(1)) << "ON/OFF LINE: offline";
+    taste();
+    EXPECT_TRUE(l.st().lampe(1)) << "ON/OFF LINE: online";
 }

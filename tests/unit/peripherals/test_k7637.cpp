@@ -866,21 +866,34 @@ TEST(K7637, PreCommand_NeedsTheSecondByte) {
 }
 
 /**
- * @test K7637/EveryCommandByteIsAcknowledged
- * @brief Die Tastatur quittiert JEDES empfangene Byte mit dem Typcode 0x80.
- * @details Daran haengt die Tastaturerkennung des BIOS und der LED-Handschlag;
- *          ohne die Quittung wartet `lmpout` ewig.
- * @par Pass criterion  Nach zwei Kommandobytes stehen zwei 0x80 im RX.
+ * @test K7637/EachCommandIsAcknowledgedOnceButNotThePrefix
+ * @brief Die Tastatur quittiert jedes KOMMANDO mit dem Typcode 0x80 - Einbytekommandos sofort,
+ *        Zweibytekommandos erst nach dem zweiten Byte; das Vorkommando 55H allein nicht.
+ * @details Daran haengt die Tastaturerkennung des BIOS und der LED-Handschlag (ohne Quittung
+ *          wartet `lmpout` ewig).  Eine Quittung fuer das Vorkommando waere zu viel: das BIOS des
+ *          SCPX 1.7 am A5120 sendet bei Druckerstau `DI; 55H; 55H`, wartet auf EINE Quittung und
+ *          gibt dann die Unterbrechungen frei - die zweite kam als Taste an und PIP brach ab
+ *          (Befund 2026-11-19, Merkposten drucker Nr. 41).
+ * @par Pass criterion  55H 52H -> eine 0x80; 52H -> eine 0x80; 55H allein -> keine.
  */
-TEST(K7637, EveryCommandByteIsAcknowledged) {
+TEST(K7637, EachCommandIsAcknowledgedOnceButNotThePrefix) {
     Z80SIO sio; sio.setIEI(true);
     K7637 kb;   kb.connect(sio, 0);
 
     sendCmd(kb, sio, {0x55, 0x52});
     auto bytes = drainRx(kb, sio);
-    ASSERT_EQ(bytes.size(), 2u);
+    ASSERT_EQ(bytes.size(), 1u);
     EXPECT_EQ(bytes[0], 0x80);
-    EXPECT_EQ(bytes[1], 0x80);
+
+    sendCmd(kb, sio, {0x52});
+    bytes = drainRx(kb, sio);
+    ASSERT_EQ(bytes.size(), 1u);
+    EXPECT_EQ(bytes[0], 0x80);
+
+    sendCmd(kb, sio, {0x55});
+    EXPECT_TRUE(drainRx(kb, sio).empty());
+    sendCmd(kb, sio, {0x55});   // 55H 55H = G04
+    EXPECT_EQ(drainRx(kb, sio).size(), 1u);
 }
 
 // ─── Channel B connectivity ───────────────────────────────────────────────────

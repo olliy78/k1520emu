@@ -265,6 +265,9 @@ class AupWidget(QWidget):
 
     def _ton(self):
         """Kurzer Ton; ohne Tonausgabe nur die optische Anzeige (Tests ersetzen die Methode)."""
+        import os
+        if os.environ.get("K1520_AUDIO", "").strip().lower() == "stumm":   # Tests/CI: nicht im Terminal piepen
+            return
         try:
             QApplication.beep()
         except Exception:

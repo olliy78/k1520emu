@@ -38,6 +38,8 @@ sys.path.insert(0, str(PROJECT_ROOT))
 # Headless-Qt + eigenes Konfigurationsverzeichnis: Tests duerfen die echte
 # ~/.config/k1520emu/config.yaml des Nutzers weder lesen noch ueberschreiben.
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+# Tonausgabe (SOUND-Karte, Drucker-Summer) nie an ein Wirtsgeraet: ein Testlauf piept sonst.
+os.environ.setdefault("K1520_AUDIO", "stumm")
 
 # Git-Umgebung (GIT_DIR, GIT_WORK_TREE, GIT_INDEX_FILE, ...) entfernen: laufen die Tests
 # aus einem Git-Hook (pre-push in einem Worktree), erbten sonst die Wegwerf-Repos der

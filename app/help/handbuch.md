@@ -472,6 +472,25 @@ der üblichen Schreibweise: Datenbits, Parität, Stoppbits — `8N1`, `7E1`, `8O
 (Parität **N** keine, **E** gerade/even, **O** ungerade/odd, **M** mark, **S** space;
 anderthalb Stoppbits als `1.5`). Der Tooltip erklärt das am konkreten Format.
 
+**Monitor** — unten im Block aufklappbar; die Hilfe bei der Fehlersuche, wenn zwischen zwei
+Geräten „nichts ankommt“ oder ein Ausdruck abbricht. Er zeigt mit Maschinenzeit, was an der
+Schnittstelle geschah:
+
+* `→ hinaus` — was das Gerät gesendet hat (Steuerzeichen lesbar: `<CR><LF>`, `<DC3>` = XOFF,
+  `<DC1>` = XON); `✗ verfallen` — gesendet, während nichts verbunden war;
+* `← herein` — was dem Gerät zugestellt wurde;
+* Leitungswechsel (`DTR↓`, `CTS↑`), Verbindung hergestellt/getrennt, Rx/Tx-Loop;
+* „Empfang angehalten“ — das Gerät hat XOFF gesendet bzw. RTS weggenommen — und „wieder frei“;
+* das Format, sobald das Programm im Gerät die Schnittstelle fertig eingestellt hat.
+
+Darüber stehen die Zähler (hinaus, herein, was noch im Puffer liegt). Der Emulator zeichnet
+immer auf (die letzten 8192 Ereignisse); beim Aufklappen erscheint also auch die Vorgeschichte.
+Ein Datenblock beginnt nach einer Pause von mehr als 0,1 s eine neue Zeile — dort steht, wo der
+Strom stockte. *Anhalten* friert die Anzeige ein, *Leeren* räumt sie, *Sichern…* schreibt sie
+in eine Textdatei. Am besten öffnet man den Monitor an **beiden** Enden (Rechner und Drucker):
+kommt am Drucker nichts herein, obwohl der Rechner hinaus meldet, liegt es an der Verbindung;
+meldet der Rechner nichts hinaus, liegt es am Programm im Rechner.
+
 Bei V.24 folgen die **Leitungen als Leuchten**: hinter **Ausgänge →** die Leitungen,
 die der Rechner treibt (RTS, DTR), hinter **Eingänge ←** die, die er empfängt (CTS,
 DSR, DCD). Die Beschriftung nennt die Richtung, nicht den Zustand. **Hellgrün

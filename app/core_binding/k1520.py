@@ -141,6 +141,37 @@ class _GesperrteBibliothek:
 _lib = _GesperrteBibliothek(_lib)
 
 
+def drucker_rastern(bits, stride: int, breite: int, hoehe: int, punkt_breite: int, punkt_hoehe: int,
+                    ox: float, oy: float, sx: float, sy: float, durchmesser: float,
+                    aus, aus_stride: int, aus_breite: int, aus_hoehe: int) -> int:
+    """Blattbits (``bytes``/``bytearray``, Bit 7 links) als runde Punkte in ``aus`` (beschreibbarer Puffer, Deckung
+    0..255) rastern - ``k1520_printer_raster``.  Ohne Kernsperre (zustandslos, arbeitet auf der Kopie) und ohne GIL
+    (ctypes gibt ihn frei): die Emulation rechnet waehrenddessen weiter (Merkposten drucker.md Nr. 49)."""
+    # from_buffer statt Kopie; KEIN ctypes.cast (sein Verweis ueberlebt den Aufruf, das bytearray liesse sich danach
+    # nicht mehr verlaengern: "Existing exports of data").  Die Ansichten werden vor der Rueckkehr freigegeben.
+    if not isinstance(bits, bytearray):
+        bits = bytearray(bits)
+    quelle = (ctypes.c_uint8 * len(bits)).from_buffer(bits) if bits else None
+    ziel = (ctypes.c_uint8 * (aus_stride * aus_hoehe)).from_buffer(aus)
+    try:
+        return int(_lib._roh.k1520_printer_raster(quelle, stride, breite, hoehe, punkt_breite, punkt_hoehe, ox, oy, sx, sy,
+                                                  durchmesser, ziel, aus_stride, aus_breite, aus_hoehe))
+    finally:
+        del quelle, ziel
+
+def drucker_bits(deckung: bytearray, stride: int, breite: int, hoehe: int, schwelle: int = 128) -> bytes:
+    """Deckung -> 1 Bit je Pixel, Zeilen zu ``(breite+7)//8`` Byte, Bit 7 links, 1 = Punkt (``k1520_printer_raster_bits``,
+    ohne Kernsperre)."""
+    zb = (breite + 7) // 8
+    aus = bytearray(zb * hoehe)
+    quelle = (ctypes.c_uint8 * len(deckung)).from_buffer(deckung)
+    ziel = (ctypes.c_uint8 * len(aus)).from_buffer(aus)
+    try:
+        _lib._roh.k1520_printer_raster_bits(quelle, stride, breite, hoehe, schwelle, ziel, zb)
+    finally:
+        del quelle, ziel
+    return bytes(aus)
+
 def kern_sperre():
     """Die Kernsperre als Kontext — mehrere Aufrufe am Stück, ohne dass der
     Emulationsfaden dazwischen rechnet.  Wiedereintrittsfähig."""
@@ -430,9 +461,9 @@ _lib.k1520_create_p8000_terminal.restype = K1520Handle
 #   variante 0 = MC80.30 (alles andere ausser 3/4 → NULL), 3/4 = .21/.22 (konfig muss NULL sein); sonst "spe=1|2"
 _lib.k1520_create_mc80.argtypes = [ctypes.c_int, ctypes.c_char_p]
 _lib.k1520_create_mc80.restype = K1520Handle
-# k1520_create_printer(typ, konfig) -> K1520Handle   (Entwurf 49, WP1)
-#   typ 0 = SD 1157/264 (1/2 = K6316 IFSS/V.24: noch nicht gebaut → NULL); konfig "schnittstelle=ifss|v24" oder NULL
-_lib.k1520_create_printer.argtypes = [ctypes.c_int, ctypes.c_char_p]
+# k1520_create_printer(geraet, interface, konfig) -> K1520Handle   (Entwurf 49 §14, WP12)
+#   geraet "sd1157"|"k6316"|"k6313"|"k6314"|"k6311", interface "v24"|"ifss", konfig "rom=<Schluessel>,dil=..." oder NULL
+_lib.k1520_create_printer.argtypes = [ctypes.c_char_p, ctypes.c_char_p, ctypes.c_char_p]
 _lib.k1520_create_printer.restype = K1520Handle
 
 # Drucker: Blatt, Kopf, Bedienfeld (Entwurf 49, WP3).  Rueckgaben: 1/0 bzw. 0/1/-1 (kein Drucker).
@@ -447,6 +478,8 @@ _lib.k1520_printer_sheet_rows.argtypes = [K1520Handle, ctypes.c_int, ctypes.c_in
 _lib.k1520_printer_sheet_rows.restype = ctypes.c_int
 _lib.k1520_printer_sheet_cuts.argtypes = [K1520Handle, ctypes.c_int, ctypes.POINTER(ctypes.c_int), ctypes.c_int]
 _lib.k1520_printer_sheet_cuts.restype = ctypes.c_int
+_lib.k1520_printer_text.argtypes = [K1520Handle, ctypes.c_int, ctypes.c_char_p, ctypes.c_int]
+_lib.k1520_printer_text.restype = ctypes.c_int
 _lib.k1520_printer_sheet_clear.argtypes = [K1520Handle]
 _lib.k1520_printer_sheet_clear.restype = ctypes.c_int
 _lib.k1520_printer_head.argtypes = [K1520Handle, ctypes.POINTER(ctypes.c_int), ctypes.POINTER(ctypes.c_int),
@@ -455,6 +488,16 @@ _lib.k1520_printer_head.restype = ctypes.c_int
 _lib.k1520_printer_geometry.argtypes = [K1520Handle, ctypes.POINTER(ctypes.c_int), ctypes.POINTER(ctypes.c_int),
                                         ctypes.POINTER(ctypes.c_int)]
 _lib.k1520_printer_geometry.restype = ctypes.c_int
+_lib.k1520_printer_dot.argtypes = [K1520Handle, ctypes.POINTER(ctypes.c_int), ctypes.POINTER(ctypes.c_int),
+                                   ctypes.POINTER(ctypes.c_int)]
+_lib.k1520_printer_dot.restype = ctypes.c_int
+_lib.k1520_printer_raster.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int,
+                                      ctypes.c_double, ctypes.c_double, ctypes.c_double, ctypes.c_double, ctypes.c_double,
+                                      ctypes.c_void_p, ctypes.c_int, ctypes.c_int, ctypes.c_int]
+_lib.k1520_printer_raster.restype = ctypes.c_uint64
+_lib.k1520_printer_raster_bits.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int,
+                                           ctypes.c_void_p, ctypes.c_int]
+_lib.k1520_printer_raster_bits.restype = None
 _lib.k1520_printer_key.argtypes = [K1520Handle, ctypes.c_int, ctypes.c_int]
 _lib.k1520_printer_key.restype = ctypes.c_int
 _lib.k1520_printer_switch.argtypes = [K1520Handle, ctypes.c_int, ctypes.c_int]
@@ -484,17 +527,25 @@ _lib.k1520_printer_rom_info.restype = ctypes.c_char_p
 class DruckerRom:
     """Ein Eintrag des ROM-Katalogs der Drucker (``data/drucker_roms.yaml``), vom Kern gelesen (WP9)."""
     schluessel: str
-    typ: str
+    grundgeraet: str           # sd1157 | k6316 | k6313 | k6314 | k6311
     titel: str
     pgm: str
-    schnittstellen: tuple
+    interfaces: tuple          # Interface-Kassetten, an denen der Abzug laeuft ("v24", "ifss")
     zeichensatz: str
     guete: str
     hinweis: str
-    vorgabe: bool
-    aliases: tuple
+    vorgabe: tuple             # Interfaces, fuer die er die Vorgabe des Grundgeraets ist
+    speicherkassette: str      # Bezeichnung der Speicherkassette (EPROM-Satz + Zusatz-RAM)
+    platine: str
+    ram: str
     herkunft: str
     groesse: int
+
+    def laeuft_an(self, geraet: str, interface: str) -> bool:
+        return self.grundgeraet == geraet and interface in self.interfaces
+
+    def ist_vorgabe(self, interface: str) -> bool:
+        return interface in self.vorgabe
 
 
 def drucker_roms_fehler() -> str:
@@ -517,10 +568,11 @@ def drucker_roms() -> list:
     def liste(t: str) -> tuple:
         return tuple(x for x in t.split(",") if x)
 
-    return [DruckerRom(schluessel=feld(i, 0), typ=feld(i, 1), titel=feld(i, 2), pgm=feld(i, 3),
-                       schnittstellen=liste(feld(i, 4)), zeichensatz=feld(i, 5), guete=feld(i, 6),
-                       hinweis=feld(i, 7), vorgabe=feld(i, 8) == "1", aliases=liste(feld(i, 9)),
-                       herkunft=feld(i, 10), groesse=int(feld(i, 11) or 0)) for i in range(n)]
+    return [DruckerRom(schluessel=feld(i, 0), grundgeraet=feld(i, 1), titel=feld(i, 2), pgm=feld(i, 3),
+                       interfaces=liste(feld(i, 4)), zeichensatz=feld(i, 5), guete=feld(i, 6),
+                       hinweis=feld(i, 7), vorgabe=liste(feld(i, 8)), speicherkassette=feld(i, 9),
+                       herkunft=feld(i, 10), groesse=int(feld(i, 11) or 0), platine=feld(i, 12),
+                       ram=feld(i, 13)) for i in range(n)]
 
 # P8000-Terminals (k1520_term_*; andere Maschinen: 0 / -1 / False)
 _lib.k1520_term_count.argtypes = [K1520Handle]
@@ -1068,7 +1120,7 @@ def _utf8(path) -> bytes:
 # Maschinentypen (K1520MachineType in core/api/k1520_api.h) — Name → Wert.
 MACHINE_TYPES = {"a5120": 0, "a5120-alt": 0, "a5120-kmbg": 0, "prg710": 1, "prg710-1": 1, "k8915": 2, "k8915-g2": 2, "pc1715": 3,
                  "pc1715-k7221": 3, "pc1715w": 3, "p8000": 4, "p8000-terminal": 5,
-                 "mc80": 6, "mc80-21": 6, "mc80-22": 6, "sd1157": 7, "k6316-ifss": 7, "k6316-v24": 7, "k6313": 7, "k6311": 7, "k6313-ifss": 7, "k6311-ifss": 7}
+                 "mc80": 6, "mc80-21": 6, "mc80-22": 6, "printer": 7}
 # (Variante, Bildschirm) fuer k1520_create_pc1715: Variante 0 = PC 1715, 1 = PC 1715W (AP-W3);
 # Bildschirm 0 = K7222 80×24, 1 = K7221 64×16 (am 1715W abgelehnt).
 # AP-6: waehlbare ROM-Fassungen → Parameter von k1520_create_pc1715_ex.
@@ -1149,9 +1201,9 @@ PRG_VARIANTEN = {"prg710": 0, "prg710-1": 1}
 MC80_VARIANTEN = {"mc80": 0, "mc80-21": 3, "mc80-22": 4}
 #: Die Varianten des MC80.2x (Bild 528 × 256, 32 × 8 Zeichen, Tastatur als Matrix, MBI).
 MC80_2X = ("mc80-21", "mc80-22")
-# Druckertyp fuer k1520_create_printer (Entwurf 49): SD 1157/264, K6316 (Modul IFSS bzw. V.24) K6313 (V.24, WP8c), K6311 (V.24, WP8e, Hardware nur aus dem ROM erschlossen)
-# und deren IFSS-Fassungen (WP8g, Typ 5/6).
-DRUCKER_TYPEN = {"sd1157": 0, "k6316-ifss": 1, "k6316-v24": 2, "k6313": 3, "k6311": 4, "k6313-ifss": 5, "k6311-ifss": 6}
+# Drucker (Entwurf 49 §14): Grundgeraet + Interface-Kassette (+ Speicherkassette = rom=); keine Typnummern mehr.
+DRUCKER_GERAETE = ("sd1157", "k6316", "k6313", "k6314", "k6311")
+DRUCKER_INTERFACES = ("v24", "ifss")
 # Tasten, Schalter und Lampen des Druckers (k1520_printer_key/_switch/_lamp, Werte wie in k1520_api.h).
 DRUCKER_TASTE_PV1, DRUCKER_TASTE_PV2, DRUCKER_TASTE_TEST = 1, 2, 3
 DRUCKER_SW_ONLINE, DRUCKER_SW_KOPF, DRUCKER_SW_LPI6, DRUCKER_SW_PAPIER = 0, 1, 2, 3
@@ -1304,6 +1356,24 @@ _lib.k1520_serial_classify_host.argtypes = [ctypes.c_char_p]
 _lib.k1520_serial_classify_host.restype = ctypes.c_int
 
 
+# Monitor (Fehlersuche): Arten und Struktur wie K1520MonArt / K1520SerEreignis
+MON_GESENDET, MON_EMPFANGEN, MON_VERFALLEN, MON_LEITUNGEN, MON_VERBINDUNG, MON_HALT, MON_FORMAT = range(7)
+MON_L_BRK = 0x80
+
+
+class K1520SerEreignis(ctypes.Structure):
+    _fields_ = [("nr", ctypes.c_uint64),
+                ("mikros", ctypes.c_uint64),
+                ("zusatz", ctypes.c_uint32),
+                ("art", ctypes.c_uint8),
+                ("wert", ctypes.c_uint8)]
+
+
+_lib.k1520_serial_monitor.argtypes = [K1520Handle, ctypes.c_int, ctypes.c_uint64,
+                                      ctypes.POINTER(K1520SerEreignis), ctypes.c_int]
+_lib.k1520_serial_monitor.restype = ctypes.c_int
+
+
 def _kuerzen(text: str, n: int) -> bytes:
     """UTF-8, höchstens ``n`` Bytes, nie mitten in einem Zeichen geschnitten."""
     return text.encode("utf-8")[:n].decode("utf-8", "ignore").encode("utf-8")
@@ -1443,7 +1513,8 @@ class K1520Emulator:
                  ausfuehrung: Optional[str] = None, spe=1, pcmc=False, laderom: Optional[str] = None,
                  konfig: Optional[dict] = None, aup: bool = False,
                  aup_sonder: bool = False, gide=None, usb=None, net=None, sound=None,
-                 drucker: Optional[str] = None):
+                 drucker: Optional[str] = None, geraet: Optional[str] = None,
+                 interface: Optional[str] = None):
         """Initialize emulator instance.
 
         Args:
@@ -1455,8 +1526,12 @@ class K1520Emulator:
             machine: ``"a5120"`` (Vorgabe), ``"k8915"``, ``"k8915-g2"`` (K8915 Gen 2), ``"prg710"`` oder
                 ``"prg710-1"``, ``"pc1715"``, ``"pc1715-k7221"`` (PC 1715 mit dem
                 Bildschirm K7221, 64×16), ``"pc1715w"``, ``"mc80"`` (MC80.30) oder
-                ``"mc80-21"``/``"mc80-22"``, ``"sd1157"`` (Drucker SD 1157/264, Entwurf 49 — noch ohne
-                Druckwerk) — siehe :data:`MACHINE_TYPES`.
+                ``"mc80-21"``/``"mc80-22"``, ``"printer"`` (Nadeldrucker, Entwurf 49 — Grundgerät und Interface
+                über ``geraet``/``interface``) — siehe :data:`MACHINE_TYPES`.
+            geraet, interface, drucker: nur ``machine="printer"`` (Entwurf 49 §14) — Grundgerät
+                (:data:`DRUCKER_GERAETE`, Vorgabe ``"sd1157"``), Interface-Kassette
+                (:data:`DRUCKER_INTERFACES`, Vorgabe ``"v24"``) und der Konfigurationstext des Kerns
+                (``"rom=<Schlüssel>,dil=…"``, Speicherkassette = ``rom``).
             zeichensatz: nur PC 1715 — Bestückung der ZG-EPROMs, ``"deutsch"``
                 (S619 + S602, Vorgabe), ``"polnisch"`` oder ``"kyrillisch"``; beim
                 ``"pc1715w"`` ohne Wirkung (der Satz kommt von Diskette).
@@ -1622,9 +1697,10 @@ class K1520Emulator:
             elif machine == "p8000-terminal":
                 teile = [f"{k}={v}" for k, v in (p8000 or {}).items()]
                 handle = _lib.k1520_create_p8000_terminal(",".join(teile).encode("utf-8"))
-            elif machine in DRUCKER_TYPEN:
-                # drucker = Konfigurationstext des Kerns ("schnittstelle=ifss|v24,rom=original|repariert")
-                handle = _lib.k1520_create_printer(DRUCKER_TYPEN[machine],
+            elif machine == "printer":
+                # drucker = Konfigurationstext des Kerns ("rom=<Schluessel>,dil=...")
+                handle = _lib.k1520_create_printer((geraet or "sd1157").encode("ascii"),
+                                                   (interface or "v24").encode("ascii"),
                                                    drucker.encode("ascii") if drucker else None)
             elif machine in MC80_VARIANTEN:
                 # Der MC80.2x kennt keinen Konfigurationstext (k1520_create_mc80 lehnt ihn ab).
@@ -2355,7 +2431,13 @@ class K1520Emulator:
         Returns:
             Actual cycles executed
         """
-        return _lib.k1520_run(self._handle, max_cycles)
+        n = _lib.k1520_run(self._handle, max_cycles)
+        self._gelaufen = getattr(self, "_gelaufen", 0) + n
+        return n
+
+    def gelaufene_takte(self) -> int:
+        """Summe der seit dem Anlegen gerechneten Takte (Maschinenzeit; Ablaeufe wie der Selbsttest des Druckers warten darauf)."""
+        return getattr(self, "_gelaufen", 0)
 
 
     def run_async(self, cycles_per_frame: int = 10000, fps: int = 50):
@@ -3148,6 +3230,13 @@ class K1520Emulator:
             return None
         return (x.value, y.value, b.value)
 
+    def printer_dot(self) -> Optional[tuple]:
+        """Nadelanschlag (Breite in Pixeln, Hoehe in Zeilen, Nadelteilung in Zeilen); ``None`` ohne Drucker."""
+        b, h, t = ctypes.c_int(), ctypes.c_int(), ctypes.c_int()
+        if not _lib.k1520_printer_dot(self._handle, ctypes.byref(b), ctypes.byref(h), ctypes.byref(t)):
+            return None
+        return (b.value, h.value, t.value)
+
     def printer_sheet_size(self, bahn: int = 0) -> Optional[tuple]:
         """(Breite, Hoehe) des Blatts in Pixeln; die Hoehe waechst.  ``None`` ohne Bahn."""
         w, h = ctypes.c_int(), ctypes.c_int()
@@ -3169,7 +3258,10 @@ class K1520Emulator:
         puffer = (ctypes.c_uint8 * (zb * n))()
         got = int(_lib.k1520_printer_sheet_rows(self._handle, bahn, y0, n,
                                                 ctypes.cast(puffer, ctypes.c_void_p), zb * n))
-        return bytes(puffer[:got * zb]) if got > 0 else b""
+        # string_at kopiert in C; ``bytes(puffer[:k])`` ginge ueber eine Python-Liste (K6314: ~5 ms je 100 Zeilen, mit
+        # gehaltenem GIL) - der Emulationsfaden des Druckers stand so lange, Zeichen vom Rechner stauten sich und wurden
+        # nach dem DTR-Abfall von der Firmware verworfen (Merkposten drucker.md Nr. 48).
+        return ctypes.string_at(puffer, got * zb) if got > 0 else b""
 
     def printer_sheet_cuts(self, bahn: int = 0) -> list:
         """Zeilen der Schnitte (K6316, Schneideinrichtung) auf dem Blatt."""
@@ -3179,6 +3271,24 @@ class K1520Emulator:
         puffer = (ctypes.c_int * n)()
         _lib.k1520_printer_sheet_cuts(self._handle, bahn, puffer, n)
         return list(puffer)
+
+    def printer_text(self, bahn: int = 0) -> list:
+        """Gedruckter Text (Entwurf 49 §16): Liste ``(x0, y0, x1, y1, text)`` in Blattpixeln, je Druckvorgang ein Stueck
+        (eine Zeile oder - SD 1157 - ein Zeichen), Text in Leserichtung.  Aus dem Zeichengenerator, nicht aus dem Raster."""
+        for _ in range(4):                       # waechst der Text zwischen Groesse und Abholung, noch einmal
+            n = int(_lib.k1520_printer_text(self._handle, bahn, None, 0))
+            if n <= 0:
+                return []
+            puffer = ctypes.create_string_buffer(n + 256)
+            m = int(_lib.k1520_printer_text(self._handle, bahn, puffer, n + 256))
+            if m <= n + 256:
+                break
+        aus = []
+        for zeile in puffer.raw[:m].decode("utf-8", "replace").split("\n"):
+            teile = zeile.split("\t", 4)
+            if len(teile) == 5:
+                aus.append((int(teile[0]), int(teile[1]), int(teile[2]), int(teile[3]), teile[4]))
+        return aus
 
     def printer_sheet_clear(self) -> bool:
         return bool(_lib.k1520_printer_sheet_clear(self._handle))
@@ -3303,6 +3413,14 @@ class K1520Emulator:
             werte[f] = _txt(v) if isinstance(v, bytes) else v
         return SerialStatus(**werte)
 
+
+    def serial_monitor(self, i: int, ab: int = 0, max_anzahl: int = 8192) -> list:
+        """Monitor-Einträge der Schnittstelle ``i`` ab Nummer ``ab`` (älteste zuerst) als Tupel
+        ``(nr, mikros, art, wert, zusatz)``; ``art`` = ``MON_*``.  Eine Lücke in ``nr`` heißt:
+        vom Ring des Kerns überschrieben."""
+        buf = (K1520SerEreignis * max_anzahl)()
+        n = int(_lib.k1520_serial_monitor(self._handle, i, int(ab), buf, max_anzahl))
+        return [(e.nr, e.mikros, e.art, e.wert, e.zusatz) for e in buf[:n]]
 
     @staticmethod
     def version() -> str:

@@ -14,4 +14,6 @@
 /** @brief Faehrt den SD 1157 und berichtet.  Rueckgabe = Exit-Code: 0 = Stillstand (Firmware wartet
  *  ohne ein neues Paar (Tor, Wert) bei einem Schreibzugriff, d. h. in der Leerlaufschleife) bzw. `--until` erfuellt, 1 = Taktgrenze ohne Stillstand,
  *  2 = `--until` nicht erfuellt. */
-int bootTraceSd1157(const K8915TraceOpts& o, const prnlst::Listing& prn, int k6316 = 0);
+/// @p geraet = Grundgeraet sd1157 | k6316 | k6313 | k6314 | k6311, @p interface = Interface-Kassette v24 | ifss (Entwurf 49 §14, WP12;
+/// beim SD 1157 die Stellung des Schalterblocks).  Eine Kombination, die es nicht gibt, meldet den Grund und liefert 2.
+int bootTraceSd1157(const K8915TraceOpts& o, const prnlst::Listing& prn, const std::string& geraet, const std::string& interface);

@@ -40,11 +40,12 @@ from PySide6.QtCore import QRectF, QSize, QTimer, Qt, Signal
 from PySide6.QtGui import QColor, QPainter, QPen
 from PySide6.QtWidgets import (
     QCheckBox, QComboBox, QFileDialog, QFrame, QHBoxLayout, QLabel, QLineEdit,
-    QPushButton, QSpinBox, QVBoxLayout, QWidget,
+    QPushButton, QSpinBox, QToolButton, QVBoxLayout, QWidget,
 )
 
 from app.core_binding import k1520 as K
 from app.ui.focus import release_focus
+from app.ui.serial_monitor import SerialMonitor
 
 #: Aktualisierung des Docks aus dem Kern (Entwurf §9: ≈ 4 Hz).
 TAKT_MS = 250
@@ -467,6 +468,23 @@ class SerialBlock(QFrame):
         self.meldung.setVisible(False)
         lay.addWidget(self.meldung)
 
+        # Monitor (Fehlersuche): aufklappbar, holt nur, solange er offen ist.
+        self.monitor_knopf = QToolButton()
+        self.monitor_knopf.setText("Monitor")
+        self.monitor_knopf.setCheckable(True)
+        self.monitor_knopf.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
+        self.monitor_knopf.setArrowType(Qt.RightArrow)
+        self.monitor_knopf.setAutoRaise(True)
+        self.monitor_knopf.setToolTip(
+            "Zeigt mit Maschinenzeit, was an dieser Schnittstelle geschah: gesendete und "
+            "empfangene Zeichen, Leitungswechsel, Verbindung, Empfangshalt (XOFF/RTS) und das "
+            "programmierte Format.")
+        lay.addWidget(self.monitor_knopf)
+        self.monitor = SerialMonitor(self.emulator, self.index)
+        self.monitor.setVisible(False)
+        lay.addWidget(self.monitor)
+        self.monitor_knopf.toggled.connect(self._monitor_zeigen)
+
         self.betriebsart.currentIndexChanged.connect(self._betriebsart_gewaehlt)
         self.rolle.currentIndexChanged.connect(self._rolle_gewaehlt)
         self.host.textChanged.connect(self._host_geaendert)
@@ -609,6 +627,12 @@ class SerialBlock(QFrame):
             return "Trennen" if aktiv else "Verbinden"
         return "Beenden" if aktiv else "Starten"
 
+    def _monitor_zeigen(self, an: bool):
+        self.monitor_knopf.setArrowType(Qt.DownArrow if an else Qt.RightArrow)
+        self.monitor.setVisible(an)
+        if an:
+            self.monitor.aktualisieren(self._status)
+
     def aktualisieren(self, status=None):
         """Anzeige aus dem Status des Kerns nachziehen (≈ 4 Hz)."""
         st = status if status is not None else self.emulator.serial_status(self.index)
@@ -683,6 +707,8 @@ class SerialBlock(QFrame):
         self.meldung.setText(text)
         self.meldung.setStyleSheet(f"color: {farbe};")
         self.meldung.setVisible(bool(text))
+        if not self.monitor.isHidden():
+            self.monitor.aktualisieren(st)
 
     def _gegenseite_zeigen(self, st):
         """Baud, Format und Leitungen der Gegenseite (RFC 2217); nichts bekannt ⇒ weg."""
@@ -811,9 +837,12 @@ class SerialWidget(QWidget):
     #: ein leerer Text heisst „Feld ausblenden".
     statuszeile = Signal(str, str, str, str)
 
-    def __init__(self, emulator, parent=None, ports=(), hinweis: str = ""):
+    def __init__(self, emulator, parent=None, ports=(), hinweis: str = "", nur=None):
         super().__init__(parent)
         self.emulator = None
+        #: Namen der Schnittstellen, die es fuer den Anwender gibt (``None`` = alle des Kerns).  Ein Drucker hat je nach
+        #: Variante nur IFSS ODER V.24, der Kern fuehrt aber beide; die anderen werden beendet und nicht gezeigt.
+        self.nur = set(nur) if nur is not None else None
         #: Port-Vorschlaege je Schnittstellenname (``(name, port)``); gelten nur fuer eine Schnittstelle,
         #: die noch auf dem Kernvorgabe-Port steht (eine gespeicherte Wahl ueberschreibt sie danach).
         self.ports = dict(ports)
@@ -850,6 +879,9 @@ class SerialWidget(QWidget):
         for i in range(n):
             info = emulator.serial_info(i)
             if info is None:
+                continue
+            if self.nur is not None and info.name not in self.nur:
+                emulator.serial_stop(i)
                 continue
             vorschlag = self.ports.get(info.name)
             konfig = emulator.serial_config(i)

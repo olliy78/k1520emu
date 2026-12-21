@@ -129,3 +129,53 @@ SIO/PIO-Kassette bei 10–1E, PIO D104 bei 20/22) ist in K6311 und K6313 gleich.
 * Zahlen aus dem Servicehandbuch (nur gescannt) stammen aus OCR; vor der Modellierung am Bild gegenprüfen.
 
 **Berichtigung WP8g (2026-11-14):** die offene Frage „Bedeutung der PE1-Kennung bei IFSS/IFSP“ ist für die K6313-Abzüge beantwortet, soweit das ROM sie trägt: kein Abzug nutzt Kanal-B-Daten (7DH), die „CL/IFSP“-Abzüge laufen über Kanal A wie V.24, PE1 liest an der IFSS-Kassette 0.  Nur `13325212` (K6311) fährt IFSS über Kanal B (7DH/7FH).  Volltext: Merkposten drucker.md Nr. 36.
+
+## 9  K6314 (Breitversion des K6313) — Abzüge und Diff (WP11, 2026-11-22)
+
+Quelle der Abzüge: `doc/EPROMS/K6314/README.md` (21 Dateien von robotron.webhop.net, nur über `https://` erreichbar; MD5, Größe, Kennung je Datei dort).  Werkzeug: `tools/z80_disasm2.py`
+(rekursiver Abstieg) und ein Anweisungs-Diff (Opcode-Folge, 16-Bit-Operanden maskiert, `difflib`).  Marken wie oben: `[E]` gemessen, `[M]` Manual, `[L]` Liste der Website, `[?]` Annahme.
+
+**Ergebnis in vier Sätzen.**
+1. **Das K6314 ist dieselbe Steuerplatine wie das K6313** `[E]`: alle 10-KiB-Abzüge 4.35/4.B8 beginnen mit `DD 21 24 38 31 00 3C …`, haben dieselbe E/A-Landkarte (F8/F4/EC/DC/BC/7C), dieselben
+   Vektorslots, denselben Empfangspuffer `38B0H…3AEEH` und laufen unverändert auf der Karte `K6313Ccb`; auch der 16-KiB-Abzug 4.08 läuft im Plan *lang* (RAM `F000H`, Stapel `F800H`).
+2. **Der Unterschied ist die Zeilenlänge** `[E]`: das Programm 4.35-3-80/08 hat gegen 3.35-3-80/13 nur **29 Blöcke** Unterschied (3167 gegen 3151 Anweisungen, Ähnlichkeit 0,987); alle Byte-Unterschiede im
+   Dateivergleich (8007 Byte ab `00B8H`) sind Adressverschiebung durch eingefügte Befehle, nicht neuer Code.
+3. **Die Breite steht in einer Tabelle** (Unterprogramm `12B5H` im K6313, `1292H` im K6314, Aufruf mit `A` = Zeichen je Zeile, `BC` = Zeilenlänge in Spalten, `E` = Rundungszuschlag):
+
+   | Schrift | K6313 (`1284H`–`12B3H`) | K6314 (`125BH`–`1290H`) | Manual Teil 2 (Datenblatt) |
+   |---|---|---|---|
+   | Pica (10 Z/Z) | `A=50H` (80), `BC=03C0H` (960) | `A=88H` (136), `BC=0660H` (1632), `E=0` | 80 / 136 |
+   | Elite (12 Z/Z) | `A=60H` (96), `BC=05A0H` (1440) | `A=A3H` (163), `BC=0990H` (2448), `E=3` | 96 / 163 |
+   | komprimiert (17 Z/Z) | `A=84H` (132), `BC=0738H` (1848) | `A=E9H` (233), `BC=0CC0H` (3264), `E=2` | 132 / 233 |
+
+   `BC` = Zeichen × Spalten je Zeichen (Pica 12, Elite 15, komprimiert 14) **plus** `E` (163 × 15 + 3 = 2448; 233 × 14 + 2 = 3264) `[E]`; das K6314 addiert `E` zur Zeilenlänge
+   (`12AB…12AEH`: `POP DE / LD D,00H / ADD HL,DE`).  Die Zahlen decken sich mit dem Datenblatt: das Manual führt **137** für komprimiert am K6313 (Druckfehler/Rundung, die Firmware sagt 132) `[M]`.
+4. **Weitere Unterschiede** `[E]`: (a) **Selbsttest**: `LD B,88H` (136 Zeichen je Zeile, Umlauf `21H…7FH`, `CP 80H`) statt des K6313-Umlaufs `21H…7EH` bis `CP 7FH` mit Zeilenumbruch bei 80
+   (Unterprogramm `0409H`/`0405H`); (b) **Anfangszeilenlänge** `04CEH…04D4H`: `LD HL,0660H`, bei gesetztem Merkbit `(IX+41).4` aber `03C0H` — das Bit setzt die Firmware bei **Hexdump**
+   (FORM FEED + LINE FEED vor beim Netz-Ein, `00E6H: CP 06H` → `SET 4,(IX+41)` bei `00F2H`/`00F9H`); im Hexdump druckt das K6314 deshalb wie das K6313 acht Zoll breit (Wächter
+   `K6314.HexdumpBleibtBeimK6314BeiDerAchtZollZeileDesK6313`); (c) **Punktpuffer** `3124H`→`31E4H` (512 Byte, beide Fenster liegen im 3000H-RAM-Fenster der Karte), Zeilen-/Zeigerpuffer
+   `33D2H`→`38B0H` (Sprungverteiler `04A8H`, `0A0CH`, `13E2H`, `1495H` …); (d) zwei Einsprungstellen `JP`→`CALL/RET` (`1B12H`, `1C14H`) und ein weggefallenes Unterprogramm `0E08H`–`0E3BH` (34 Byte,
+   dessen Funktion nicht untersucht ist `[?]`).  Kein einziger Zugriff auf `3400H…37FFH`: die Karte braucht **keinen zusätzlichen RAM**.
+5. **Die Zeichenzellen sind dieselben** `[E]`: die Zelle von `A` (`E1 DF B7 7F …`) liegt bei 2300H + 10 × (Code − 20H) wie im K6313-10-KiB-Abzug; das Orakel `k6313_orakel.h` findet sie selbst.
+
+**Kennungen** `[E]` (ROM-Ende, Reihenfolge `F ZS x nn PS`): alle 21 Abzüge der K6314-Liste tragen die Kennung ihres Dateinamens **bis auf `46539210`** (Kennung `39236511` = **3.65-3-92/11**, ein K6313-Programm,
+80/132 statt 136/233 Spalten); umgekehrt trägt `36539211` im K6313-Satz die Kennung `39246510` = **4.65-3-92/10**, ist also das K6314-Programm.  **Die beiden Dateien sind in der Sammlung vertauscht**
+(oder ihre Etiketten) — das ist die Einordnung von `39246510`, die `doc/EPROMS/K6313/README.md` offen ließ: `36539211.bin` = K6314 (136/233), `46539210.bin` = K6313 (80/132).  Beide sind unverändert
+abgelegt (nicht umbenannt); maßgeblich ist die Kennung (Wächter `K6314.DieKennungenDerAbzuegeStimmenMitDenDateinamen`).
+
+**Welche Abzüge laufen** (Wächter `K6314.*`, `tests/integration/test_k6314.cpp`; Selbsttest und Text Punkt für Punkt gegen den Zeichengenerator im ROM):
+
+| Abzug | Befund |
+|---|---|
+| `43538009`, `43538008`, `43538007`, `43538006`, `43538508`, `43530806`, `4b834000`, `4b834001`, `40835008` | Selbsttest (Kennungszeile + 136-Zeichen-Zeilen) und Text V.24/IFSS gleich dem Orakel |
+| `63538500` | wie `53538500` (K6313, neue Platine): Fremdpunkte in der ersten Zeile (/PC-Polarität, Merkposten Nr. 37 (d)), ab Zeile 2 gleich dem Orakel |
+| `6b834002` | neue Platine, ISO: Kennungszeile und erste Textzeile abweichend (derselbe Grund) — nicht im Katalog |
+| `4b834003` | V.24: nach dem Anbinden ERR; IFSS: ONLINE, aber kein Text — nicht im Katalog `[?]` |
+| `43530809` | Liste: 4. ROM defekt; kommt nie ONLINE (ERR) — nicht im Katalog |
+| `46539209`, `44639112`, `6153a102`, `6153a103` (16 KiB), `36539211` | anderes Programmgeschlecht (Zeichenerzeugung über `(F055H)`, Zeile 137 Zeichen breit): das Orakel passt nicht (1400+ Fehlpunkte je Zeile) — nicht aufgenommen, wie `36539211`/`5c53a001` beim K6313 |
+| `4153a102`, `40835008_1`, `6293a502` (32 KiB), `46539210` (K6313-Programm, s. o.) | nicht aufgenommen; die Karte kennt nur 10 und 16 KiB |
+
+**Mechanik** (nicht aus der Firmware, sondern `[M]` Manual Teil 1, Datenblatt): Traktor 75–410 mm (K6313: 75–265), Rolle 85–375 mm (216), Gerätebreite 520 mm (370), 9 kg (7); beim K6314 verringert **ON/OFF LINE beim
+Netz-Ein** die Papieraustrittsgeschwindigkeit (Manual 1.4.2; im Emulator nicht nachgebildet `[?]`).  Die Wagenendlage steht nicht in der Firmware (kein Anschlagssensor, die Firmware zählt Schritte); das Modell
+nimmt 2800 Halbschritte Wagenweg und 16,25 Zoll Blattbreite an `[?]` (`K6313Ccb::Config::alsK6314`): 136 Pica-Zeichen = 2176 Einheiten ab der Startlage 400.
+

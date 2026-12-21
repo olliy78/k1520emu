@@ -73,6 +73,11 @@ public:
     }
     bool rts() const override { return kanal().rts(); }
     bool dtr() const override { return kanal().dtr(); }
+    // RTS ist hier kein "bereit zum Empfang": das V.24-ROM faehrt im Betrieb WR5 = E8H (RTS aus, 19AFH); mit dem RTS-Halt des Wandlers
+    // kam kein Zeichen mehr an, sobald die Gegenstelle schon beim Hochlauf verbunden war (Anlass 2026-11-15, Waechter K6316V24.*Verbunden*).
+    bool rtsHaeltEmpfang() const override { return false; }
+    bool dtrHaeltEmpfang() const override { return true; }    // DTR = belegt (DTR-Protokoll), Merkposten Nr. 48
+    bool xoffHaeltEmpfang() const override { return true; }   // DC3 = belegt (XON/XOFF), Merkposten Nr. 48
     void setzeEingaenge(bool cts, bool /*dsr*/, bool dcd) override
     {
         if (!v24_) return;   // IFSS: keine Steuerleitungen
@@ -163,7 +168,7 @@ K6316Steuerung::K6316Steuerung(K1520Bus& bus, const Config& cfg)
     anschluesse_[1] = std::make_unique<Anschluss>(*this, true);
     kette_ = {&ctc5_, &ctc10_, &pio12_, &sio_};
 
-    cpu_.readByte     = [this](uint16_t a)            { return bus_.memRead(a); };
+    cpu_.readByte     = [this](uint16_t a)            { druck_.text().gelesen(a); return bus_.memRead(a); };   // Textprotokoll: nur CPU-Lesen
     cpu_.writeByte    = [this](uint16_t a, uint8_t d) { bus_.memWrite(a, d); };
     cpu_.readPort     = [this](uint16_t p)            { return bus_.ioRead(p); };
     cpu_.writePort    = [this](uint16_t p, uint8_t d) { bus_.ioWrite(p, d); };

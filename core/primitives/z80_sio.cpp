@@ -151,6 +151,12 @@ void Z80SIO::Channel::setzeDCD(bool aktiv) {
     extStatusGeaendert();
 }
 
+void Z80SIO::Channel::setzeSYNC(bool aktiv) {
+    if (sync_pin_ == aktiv) return;
+    sync_pin_ = aktiv;
+    extStatusGeaendert();
+}
+
 void Z80SIO::Channel::setzeBreakEmpfang(bool aktiv) {
     if (break_rx_ == aktiv) return;
     break_rx_ = aktiv;
@@ -500,9 +506,18 @@ void Z80SIO::writeControl(Channel& ch, uint8_t data, bool is_b) {
                 // Rx von Kanal A).  Ohne das Beibehalten ginge jeder Tasteninterrupt
                 // ins Leere.  Kein Handbuchzitat im Haus; die Entscheidung stuetzt sich
                 // auf das lauffaehige Gastsystem (wie beim Zeigerbit-Befund AP-4a).
+                // Das Datenregister (zuletzt empfangenes Byte) bleibt ebenfalls stehen: der
+                // Kanalreset setzt Register und FIFO-Zustand zurueck, nicht den Datenpfad.  Beleg
+                // (2026-11-19): der LIST-Treiber des SCPX 1.7 am A5120 (SEPR „I", K631x ISO/IFSS)
+                // setzt den Druckerkanal beim ersten Zeichen zurueck (18H) und liest danach Port 5EH
+                // ohne RR0-Pruefung, bis dort das DC1 steht, das der Drucker beim Einschalten
+                // gesendet hat - ein Drucker im XON/XOFF-Betrieb sendet es nicht noch einmal.  Mit
+                // 00H nach dem Reset hinge jeder Druck.
                 const uint8_t wr2 = ch.wr[2];
                 const bool    sav = ch.status_affects_vector;
+                const uint8_t daten = ch.last_rx;
                 ch.reset();
+                ch.last_rx = daten;
                 ch.wr[2] = wr2;
                 ch.status_affects_vector = sav;
                 if (sav) ch.wr[1] |= 0x04;

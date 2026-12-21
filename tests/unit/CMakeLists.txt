@@ -156,7 +156,7 @@ k1520_add_test(gun_net SRC cards/test_gun_net.cpp LIBS k1520_gun_net k1520_z80 L
 # ── core/peripherals/ ────────────────────────────────────────────────────────
 # MC80.3x-Tastatur auf Zeichenebene (AP M3, doc/mc80/egos.md §3)
 # Druckwerk (Entwurf 49, WP3): Blattmodell, Nadelkopf, Papierweg, geregelter Wagen, Zusammenspiel
-foreach(_dw blattmodell nadelkopf papierweg geregelter_wagen nadeldruckwerk vorsteckbeleg)
+foreach(_dw blattmodell blatt_raster nadelkopf papierweg geregelter_wagen nadeldruckwerk vorsteckbeleg)
     k1520_add_test(druckwerk_${_dw} SRC peripherals/druckwerk/test_${_dw}.cpp LIBS k1520_druckwerk
                    LABELS "${_lbl};fach_drucker")
 endforeach()

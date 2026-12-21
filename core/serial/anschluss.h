@@ -142,6 +142,21 @@ public:
     /// Ausgaenge des Gastes (nur V.24 von Bedeutung); true = aktiv.
     virtual bool rts() const { return false; }
     virtual bool dtr() const { return false; }
+    /// Heisst ein weggenommenes RTS "schick mir nichts" (RTS-Halt des Wandlers, Entwurf 19 §6.4)?  Vorgabe ja.  Die Drucker
+    /// sagen nein: ihre Empfangsbereitschaft ist DTR (DTR-Protokoll) bzw. DC1/DC3, RTS schaltet dort den eigenen Sender
+    /// (K6316 V.24: WR5 = E8H im Betrieb, RTS aus; K6313: Halbduplex 17-2).  Der Wandler gibt RTS trotzdem an die Gegenstelle weiter.
+    virtual bool rtsHaeltEmpfang() const { return true; }
+    /// Heisst ein weggenommenes DTR "schick mir nichts" (DTR-Halt des Wandlers)?  Vorgabe nein.  Die Drucker sagen ja: im
+    /// DTR-Protokoll ist ihr DTR die Belegt-Leitung.  Am Kabel haelt der Rechner dann sofort an; ueber das Netz sind schon
+    /// Zeichen unterwegs bzw. gestaut, wenn der Drucker langsamer als die Wanduhr lief (Oberflaeche, Last) - die stellt der
+    /// Wandler erst wieder zu, wenn DTR zurueckkommt, statt sie in den vollen Firmwarepuffer zu schieben, der sie verwirft
+    /// (Merkposten drucker.md Nr. 48).  Gilt wie der RTS-Halt erst, nachdem der Gast DTR einmal gesetzt hat.
+    virtual bool dtrHaeltEmpfang() const { return false; }
+    /// Haelt ein XOFF (DC3) des Gastes den Empfang an, bis XON (DC1) kommt - auch ohne den Haken "XON/XOFF beachten"?
+    /// Vorgabe nein (ein DC3 kann bei einem Rechner ein gewoehnliches Datenbyte sein).  Die Drucker sagen ja: ihre Sendeseite
+    /// traegt nur Fluss- und Statuszeichen, und im XON/XOFF-Protokoll ist DC3 ihr "belegt" - gestaute Zeichen gingen sonst
+    /// in den vollen Firmwarepuffer und verloren (wie beim DTR-Halt, Merkposten drucker.md Nr. 48).
+    virtual bool xoffHaeltEmpfang() const { return false; }
     /// Eingaenge am STECKER (true = aktiv); die Karte verknuepft sie zu den SIO-Pins.
     virtual void setzeEingaenge(bool /*cts*/, bool /*dsr*/, bool /*dcd*/) {}
 

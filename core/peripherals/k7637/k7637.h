@@ -240,7 +240,10 @@ private:
     static constexpr uint64_t BEEP_CYCLES = 2500000;
 
     /// Ein empfangenes Kommandobyte auswerten (Flankenzaehlung).
-    void applyCommandByte(uint8_t byte);
+    /// @return false nur fuer das Vorkommando 55H (zweites Byte steht aus) - dann keine Quittung.
+    bool applyCommandByte(uint8_t byte);
+    /// Waere @p byte (mit dem bisherigen Zaehlerstand) das Vorkommando 55H?  Dann keine Quittung.
+    bool istVorkommando(uint8_t byte) const;
 
     // ── Serial-transmit timing (keyboard → host) ──────────────────────────
     // One byte at 9600 baud (1 start + 8 data + 1 stop) = 10 bit-times.

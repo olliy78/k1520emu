@@ -1,0 +1,7 @@
+# Drucker = Grundgeraet + Interface-Kassette (Entwurf 49 §14, WP12): boot_trace nimmt --machine <geraet> und --interface v24|ifss
+# und faehrt den K6314 an der IFSS-Kassette bis zur Leerlaufschleife; die JSON-Zusammenfassung nennt beides.
+tool:    boot_trace
+run:     --quiet --json -L /dev/null --machine k6314 --interface ifss
+timeout: 120
+exit:    0
+expect:  "machine":"k6314","interface":"ifss","stall":true

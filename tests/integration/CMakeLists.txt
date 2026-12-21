@@ -545,6 +545,13 @@ k1520_add_test(k6313_esc SRC test_k6313_esc.cpp
                      LABELS "${_lbl};fach_drucker" TIMEOUT 600 DEFS LOG_LEVEL=2
                      "K6313_ABZUG_DIR=\"${CMAKE_SOURCE_DIR}/doc/EPROMS/K6313\"")
 
+# K6314 (Entwurf 49, WP11): Breitversion des K6313 (136 Spalten), ROM 4.35-3-80/08 und Verwandte; Selbsttest und Text gegen das Orakel k6313_orakel.h
+k1520_add_test(k6314 SRC test_k6314.cpp
+                     LIBS k1520_printer k1520_serial k1520_logger
+                     LABELS "${_lbl};fach_drucker" TIMEOUT 600 DEFS LOG_LEVEL=2
+                     "K6314_ABZUG_DIR=\"${CMAKE_SOURCE_DIR}/doc/EPROMS/K6314\""
+                     "K6313_ABZUG_DIR=\"${CMAKE_SOURCE_DIR}/doc/EPROMS/K6313\"")
+
 # K6311 (Entwurf 49, WP8e): Hardware nur aus dem ROM 12128062 erschlossen [?] (kein Plan); Grundlauf, BCH/BDH, Grenzen (Merkposten Nr. 34)
 k1520_add_test(k6311 SRC test_k6311.cpp
                      LIBS k1520_printer k1520_serial k1520_logger
@@ -572,3 +579,8 @@ k1520_add_test(gun_net_system SRC test_gun_net_system.cpp
 k1520_add_test(gide_austausch SRC test_gide_austausch.cpp
                               LIBS k1520_a5120 k1520_k8915 k1520_gide k1520_floppy k1520_fs k1520_logger k1520_testsupport
                               LABELS "${_lbl}" DEFS LOG_LEVEL=2 TIMEOUT 240)
+
+# Textprotokoll der Drucker (Entwurf 49 §16): Text aus den Zugriffen auf den Zeichengenerator, alle Familien
+k1520_add_test(drucker_text SRC test_drucker_text.cpp
+                     LIBS k1520_printer k1520_serial k1520_logger
+                     LABELS "${_lbl};fach_drucker" TIMEOUT 600 DEFS LOG_LEVEL=2)

@@ -68,6 +68,7 @@ class Bedienfeld(QWidget):
         # Tasten: Taster und rastende Schalter
         tg = QGroupBox("Tasten und Schalter")
         gl = QGridLayout(tg)
+        spalten = 3 if len(b.tasten) > 6 else 2         # K6316 (10 Tasten): eine Zeile weniger
         for i, t in enumerate(b.tasten):
             knopf = QPushButton(t.text)
             knopf.setToolTip(t.tipp)
@@ -80,10 +81,10 @@ class Bedienfeld(QWidget):
                 knopf.pressed.connect(lambda k=t.kern_id: self.taste.emit(k, True))
                 knopf.released.connect(lambda k=t.kern_id: self.taste.emit(k, False))
             self._tasten[t.name] = knopf
-            gl.addWidget(knopf, i // 2, i % 2)
+            gl.addWidget(knopf, i // spalten, i % spalten)
         lay.addWidget(tg)
 
-        # Drehschalter Betriebsart und DIL-Schalter (K6316)
+        # Drehschalter Betriebsart (K6316); die DIL-Schalter stehen im Reiter *DIL-Schalter* (dil.py)
         self.betriebsart: Optional[QComboBox] = None
         if b.betriebsarten:
             bg = QGroupBox("Betriebsart")
@@ -98,28 +99,9 @@ class Bedienfeld(QWidget):
                 lambda _i: None if self._laden else self.schalter.emit(b.betriebsart_id, int(self.betriebsart.currentData())))
             bl.addWidget(self.betriebsart)
             lay.addWidget(bg)
-        if b.dil:
-            dg = QGroupBox(b.dil_titel)
-            dl = QGridLayout(dg)
-            for i, t in enumerate(b.dil):
-                knopf = QPushButton(t.text)
-                knopf.setCheckable(True)
-                knopf.setToolTip(t.tipp)
-                knopf.setFocusPolicy(Qt.NoFocus)
-                knopf.toggled.connect(lambda an, k=t.kern_id: None if self._laden else self.schalter.emit(k, an))
-                self._tasten[t.name] = knopf
-                dl.addWidget(knopf, i // 4, i % 4)
-            lay.addWidget(dg)
 
-        # Hinweise (Gastverhalten, nicht wegerklaert)
-        self.hinweise = QLabel()
-        self.hinweise.setWordWrap(True)
-        self.hinweise.setTextFormat(Qt.RichText)
-        text = [f"<b>{t.text}:</b> {t.hinweis}" for t in b.tasten if t.hinweis]
-        if b.stand_hinweis:
-            text.append(b.stand_hinweis)
-        self.hinweise.setText("<small>" + "<br>".join(text) + "</small>")
-        lay.addWidget(self.hinweise)
+        # Die Hinweise je Taste und zum Stand der Nachbildung (typen.py: hinweis/stand_hinweis) stehen im Handbuch, nicht
+        # hier: als Text unter den Tasten machten sie den Kasten so hoch wie die Einstellungen (2026-12-21).
 
         # Warnzeile mit Knopf, wenn ONLINE und Lampe auseinanderlaufen
         self.warnung = QFrame()
@@ -185,13 +167,6 @@ class Bedienfeld(QWidget):
                         k.blockSignals(True)
                         k.setChecked(bool(w))
                         k.blockSignals(False)
-            for t in b.dil:
-                w = emu.printer_switch_get(t.kern_id)
-                k = self._tasten[t.name]
-                if w >= 0 and k.isChecked() != bool(w):
-                    k.blockSignals(True)
-                    k.setChecked(bool(w))
-                    k.blockSignals(False)
             if self.betriebsart is not None:
                 w = emu.printer_switch_get(b.betriebsart_id)
                 i = self.betriebsart.findData(w)

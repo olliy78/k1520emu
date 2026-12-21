@@ -20,6 +20,9 @@ struct NadeldruckParameter {
     int x_je_takt = 2;         ///< Blattpixel je Takt (Raster x = 1/200") — die Flugzeit ist 0,5 Takt, s. u.
     int y_je_zoll = 144;       ///< Blattraster 1/144" [?]
     int pv_schritt_y = 3;      ///< Papierschritt 1/48" = 3 Einheiten [?] hardware.md §10.2
+    /// Nenner des Papierschritts: Papierweg je Schritt = pv_schritt_y / pv_schritt_nenner Einheiten (abgerundet auf ganze Einheiten je
+    /// Lage, die Summe ueber `nenner` Schritte stimmt).  2 = K6311-IFSS-Abzug 13325212 (Papierschritt 1/96", Merkposten drucker.md Nr. 43).
+    int pv_schritt_nenner = 1;
     // ─── Nadeln ──────────────────────────────────────────────────────────────
     int nadel_teilung_y = 2;   ///< [?] Nadelabstand 1/72" = 2 Einheiten (9 Nadeln in 1/8", hardware.md §10.5)
     int nadel1_y = 0;          ///< [?] Lage der Nadel 1 (obere Zeile) zur Papierlage, Einheiten

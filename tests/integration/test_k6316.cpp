@@ -656,3 +656,73 @@ TEST(K6316Beleg, ZuKurzerBelegGibtBelegfehlerUndWirdWiederHinausgefahren)
         EXPECT_EQ(statusAntwort(l), "\x13\x1b[0n\x11");
     }
 }
+
+// ─── V.24: Gegenstelle schon beim Einschalten verbunden (2026-11-15) ──────────────────────────────────────────────────────────────
+// Das V.24-ROM faehrt im Betrieb WR5 = E8H (RTS aus, 19AFH).  Der RTS-Halt des Wandlers ("RTS weg = schick mir nichts") griff, sobald
+// RTS einmal gesetzt war und die Gegenstelle schon beim Hochlauf hing: kein Zeichen kam mehr an.  Beim Drucker heisst Empfangsbereitschaft
+// DTR bzw. DC1/DC3 (`SerialAnschluss::rtsHaeltEmpfang` = false).  S17 = XON/XOFF, S18 = Vollduplex (ohne S18 wartet das ROM vor jedem
+// DC1/DC3 nach gesetztem RTS auf eine CTS-Aenderung, 1984H-1999H - Halbduplex, das ein Rechner am Nullmodem nicht beantwortet).
+TEST(K6316V24, GegenstelleAbEinschaltenVerbundenDruckt)
+{
+    PrinterMachine::Config c;
+    c.typ = Typ::K6316_V24;
+    c.k6316.dil = (1u << 6) | (1u << 7);   // S17 XON/XOFF, S18 Vollduplex
+    auto m = std::make_unique<PrinterMachine>(c);
+    auto& w = m->serialHub()->wandler(1);
+    w.anbinden();                          // schon beim Netz-Ein am Kabel
+    while (m->totalCycles() < 30'000'000) m->run(2000);
+    ASSERT_NE(m->k6316().sioAusgabe(0).find('\x11'), std::string::npos) << "DC1 nach dem Hochlauf";
+    const std::string text = "ZEILE EINS 0123456789\r\nZEILE ZWEI ABCDEFGHIJ\r\n";
+    for (char ch : text) {
+        const uint8_t b = static_cast<uint8_t>(ch);
+        int g = 0;
+        while (w.fernFrei() == 0 && g++ < 1000) m->run(3000);
+        w.fernGib(&b, 1);
+        m->run(3000);
+    }
+    const uint64_t z = m->totalCycles() + 80'000'000;
+    while (m->totalCycles() < z) m->run(5000);
+    EXPECT_EQ(w.sicht().bytes_empfangen, text.size()) << "jedes Zeichen kommt in der SIO an";
+    EXPECT_EQ(baender(m->druck().blatt(0)).size(), 2u);
+}
+
+// ─── XOFF-Halt des Wandlers (2026-12-21, Merkposten drucker.md Nr. 48) ─────────────────────────────────────────────────────────────
+// Der K6316 verwirft nach dem DC3 Zeichen, sobald sein Ringpuffer ueberlaeuft (Nr. 40a: 160 B, DC3 bei < 12 frei).  Stauen sich die
+// Zeichen im Wandler (Drucker langsamer als die Wanduhr), durfte der Wandler sie nach dem DC3 nicht weiter zustellen: der Drucker haelt
+// ihn mit seinem DC3 an (`SerialAnschluss::xoffHaeltEmpfang`), auch ohne den Haken "XON/XOFF beachten".
+TEST(K6316V24, XoffHaltDesWandlersHaeltEinenStauZurueck)
+{
+    PrinterMachine::Config c;
+    c.typ = Typ::K6316_V24;
+    c.k6316.dil = (1u << 6) | (1u << 7);   // S17 XON/XOFF, S18 Vollduplex
+    auto m = std::make_unique<PrinterMachine>(c);
+    auto& w = m->serialHub()->wandler(1);
+    w.anbinden();
+    while (m->totalCycles() < 30'000'000) m->run(2000);
+    std::string text;
+    for (int z = 0; z < 24; ++z) {
+        char puffer[64];
+        snprintf(puffer, sizeof puffer, "ZEILE %02d ABCDEFGHIJKLMNOPQRSTUVWXYZ 0123456789\r\n", z);
+        text += puffer;
+    }
+    size_t pos = 0;
+    bool gestaut = false;
+    for (int g = 0; (pos < text.size() || w.sicht().puffer_empfangen > 0) && g < 400000; ++g) {
+        uint8_t rest[64];
+        while (w.fernNimm(rest, sizeof rest) > 0) {}
+        const size_t frei = w.fernFrei();
+        if (frei > 0) {
+            const size_t k = std::min(frei, text.size() - pos);
+            w.fernGib(reinterpret_cast<const uint8_t*>(text.data() + pos), k);
+            pos += k;
+        }
+        if (w.sicht().xoffHalt && w.sicht().puffer_empfangen > 0) gestaut = true;
+        m->run(3000);
+    }
+    ASSERT_EQ(pos, text.size());
+    EXPECT_TRUE(gestaut) << "der Stau muss nach dem DC3 im Wandler stehen";
+    const uint64_t z = m->totalCycles() + 200'000'000;
+    while (m->totalCycles() < z) m->run(5000);
+    EXPECT_EQ(w.sicht().bytes_empfangen, text.size());
+    EXPECT_EQ(baender(m->druck().blatt(0)).size(), 24u);
+}

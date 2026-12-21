@@ -3,7 +3,7 @@
 K1520 Printer
 =============
 
-Hardware-Emulator der Nadeldrucker der K1520-Familie (SD 1157/264): die Original-Firmware laeuft auf
+Hardware-Emulator der Nadeldrucker aus den Produktlinien K631x und SD 1157: die Original-Firmware laeuft auf
 dem Z80 des Druckers, das Blatt entsteht Punkt fuer Punkt.  Serielle Schnittstelle per Telnet oder
 RFC 2217 wie bei den Rechner-Emulatoren; Ausgabe als PDF oder ueber die Druckfunktion des Systems.
 

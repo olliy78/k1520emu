@@ -111,6 +111,48 @@ def test_stop_kehrt_erst_nach_der_laufenden_scheibe_zurueck(qapp):
     takt.beenden()
 
 
+class SerielleMaschine:
+    """Merkt sich die Scheibengroessen; ``verbunden`` schaltet eine Schnittstelle auf VERBUNDEN."""
+
+    def __init__(self):
+        self.verbunden = False
+        self.scheiben = []
+
+    def run(self, n):
+        self.scheiben.append(n)
+        return n
+
+    def serial_count(self):
+        return 2
+
+    def serial_status(self, i):
+        class S:
+            zustand = B.SER_VERBUNDEN if (self.verbunden and i == 1) else B.SER_LAUSCHT
+        return S()
+
+
+@pytest.mark.parametrize("faktor", [10.0, 0.0])
+def test_verbundene_schnittstelle_begrenzt_die_scheibe_auf_2_ms_maschinenzeit(qapp, faktor):
+    """Merkposten drucker.md Nr. 42: bei 10x rechnete eine Scheibe 20 ms Maschinenzeit; das DC3/DTR eines
+    gekoppelten Druckers kam dann bis zu 20 Zeichen zu spaet an, alle Druckertypen verloren Zeichen."""
+    from app import emulationstakt as E
+    emu = SerielleMaschine()
+    takt = Emulationstakt(lambda: emu, HZ)
+    takt.set_tempo(HZ, faktor)
+    takt.start()
+    _schleife(0.15)
+    ohne = max(emu.scheiben)
+    emu.verbunden = True
+    _schleife(E.SERIELL_PRUEFEN_S + 0.15)
+    emu.scheiben.clear()
+    _schleife(0.1)
+    mit = max(emu.scheiben)
+    takt.beenden()
+    grenze = int(HZ * E.SCHEIBE_SERIELL_S)
+    assert ohne > grenze, "ohne Verbindung bleibt die grosse Scheibe (kein Tempoverlust)"
+    assert mit <= grenze, f"mit Verbindung hoechstens 2 ms Maschinenzeit, war {mit} Takte"
+
+
 def test_eine_ausnahme_im_lauf_haelt_an_und_wird_gemeldet(qapp):
     class Kaputt:
         def run(self, n):
