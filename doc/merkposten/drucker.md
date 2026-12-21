@@ -464,3 +464,12 @@ Grundgerät/Interface/Speicherkassette Nr. 45, Debugwerkzeuge Nr. 46, Tempo Nr. 
     `audio_stop`.  `k1520_printer` linkt dafuer `k1520_sound_k1520`/`k1520_audio`.  Tests laufen mit `K1520_AUDIO=stumm` (conftest).
     Waechter `K6313Esc.SummerIstInDerTonstreckeZuHoeren` (360 Flanken, 0,3 s), `test_v24_vorgabe_9600_8n1_dtr_in_statuszeile_und_beim_zuruecksetzen`.
     **Offen:** Summer an SD 1157, K6316, K6311 (nicht erschlossen).
+54. **K6313/K6314: ON/OFF LINE lag in der falschen Matrixzelle (2026-12-21, Anwenderbefund "nach Papier heraus/hinein nicht wieder online").**
+    Die Taste sass in Spalte 1 Zeile 3 - die fragt die Firmware nie ab; die Taste war also schon immer wirkungslos (online -> offline ging nur ueber
+    das Papierende).  Belegt im ROM 33538013 [F]: die Hauptschleife prueft online Spalte 3 auf Zeile 2 = 1 / Zeile 3 = 0 (018CH, sonst Offline-Folge
+    025AH), 02AFH wartet auf Zeile 3 = 0, offline waehlt 0331H Spalte 3 (60H) und geht bei Zeile 2 UND 3 = 1 wieder online (033AH-034AH).  Spalte =
+    Waehlcode >> 5.  Spalte 3 Zeile 3 ist zugleich DIL 5-1 ("Haubenkontakt, darf nicht betaetigt werden") - beide liegen parallel
+    (`K6313Ccb::zeilen`), ein geschlossener 5-1 ist eine dauernd gedrueckte Taste.  Gegengeprueft: K6313/K6314 V.24 und IFSS kommen nach
+    Papierende per Taste online und schalten hin und her; K6316 (S1) und K6311 schalten richtig, brauchen nach dem Umschalten aber knapp 1 s,
+    bevor die Firmware die Taste wieder abfragt (Wagenfahrt; Geraeteverhalten).  SD 1157: die Lampe folgt dem Einschaltzustand (Nr. 10).
+    Waechter `K6313Tasten.OnOffLineBringtDenDruckerNachDemPapierendeWiederOnline`, `K6313Ccb.Tastenmatrix*`.

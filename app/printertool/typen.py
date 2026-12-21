@@ -273,7 +273,7 @@ K6316_V24 = _k6316("K6316 (V.24)", "v24", ("IFSS", "V.24"))
 # Beschriftung: Handbuch/Servicehandbuch (hardware.md §5.1).  Hinter dem Text steht, wie sicher die ZELLE der Matrix ist:
 # [F] = aus der Firmware abgelesen (Auswertung im ROM), [?] = aus dem Muster der Matrix geschlossen, nicht belegt.
 _K6313_DIL_TEXT = {
-    (5, 1): "5-1 Haubenkontakt: muss OFF bleiben (Service).  Zelle [?].",
+    (5, 1): "5-1 Haubenkontakt: muss OFF bleiben (Service).  Liegt parallel zur Taste ON/OFF LINE (Spalte 3 Zeile 3) [F]: ON wirkt wie eine dauernd gedrueckte Taste.",
     (5, 2): "5-2 nicht benutzt.  Die Firmware verlangt beim Einschalten 5-2 = ON, 5-1 = OFF (Zeile 2/3 der Spalte 3, ROM 018CH) [?: Zelle aus dem Muster].",
     (6, 1): "6-1 Papierendekontakt: OFF wirksam, ON nicht wirksam [F].",
     (6, 2): "6-2 Summer: OFF wirksam, ON nicht wirksam.  Zelle [?]; zu hoeren ueber Drucker ▸ Summer hoerbar.",
@@ -347,8 +347,8 @@ _K6313_DIL_VORGABE = (1 << 1) | (1 << ((13 - 5) * 2 + 1))
 
 _K6313_BASIS = dict(
     tasten=(
-        Taste("t1", "ON/OFF LINE", "Taste ON/OFF LINE: schaltet zwischen ON LINE und OFF LINE um (LED ON LINE).  Zeile 4 der Tastenspalte [?]; "
-              "ON/OFF LINE loescht LON (ROM 02B6H) [F].", "taster", 21),
+        Taste("t1", "ON/OFF LINE", "Taste ON/OFF LINE: schaltet zwischen ON LINE und OFF LINE um (LED ON LINE), auch nach dem Papierende wieder online.  "
+              "Matrix Spalte 3 Zeile 3, parallel zu DIL 5-1 (ROM 018CH/02AFH/0331H) [F].  Nach dem Umschalten etwa 1 s warten.", "taster", 21),
         Taste("t2", "LF \u25B2", "Taste LINE FEED vorwaerts (gehalten: Dauervorschub).  Zeile 2 der Tastenspalte [?].  Beim Netz-Ein gehalten: "
               "Selbsttest mit Kennungszeile (LF vorwaerts beim Netz-Ein gehalten, am ROM belegt).  Zusammen mit FF beim Netz-Ein gehalten: "
               "Hexdump (jedes empfangene Byte als Hexzahl, Handbuch 1.4.5).", "taster", 22),

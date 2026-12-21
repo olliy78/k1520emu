@@ -423,3 +423,25 @@ TEST(K6313Esc, SummerIstInDerTonstreckeZuHoeren)
     EXPECT_GT(spitze, 0.05) << "zu hoeren";
     EXPECT_LT(spitze, 0.2) << "leise wie ein kleiner Piezo";
 }
+
+TEST(K6313Tasten, OnOffLineBringtDenDruckerNachDemPapierendeWiederOnline)
+{
+    // Anwenderbefund 2026-12-21: nach Papier heraus/hinein blieb der K6313 offline.  ON/OFF LINE liegt in der Matrix in Spalte 3
+    // Zeile 3 (parallel zu DIL 5-1), nicht in Spalte 1 - dort fragt die Firmware sie nie ab (k6313_ccb.cpp, MATRIX).
+    Lauf l(konfig("33538013"));
+    l.bereit();
+    ASSERT_TRUE(l.st().lampe(1)) << "ON LINE nach dem Netz-Ein";
+    auto taste = [&] { l.st().setTaste(1, true); l.fahre(400'000); l.st().setTaste(1, false); l.fahre(2'500'000); };
+    l.st().setPapierDa(false);
+    l.fahre(10'000'000);
+    EXPECT_FALSE(l.st().lampe(1)) << "Papierende: offline";
+    l.st().setPapierDa(true);
+    l.fahre(2'500'000);
+    EXPECT_FALSE(l.st().lampe(1)) << "Papier wieder da: bleibt offline bis zur Taste";
+    taste();
+    EXPECT_TRUE(l.st().lampe(1)) << "ON/OFF LINE: wieder online";
+    taste();
+    EXPECT_FALSE(l.st().lampe(1)) << "ON/OFF LINE: offline";
+    taste();
+    EXPECT_TRUE(l.st().lampe(1)) << "ON/OFF LINE: online";
+}

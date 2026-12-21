@@ -36,14 +36,18 @@ constexpr int D(int paar, int n) { return K6313Ccb::dilIndex(paar, n); }
 // Aus dem Muster (je Spalte zwei Paare, zuerst -2, dann -1) und dem Ausschluss belegt, aber ohne eigenen Beleg [?]:
 //   5-1/5-2 (Spalte 3, Zeile 3/2; die Normalstellung 018CH liest Zeile 2 = 1, Zeile 3 = 0), 6-2 (Spalte 6 Zeile 0, Summer 055CH),
 //   7-1/7-2 (Spalte 6 Zeile 3/2), 10-1/10-2 (Spalte 0 Zeile 1/0), 13-2 (Spalte 2 Zeile 2).
-// Spalte 1: Tasten.  Zeile 0..2 liest die Firmware beim Einschalten als Einschalttasten (00D5H-00E6H); Zeile 3 = ON/OFF LINE
-// (02AFH-02B6H loescht LON).  Welche der Zeilen 0/1/2 LF zurueck / LF vor / FF ist, folgt aus dem Verhalten (0300H: Zeile 0 ruft
+// Spalte 1: Tasten.  Zeile 0..2 liest die Firmware beim Einschalten als Einschalttasten (00D5H-00E6H).
+// ON/OFF LINE liegt NICHT in Spalte 1, sondern in Spalte 3 Zeile 3, parallel zu DIL 5-1 (berichtigt 2026-12-21, Anwenderbefund "kommt nicht
+// wieder online") [F]: online prueft die Hauptschleife 018CH Spalte 3 auf Zeile 2 = 1 / Zeile 3 = 0 (sonst Offline-Folge 025AH), 02AFH wartet auf
+// Zeile 3 = 0 (Taste los), offline waehlt 0331H Spalte 3 (60H) und geht bei Zeile 2 UND 3 = 1 wieder online (033AH-034AH, 035CH: Taste los).
+// Spalte 1 Zeile 3 fragt die Firmware nie ab - dort lag die Taste bis dahin und war wirkungslos.  Ein geschlossener 5-1 ist damit eine
+// dauernd gedrueckte ON/OFF-LINE-Taste ("darf nicht betaetigt werden").  Welche der Zeilen 0/1/2 LF zurueck / LF vor / FF ist, folgt aus dem Verhalten (0300H: Zeile 0 ruft
 // 0B09H = Zeilenvorschub rueckwaerts, 02D0H: Zeile 1 = dauernder Vorschub, 0318H: Zeile 2 -> 09F5H = Formularvorschub) [?].
 constexpr int8_t MX_LEER = 0x7F;
 struct MatrixZeile { int8_t z[4]; };
 constexpr MatrixZeile MATRIX[8] = {
     /* 0 */ {{(int8_t)D(10, 2), (int8_t)D(10, 1), (int8_t)D(11, 2), (int8_t)D(11, 1)}},
-    /* 1 */ {{-3 /* LF zurueck */, -2 /* LF vor */, -4 /* FF */, -1 /* ON/OFF LINE */}},
+    /* 1 */ {{-3 /* LF zurueck */, -2 /* LF vor */, -4 /* FF */, MX_LEER}},
     /* 2 */ {{(int8_t)D(12, 2), (int8_t)D(12, 1), (int8_t)D(13, 2), (int8_t)D(13, 1)}},
     /* 3 */ {{(int8_t)D(18, 2), (int8_t)D(18, 1), (int8_t)D(5, 2), (int8_t)D(5, 1)}},
     /* 4 */ {{(int8_t)D(16, 2), (int8_t)D(16, 1), (int8_t)D(17, 2), (int8_t)D(17, 1)}},
@@ -277,6 +281,7 @@ uint8_t K6313Ccb::zeilen() const
         bool zu = false;
         if (e >= 0) zu = (dil_ >> e) & 1;
         else if (e >= -4) zu = taste_[-e - 1];
+        if (sp == 3 && z == 3 && taste_[0]) zu = true;   // ON/OFF LINE parallel zu DIL 5-1 (siehe MATRIX)
         if (zu) r |= static_cast<uint8_t>(1u << z);
     }
     return r;
