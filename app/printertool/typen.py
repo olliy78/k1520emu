@@ -460,7 +460,7 @@ _K6311_BASIS = dict(
     hat_online_schalter=False,
     dil_basis=0, dil_anzahl=0,
     selbsttest="offline_taste", selbsttest_tasten=(21, 22),              # ON/OFF LINE, dann TEST (Handbuch 4.1.2)
-    stand_hinweis="<b>Hardware erschlossen [?]:</b> zum K6311 gibt es keinen Schaltplan; die Belegung von Wagen, Papiermotor, Nadeln, Tasten und "
+    stand_hinweis="<b>Hardware aus dem ROM erschlossen:</b> zum K6311 gibt es keinen Schaltplan; die Belegung von Wagen, Papiermotor, Nadeln, Tasten und "
                   "Lampen ist aus dem ROM abgelesen.  Das Druckbild (Text ueber V.24, Selbsttest) stimmt Punkt fuer Punkt mit dem Zeichengenerator im ROM "
                   "ueberein.  Nicht nachgebildet: Centronics, Summer; Fettdruck/Unterstreichen sind nicht gegen ein Orakel geprueft.",
 )
@@ -471,7 +471,12 @@ K6311 = Typbeschreibung(geraet="k6311", titel="K6311 (V.24)", interface="v24",
 #: KEINE DIL-Schalter (nachgeprueft 2026-12-21): das Manual (Abschn. 7.5) nennt fuer das IFSS-Modul feste Werte - 9600 Bd, 7 Bit, ungerade Paritaet,
 #: 1 Stoppbit - und keine Schalter (die gibt es nur am V.24-Modul, Abschn. 7.3); der Abzug liest BCH/BDH nie (weder IN A,(n) noch IN r,(C)) und
 #: schreibt WR4 = 45H fest.  Ein DTR-Protokoll gibt es an der Stromschleife nicht: Fluss nur ueber DC1/DC3 bzw. DC4.
-K6311_IFSS = Typbeschreibung(geraet="k6311", titel="K6311 (IFSS)", interface="ifss", **_K6311_BASIS)
+K6311_IFSS = Typbeschreibung(geraet="k6311", titel="K6311 (IFSS)", interface="ifss",
+                             **{**_K6311_BASIS, "dil_hinweis":
+                                "Das IFSS-Modul des K6311 hat keine DIL-Schalter.  Die Schnittstelle ist fest eingestellt "
+                                "(Manual Abschn. 7.5):<br><br><b>9600 Baud, 7 Datenbits, ungerade Parität, 1 Stoppbit (7O1)</b><br><br>"
+                                "Flusssteuerung nur über DC1/DC3 (nach einem Fehler DC4); Steuerleitungen wie DTR gibt es an der "
+                                "Stromschleife nicht."})
 
 
 @dataclass(frozen=True)

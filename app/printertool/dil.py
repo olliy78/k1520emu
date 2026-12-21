@@ -1,4 +1,4 @@
-"""Reiter *DIL-Schalter* der Einstellungen (K6313, K6316).
+"""Reiter *DIL-Schalter* der Einstellungen (K6313, K6314, K6316, K6311; am K6311 IFSS nur ein Text mit den festen Werten).
 
 Gebaut aus ``Typbeschreibung.dil_belegung`` (``typen.py``): ein Einzelschalter wird zur Zeile
 ``6-1 [x] Papierendekontakt  OFF: wirksam, ON: nicht wirksam`` (Haken = ON), eine Gruppe
@@ -39,11 +39,12 @@ class DilEinstellungen(QWidget):
         innen = QWidget()
         lay = QVBoxLayout(innen)
 
-        kopf = QLabel("Haken = ON.  Am Gerät stellt man die Schalter bei ausgeschaltetem Netz um; ein Neustart "
+        kopf = QLabel("" if not beschreibung.dil_belegung else "Haken = ON.  Am Gerät stellt man die Schalter bei ausgeschaltetem Netz um; ein Neustart "
                       "(Netz aus/ein) übernimmt auch die, die die Firmware nur beim Einschalten liest.")
         kopf.setWordWrap(True)
         kopf.setStyleSheet("color: gray;")
-        lay.addWidget(kopf)
+        if beschreibung.dil_belegung:             # ohne Schalter (K6311 IFSS) nur der Hinweis mit den festen Werten
+            lay.addWidget(kopf)
 
         gitter = QGridLayout()
         gitter.setColumnStretch(2, 1)
@@ -85,7 +86,8 @@ class DilEinstellungen(QWidget):
         if beschreibung.dil_hinweis:
             h = QLabel(beschreibung.dil_hinweis)
             h.setWordWrap(True)
-            h.setStyleSheet("color: gray;")
+            if beschreibung.dil_belegung:
+                h.setStyleSheet("color: gray;")
             lay.addWidget(h)
         lay.addStretch()
         flaeche.setWidget(innen)                 # erst gefuellt einsetzen: Rollbereich rechnet die Hoehe sofort

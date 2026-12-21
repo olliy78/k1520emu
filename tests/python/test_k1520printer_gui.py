@@ -920,6 +920,10 @@ def test_filterregel_der_oberflaeche_geraet_interface_speicherkassette(fenster, 
     assert schluessel == ["k6311-12128062", "k6311-12128062_1"] and e.rom.currentData() == "k6311-12128062"
     waehle(fenster, "k6311", "ifss")
     assert [e.rom.itemData(i) for i in range(e.rom.count())] == ["k6311-13325212"] and fenster._rom == "k6311-13325212"
+    # IFSS-Modul ohne Schalter: Reiter DIL-Schalter trotzdem da, nur mit den festen Werten (2026-12-21)
+    assert fenster.reiter.isTabVisible(fenster.reiter.indexOf(fenster.einst_dil))
+    assert not fenster.einst_dil._boxen and not fenster.einst_dil._gruppen
+    assert "7O1" in fenster.beschreibung.dil_hinweis and "DTR" in fenster.beschreibung.dil_hinweis
     waehle(fenster, "k6313", "v24")
     v24 = [e.rom.itemData(i) for i in range(e.rom.count())]
     assert "k6313-53538500" in v24 and e.rom.currentData() == "k6313-33538013"

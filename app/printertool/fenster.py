@@ -33,7 +33,7 @@ from PySide6.QtPrintSupport import QPrintDialog, QPrinter
 from PySide6.QtWidgets import (
     QApplication,
     QComboBox, QDockWidget, QFileDialog, QFormLayout, QGridLayout, QHBoxLayout, QLabel, QMainWindow, QMessageBox,
-    QPushButton, QScrollBar, QSizePolicy, QSpinBox, QTabWidget, QToolBar, QVBoxLayout, QWidget,
+    QPushButton, QScrollBar, QSpinBox, QTabWidget, QToolBar, QVBoxLayout, QWidget,
 )
 
 from app import paths
@@ -200,9 +200,6 @@ class DruckerEinstellungen(QWidget):
                                   "Schalterblock (PIO 3 A.0), beim K6316 das Schnittstellenmodul.  Der Wechsel startet "
                                   "den Drucker neu.")
         form.addRow("Interface-Kassette:", self.interface)
-        self.interface_text = QLabel()
-        self.interface_text.setWordWrap(True)
-        form.addRow(self.interface_text)
 
         # Speicherkassette (EPROM-Satz + Zusatz-RAM): nur die Saetze, die zu Grundgeraet UND Interface passen; immer sichtbar.
         self.rom = QComboBox()
@@ -225,19 +222,17 @@ class DruckerEinstellungen(QWidget):
         self.seite = QComboBox()
         for z in konfig.FORMULARLAENGEN_ZOLL:
             self.seite.addItem(f"{z} Zoll", z)
-        self.seite.setToolTip("Schalter BCH.5..4 des SD 1157: wie weit der Formularvorschub (FF) der Firmware fährt.")
+        self.seite.setToolTip("Schalter BCH.5..4 des SD 1157: wie weit der Formularvorschub (FF) der Firmware fährt.  Die "
+                              "Seitenhöhe im Bild, im PDF und im Ausdruck ist die des Papiers.")
         self.seite_label = QLabel("Formularlänge:")
         form.addRow(self.seite_label, self.seite)
-        self.seite_text = QLabel("Die Seitenhöhe im Bild, im PDF und im Ausdruck ist die des Papiers.  Die Formularlänge "
-                                 "sagt nur der Firmware des SD 1157, wie weit der Formularvorschub (FF) fährt.")
-        self.seite_text.setWordWrap(True)
-        form.addRow(self.seite_text)
 
-        lay.addStretch()
-
-        for text in (self.rom_text, self.interface_text, self.seite_text):
-            text.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.MinimumExpanding)
-            text.setStyleSheet("color: gray;")
+        # Kompakt (2026-12-21): Zeilen dicht untereinander, der Rest des Kastens bleibt unten frei.  Die Hinweiszeile darf
+        # NICHT dehnbar sein (vorher MinimumExpanding: sie schluckte die freie Hoehe und zog die Felder auseinander).
+        form.setVerticalSpacing(4)
+        form.setFieldGrowthPolicy(QFormLayout.AllNonFixedFieldsGrow)
+        lay.addStretch(1)
+        self.rom_text.setStyleSheet("color: gray;")
         for feld in (self.geraet, self.interface, self.rom, self.tempo, self.papier, self.seite):
             schmal(feld)
 
@@ -258,8 +253,6 @@ class DruckerEinstellungen(QWidget):
             self.interface.addItem(a, k)
         self.interface.setCurrentIndex(max(0, self.interface.findData(gewaehlt)))
         self.interface.blockSignals(False)
-        self.interface_text.setText("Schalterblock am Drucker: IFSS (Stromschleife/20 mA) oder V.24." if sd1157
-                                    else "Steckbare Interface-Kassette (IFSS: Stromschleife/20 mA, V.24).")
 
     def rom_anbieten(self, eintraege, gewaehlt: str, interface: str) -> None:
         """Die Speicherkassetten, die zu Grundgeraet UND Interface passen; die Vorgabe der Kombination ist markiert."""
@@ -608,7 +601,8 @@ class PrinterWindow(QMainWindow):
             alt.deleteLater()
         if hasattr(self, "einst_dil"):
             # Typen ohne DIL-Schalter (SD 1157, K6311) zeigen den Reiter nicht
-            self.reiter.setTabVisible(self.reiter.indexOf(self.einst_dil), bool(self.beschreibung.dil_belegung))
+            self.reiter.setTabVisible(self.reiter.indexOf(self.einst_dil),
+                                      bool(self.beschreibung.dil_belegung or self.beschreibung.dil_hinweis))
             self.einst_dil.aktualisieren(self.emu)
         e = self.einst_drucker
         e.geraet.blockSignals(True)
@@ -696,7 +690,7 @@ class PrinterWindow(QMainWindow):
         e.papier.setEnabled(len(self.papier.formate) > 1)
         e.papier.blockSignals(False)
         sd = self._geraet == "sd1157"
-        for w in (e.seite_label, e.seite, e.seite_text):
+        for w in (e.seite_label, e.seite):
             w.setVisible(sd)
 
     def _papier_gewaehlt(self, _=None) -> None:
