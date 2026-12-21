@@ -29,7 +29,8 @@ from app.core_binding import k1520 as K
 
 AKTIV = (K.SER_VERBINDET, K.SER_LAUSCHT, K.SER_VERBUNDEN)
 
-ARTEN = ((K.SER_TELNET, "Telnet"), (K.SER_RFC2217, "RFC 2217"), (K.SER_DATEI, "Datei"))
+ARTEN = ((K.SER_TELNET, "Telnet"), (K.SER_RFC2217, "RFC 2217"), (K.SER_DATEI, "Datei"),
+         (K.SER_RAW, "Raw-TCP"))
 ROLLEN = ((K.SER_CLIENT, "Client — verbindet sich mit dem Rechner"),
           (K.SER_SERVER, "Server — wartet auf den Rechner"))
 

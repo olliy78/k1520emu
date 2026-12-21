@@ -56,7 +56,10 @@ AKTIV = (K.SER_VERBINDET, K.SER_LAUSCHT, K.SER_VERBUNDEN)
 #: Anzeigenamen und Konfigurationswoerter der Aufzaehlungen.
 BETRIEBSARTEN = ((K.SER_TELNET, "Telnet", "telnet"),
                  (K.SER_RFC2217, "RFC2217", "rfc2217"),
-                 (K.SER_DATEI, "Datei", "datei"))
+                 (K.SER_DATEI, "Datei", "datei"),
+                 # Raw-TCP: blanker Socket ohne Telnet (FFH wird nicht verdoppelt) — wie ein
+                 # Seriell-Netz-Wandler im Raw-Modus am echten Geraet.
+                 (K.SER_RAW, "Raw-TCP", "raw"))
 ROLLEN = ((K.SER_SERVER, "Server", "server"), (K.SER_CLIENT, "Client", "client"))
 
 #: Farben des Zustandspunkts: grau aus, gelb lauscht/verbindet, gruen verbunden, rot Fehler.
@@ -438,7 +441,7 @@ class SerialBlock(QFrame):
             (TITEL_EINGAENGE, TIPP_EINGAENGE,
              [(n, b, "Eingang: vom Rechner empfangen") for n, b in GAST_EINGAENGE])))
         z4.addWidget(self.leitungen_reihe)
-        self.leitungen_hinweis = QLabel("(bei Telnet nicht übertragen)")
+        self.leitungen_hinweis = QLabel("(bei Telnet/Raw-TCP nicht übertragen)")
         self.leitungen_hinweis.setStyleSheet("color: #8a8a8a;")
         z4.addWidget(self.leitungen_hinweis)
         self.leitungen.setVisible(bool(info.v24))
@@ -691,7 +694,7 @@ class SerialBlock(QFrame):
         if self.info.v24:
             self.leitungen_reihe.setze({"RTS": st.rts, "DTR": st.dtr, "CTS": st.cts,
                                         "DSR": st.dsr, "DCD": st.dcd})
-            self.leitungen_hinweis.setVisible(k.betriebsart == K.SER_TELNET)
+            self.leitungen_hinweis.setVisible(k.betriebsart in (K.SER_TELNET, K.SER_RAW))
         self._gegenseite_zeigen(st)
         # Meldungszeile: der Kern zuerst, dann unser Hinweis, dann der Loop-Hinweis.
         text, farbe = st.meldung, FARBE_WARNUNG

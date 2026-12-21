@@ -39,6 +39,7 @@ from app.ui.screen_widget import ScreenWidget
 from app.ui.settings_widget import SettingsWidget
 from app.ui.drive_widget import DriveWidget
 from app import instanz
+from app.klingel import Klingel
 from app.ui import k7673_layout
 from app.ui.platten_widget import PlattenGruppe
 from app.ui.serial_widget import SerialWidget
@@ -161,6 +162,7 @@ class MainWindow(QMainWindow):
         self._sound_fehler = ""
         self._lautstaerke = sound.LAUTSTAERKE_VORGABE
         self._ton_stumm = False
+        self._klingel = Klingel()
         self._wav_aktiv = False
         # AUP 062-8531 (Entwurf 33 N10e): Option, Vorgabe aus; Sonderschnittstelle und die
         # Annahme zur Alpha-Tabelle (led|ohne|mit) gehoeren dazu.
@@ -2207,6 +2209,7 @@ class MainWindow(QMainWindow):
         self._update_usb()
         self._update_net()
         self._update_ton()
+        self._update_klingel()
         for feld in self.status_widget.felder():
             drive = feld.drive
             lampe = self.status_widget.lampe(drive)
@@ -2912,6 +2915,16 @@ class MainWindow(QMainWindow):
         self._gide_abbild_wirken()
         self._schedule_autosave()
         return not self._gide_fehler
+
+    def _update_klingel(self) -> None:
+        """Signalton der Maschine (Piezo des P8000-Terminals, Summer K8915/MC80) hoerbar machen."""
+        if not self._emu_started:
+            return
+        try:
+            zaehler = self.emulator.bell_count()
+        except Exception:
+            return
+        self._klingel.pruefen(zaehler)
 
     def _update_gide(self) -> None:
         """Leuchte „IDE" (folgt dem ZUGRIFF, 120-ms-Takt) und Uhranzeige."""
