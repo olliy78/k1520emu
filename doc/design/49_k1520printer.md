@@ -571,3 +571,11 @@ folgenden Nadelanschlaegen zu (`Textprotokoll`), C-ABI `k1520_printer_text` (Zei
 Oberflaeche fuegt die Stuecke zu Zeilen (`ausgabe.textzeilen`) und legt sie unsichtbar ueber das Bild (`pdf_raster`), das PDF ist getaggt.
 Einzelheiten, Messungen und Grenzen: Merkposten drucker.md Nr. 52.  Offen: Zuordnung der Zellen jenseits von 7FH (Kyrillisch, Grafik), nationale Zellen
 des K6311; der Systemdruck (`QPrinter`) bleibt ein Bild.
+
+## 17  V.24-Vorgabe, Schnittstellenwerte in der Statuszeile, Summer (2026-12-21, Anwenderwunsch)
+
+V.24-Kassetten stehen ab Werk und nach *Standard zurücksetzen* auf 9600 8N1 DTR; *Standard zurücksetzen* stellt dazu die DIL-Schalter
+zurück (wirksam beim nächsten Netz-Ein, ohne Neuanlage).  Die Statuszeile zeigt neben dem Gerät Baudrate und Format, wie die Firmware die
+SIO eingestellt hat, und die Flusssteuerung nach den DIL-Schaltern.  Der Summer des K6313/K6314 ist über eine eigene Tonstrecke der
+Maschine zu hören (dieselbe wie bei der SOUND-Karte, Entwurf 51), abschaltbar über *Drucker ▸ Summer hörbar*.  Einzelheiten: Merkposten
+drucker.md Nr. 53.

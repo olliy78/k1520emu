@@ -164,6 +164,15 @@ private:
     k1520::serial::SerialHub hub_{k1520::serial::PHI_NENN};   // nach steuerung_: stirbt zuerst (haelt Anschluss-Referenzen)
     uint64_t serial_naechst_ = 0;   ///< naechster Blick der Wandler (Taktzahl)
 
+    // Summer (Entwurf 49 §17): der Pegel der Ansteuerung wird in Maschinenzeit mit 48 kHz abgetastet (Rechteck, ueber
+    // einen Hochpass gleichanteilsfrei - ein ruhender Pegel ist Stille) und in die Tonstrecke der Maschine geschrieben.
+    void summerAbtasten(int takte);
+    double summer_rest_ = 0.0;      ///< Maschinentakte seit dem letzten Abtastwert
+    float  summer_x_ = 0.0f, summer_y_ = 0.0f;   ///< Hochpass: letzter Ein-/Ausgang
+    static constexpr std::size_t SUMMER_BLOCK = 256;
+    float  summer_puffer_[2 * SUMMER_BLOCK] = {};
+    std::size_t summer_n_ = 0;
+
     std::atomic<bool> stop_{false};
     std::atomic<bool> nmi_taster_{false};
     uint64_t total_cycles_ = 0;

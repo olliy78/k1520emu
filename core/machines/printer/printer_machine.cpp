@@ -166,6 +166,7 @@ PrinterMachine::PrinterMachine(const Config& cfg)
     steuerung_->setzeHubAktiv(true);
     hub_.registriere(steuerung_->serialAnschluss(false));
     hub_.registriere(steuerung_->serialAnschluss(true));
+    tonAusgabeAnlegen();                 // Summer (Entwurf 49 §17): eigene Tonstrecke, keine SOUND-Karte
     powerOn();
 }
 
@@ -232,6 +233,27 @@ int PrinterMachine::run(int max_cycles)
             dirty |= steuerung_->nimmSeriellGeaendert();
         }
         if (dirty) bus_.markIntDirty();
+        if (tonSenke()) summerAbtasten(used);
     }
     return max_cycles - remaining;
+}
+
+void PrinterMachine::summerAbtasten(int takte)
+{
+    k1520::audio::TonSenke* senke = tonSenke();
+    // Abtastabstand in Maschinentakten: CPU_HZ / 48000 je Abtastwert bei Echtzeit; bei Tempo f laeuft die Maschine f-mal
+    // schneller, ein Wirts-Abtastwert umfasst dann f-mal so viele Takte (der Ton wird hoeher, der Puffer laeuft nicht ueber).
+    const double abstand = static_cast<double>(CPU_HZ) * tonTempo() / k1520::audio::kAbtastrate;
+    summer_rest_ += takte;
+    const float x = steuerung_->summerPegel() ? 0.25f : -0.25f;
+    while (summer_rest_ >= abstand) {
+        summer_rest_ -= abstand;
+        summer_y_ = x - summer_x_ + 0.995f * summer_y_;          // Hochpass ~40 Hz: Gleichanteil weg
+        summer_x_ = x;
+        summer_puffer_[2 * summer_n_] = summer_puffer_[2 * summer_n_ + 1] = summer_y_;
+        if (++summer_n_ == SUMMER_BLOCK) {
+            senke->schreibe(summer_puffer_, summer_n_);
+            summer_n_ = 0;
+        }
+    }
 }

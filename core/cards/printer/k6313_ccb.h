@@ -249,7 +249,7 @@ public:
     /// Summer (WP8h-e, nur K6313): die Firmware toggelt D104 B6 aus der ISR 058EH (CTC D102 Kanal 3, Zeitgeber 97H/80H = 2048 Takte je Flanke) fuer BEL (360 Flanken)
     /// und Papierende (3600 Flanken = 3 s) [F: ROM 0554H-058EH, 33538013]; hier nur die Beobachtung - Pegel und Zahl der Flanken seit dem Netz-Ein.  Der Plan nennt
     /// die Ansteuerleitung des Summers nicht [?] (hardware.md §6): dass B6 den Summer treibt, ist aus dem Firmwareablauf und den 3 s des Handbuchs geschlossen.
-    bool summerPegel() const { return summer_pegel_; }
+    bool summerPegel() const override { return summer_pegel_; }
     uint64_t summerFlanken() const { return summer_flanken_; }
 
     /// Matrix: Schalter/Taste je (Waehlcode, Zeile).  >= 0: DIL-Index; -1 .. -4: Taste 1...4 (-nr); 0x7F: nicht belegt.

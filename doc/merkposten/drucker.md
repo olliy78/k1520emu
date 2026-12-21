@@ -448,3 +448,19 @@ Grundgerät/Interface/Speicherkassette Nr. 45, Debugwerkzeuge Nr. 46, Tempo Nr. 
     x0 = erster Anschlag = erstes NICHT leere Zeichen, also ersetzt der Einzug mitgelesene fuehrende Leerzeichen (K6313 liest sie mal mit, mal
     nicht); Zeichenschritt aus der ganzen Zeile, nicht aus Einzelstuecken (vorauslesende Abzuege).  Waechter
     `test_jede_zeile_traegt_ihren_text_als_actualtext`, `test_einzug_kommt_vom_ersten_anschlag_nicht_von_gelesenen_leerzeichen`.
+53. **V.24-Vorgabe, Schnittstellenwerte in der Statuszeile, Summer (2026-12-21, Anwenderwunsch).**
+    *Vorgabe:* jede V.24-Kassette steht ab Werk (und nach *Standard zuruecksetzen*) auf **9600 8N1 DTR**: K6313/K6314 `_K6313_DIL_VORGABE_V24`
+    (zusaetzlich 16-1 ON = ohne Paritaet, 18-1 ON = 8 Bit; die IFSS-Kassette behaelt die alte Vorgabe, fuer sie gibt es keine Tabelle), K6311
+    `_K6311_DIL_VORGABE` und K6316 (alles OFF) waren es schon.  *Standard zuruecksetzen* stellt seither auch die DIL-Schalter zurueck - je Schalter
+    wie von Hand (`_dil_vorgabe_stellen`), OHNE Neuanlage: die Firmware liest sie beim naechsten Netz-Ein, das Blatt bleibt.
+    *Statuszeile* `st_komm`: Baud und Format aus dem **SerialStatus der Schnittstelle** (`baud_nenn`/`daten`/`paritaet`/`stopp_halbe`, also so,
+    wie die Firmware die SIO programmiert hat - nicht aus den Schaltern gedeutet), Protokoll aus den DIL-Schaltern (`typen.protokoll`; K6311-IFSS
+    fest DC1/DC3, andere IFSS ohne Angabe).  Der K6316 programmiert seine SIO erst spaet nach dem Netz-Ein (~30 Mio. Takte), bis dahin steht nur
+    das Protokoll da.
+    *Summer:* `K1520Machine` legt die Tonstrecke (`TonAusgabe`) jetzt auch OHNE SOUND-Karte an (`tonAusgabeAnlegen`, `tonSenke`, `tonTempo`);
+    `PrinterMachine::summerAbtasten` tastet `DruckerSteuerung::summerPegel()` (bisher nur K6313Ccb: D104 B6) mit 48 kHz in Maschinenzeit ab,
+    Hochpass (ein ruhender Pegel ist Stille), bei Tempo f f-fache Takte je Abtastwert (Ton f-mal hoeher, Puffer laeuft nicht ueber).  Gerechnet wird
+    nur, solange jemand zuhoert (Senke gesetzt).  Oberflaeche: *Drucker ▸ Summer hoerbar* (`printer.ton`, Vorgabe an), bei Tempo "unbegrenzt"
+    `audio_stop`.  `k1520_printer` linkt dafuer `k1520_sound_k1520`/`k1520_audio`.  Tests laufen mit `K1520_AUDIO=stumm` (conftest).
+    Waechter `K6313Esc.SummerIstInDerTonstreckeZuHoeren` (360 Flanken, 0,3 s), `test_v24_vorgabe_9600_8n1_dtr_in_statuszeile_und_beim_zuruecksetzen`.
+    **Offen:** Summer an SD 1157, K6316, K6311 (nicht erschlossen).

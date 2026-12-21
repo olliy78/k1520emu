@@ -1100,3 +1100,40 @@ def test_text_kopieren_im_menue_und_per_rechtsklick(fenster):
     text = QApplication.clipboard().text()
     assert text.count("\n") >= 3 and "ABC" in text.replace(" ", "")
     assert "Zwischenablage" in fenster.statusBar().currentMessage()
+
+
+def test_v24_vorgabe_9600_8n1_dtr_in_statuszeile_und_beim_zuruecksetzen(qapp, tmp_path):
+    """V.24-Kassetten stehen ab Werk auf 9600 Baud 8N1 DTR (Festlegung 2026-12-21); die Statuszeile zeigt die Werte, die die
+    Firmware in die SIO geschrieben hat, und das Protokoll; *Standard zuruecksetzen* stellt die DIL-Schalter zurueck."""
+    from app.printertool import typen
+    from app.printertool.fenster import PrinterWindow
+    f = PrinterWindow(konfig_daten={"general": {"geraet": "k6313", "interface": "v24"}},
+                      konfig_pfad=str(tmp_path / "k.yaml"), autostart=False)
+    try:
+        f.takt.stop()
+        assert typen.protokoll(f.beschreibung, f._dil) == "DTR"
+        lauf(f, 300, aktualisieren_jeden=50)
+        for b in f.seriell.bloecke():
+            b.aktualisieren()
+        f.aktualisieren()
+        assert f.st_komm.text.text() == "9600 8N1 DTR"
+        f._schalter(typen._k6313_id(17, 1), True)          # XON/XOFF
+        f._schalter(typen._k6313_id(18, 1), False)         # 7 Datenbits
+        assert f._dil != f.beschreibung.dil_vorgabe
+        assert typen.protokoll(f.beschreibung, f._dil) == "XON/XOFF"
+        f._standard_zuruecksetzen(fragen=False)
+        assert f._dil == f.beschreibung.dil_vorgabe
+        assert f.emu.printer_switch_get(typen._k6313_id(18, 1)) == 1
+        assert f.act_ton.isChecked() and f.emu.audio_status() == "stumm"   # Summer an, Tests: Stumm-Backend
+        f.act_ton.setChecked(False)
+        assert f.emu.audio_status() == "aus"
+    finally:
+        f.takt.beenden()
+        f.close()
+
+
+def test_v24_vorgaben_der_anderen_geraete():
+    from app.printertool import typen
+    for g in ("k6311", "k6313", "k6314", "k6316"):
+        b = typen.beschreibung(g, "v24")
+        assert typen.protokoll(b, b.dil_vorgabe) == "DTR", g

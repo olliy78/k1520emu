@@ -276,7 +276,7 @@ _K6313_DIL_TEXT = {
     (5, 1): "5-1 Haubenkontakt: muss OFF bleiben (Service).  Zelle [?].",
     (5, 2): "5-2 nicht benutzt.  Die Firmware verlangt beim Einschalten 5-2 = ON, 5-1 = OFF (Zeile 2/3 der Spalte 3, ROM 018CH) [?: Zelle aus dem Muster].",
     (6, 1): "6-1 Papierendekontakt: OFF wirksam, ON nicht wirksam [F].",
-    (6, 2): "6-2 Summer: OFF wirksam, ON nicht wirksam.  Zelle [?]; die Nachbildung hat keinen Summer.",
+    (6, 2): "6-2 Summer: OFF wirksam, ON nicht wirksam.  Zelle [?]; zu hoeren ueber Drucker ▸ Summer hoerbar.",
     (7, 1): "7-1 automatische Zeilenschaltung: ON = LF bei CR.  Zelle [?].",
     (7, 2): "7-2 automatischer Wagenruecklauf: OFF = CR bei LF.  Zelle [?].",
     (8, 1): "8-1 Zeichensatz (Tabelle 1 des Handbuchs) [F].", (8, 2): "8-2 Zeichensatz (Tabelle 1) [F].",
@@ -373,7 +373,11 @@ _K6313_BASIS = dict(
                   "Selbsttest, Fett, Breit, Elite, komprimiert, Unterstreichen) stimmt Punkt fuer Punkt mit dem Zeichengenerator im ROM ueberein; Abzuege mit 16 KiB "
                   "(30835007, 30835207) laufen im Speicherplan lang (RAM bei F000H).  Nicht belegt: Schraeg-, Hoch-/Tiefschrift, Doppeldruck.",
 )
-K6313 = Typbeschreibung(geraet="k6313", titel="K6313 (V.24)", interface="v24", **_K6313_BASIS)
+#: Vorgabe der V.24-Kassette (Festlegung des Anwenders 2026-12-21): 9600 Baud 8N1 mit DTR-Protokoll - dazu 16-1 ON (ohne Paritaet) und
+#: 18-1 ON (8 Datenbits); Baudrate 14-2/15-1/15-2 OFF = 9600, 17-1 OFF = DTR, 18-2 OFF = 1 Stoppbit.
+_K6313_DIL_VORGABE_V24 = _K6313_DIL_VORGABE | (1 << ((16 - 5) * 2)) | (1 << ((18 - 5) * 2))
+K6313 = Typbeschreibung(geraet="k6313", titel="K6313 (V.24)", interface="v24",
+                        **{**_K6313_BASIS, "dil_vorgabe": _K6313_DIL_VORGABE_V24})
 #: IFSS-Kassette (WP8g, Merkposten Nr. 36): dieselbe Karte und dieselben Abzuege (Stromschleife-Etikett "CL"), die Daten laufen ueber SIO-Kanal A wie am
 #: V.24, aber ohne Steuerleitungen.  Es gibt keinen Plan der Kassette: Wirkungsweise der Stromschleife [?].
 K6313_IFSS = Typbeschreibung(geraet="k6313", titel="K6313 (IFSS)", interface="ifss",
@@ -389,7 +393,8 @@ _K6314_BASIS = {**_K6313_BASIS, "stand_hinweis": _K6313_BASIS["stand_hinweis"].r
     "Hardware aus der Firmware erschlossen (Fassung kurz, V.24-Kassette)",
     "Breitversion des K6313 (136 Zeichen je Zeile in Pica, Papier bis 410 mm; Wagenweg und Blattbreite [?] angenommen).  Hardware aus der Firmware "
     "erschlossen (Fassung kurz, V.24-Kassette)")}
-K6314 = Typbeschreibung(geraet="k6314", titel="K6314 (V.24)", interface="v24", **_K6314_BASIS)
+K6314 = Typbeschreibung(geraet="k6314", titel="K6314 (V.24)", interface="v24",
+                        **{**_K6314_BASIS, "dil_vorgabe": _K6313_DIL_VORGABE_V24})
 K6314_IFSS = Typbeschreibung(geraet="k6314", titel="K6314 (IFSS)", interface="ifss",
                              **{**_K6314_BASIS, "stand_hinweis": _K6314_BASIS["stand_hinweis"].replace(
                                  "V.24-Kassette", "IFSS-Kassette (Stromschleife, ohne Plan [?])"),
@@ -574,3 +579,21 @@ def konfig_text(beschreibung: Optional[Typbeschreibung] = None, rom: str = "",
         betriebsart = betriebsart if betriebsart in ("aufwickeln", "schneiden", "endlos") else "endlos"
         return f"betriebsart={betriebsart},dil={int(dil) & 0xFFFF}{zusatz}"
     return zusatz[1:]
+
+
+def protokoll(b: Typbeschreibung, dil: int) -> str:
+    """Flusssteuerung nach den DIL-Schaltern (Statuszeile); "" = nicht bekannt.  Bit i von ``dil`` = Kern-Schalter
+    ``b.dil_basis + i``.  Wirksam wird eine Aenderung erst beim naechsten Netz-Ein - wie die Baudrate."""
+    def an(kern_id: int) -> bool:
+        return bool(dil >> (kern_id - b.dil_basis) & 1)
+    if b.interface == "ifss":
+        return "DC1/DC3" if b.geraet == "k6311" else ""          # K6311-IFSS: fest (Manual 7.5); sonst kein Beleg
+    if b.geraet in ("k6313", "k6314"):
+        return "XON/XOFF" if an(_k6313_id(17, 1)) else "DTR"
+    if b.geraet == "k6311":
+        if an(_K6311_DIL_ID["S2.7"]):
+            return "DTR"
+        return "XON/XOFF" if an(_K6311_DIL_ID["S2.8"]) else "ETX/ACK"
+    if b.geraet == "k6316":
+        return "XON/XOFF" if an(16 + 17 - 11) else "DTR"
+    return ""

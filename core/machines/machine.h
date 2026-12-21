@@ -576,6 +576,7 @@ public:
      *        Wirtsausgabe stumm und der Puffer verwirft, der AY rechnet in Maschinenzeit (wie Faktor 1).
      */
     void audioTempo(double f) {
+        ton_tempo_ = f > 0.0 ? f : 1.0;
         if (sound_) sound_->setzeTempo(f > 0.0 ? f : 1.0);
         if (ton_) { ton_->echtzeit(f > 0.0); soundSenkeNachfuehren(); }
     }
@@ -602,6 +603,17 @@ public:
     }
 
 protected:
+    /** @brief Maschinen mit EIGENEM Tongeber (Drucker-Summer, Entwurf 49 §17): Tonstrecke ohne SOUND-Karte anlegen; danach
+     *         wirken die audio*-Aufrufe wie mit Karte. */
+    void tonAusgabeAnlegen() {
+        if (!ton_) ton_ = std::make_unique<k1520::audio::TonAusgabe>();
+        soundSenkeNachfuehren();
+    }
+    /** @brief Wohin der eigene Tongeber schreibt; nullptr = niemand hoert zu (dann keine Abtastwerte rechnen). */
+    k1520::audio::TonSenke* tonSenke() const { return ton_senke_; }
+    /** @brief Tempo-Faktor der Oberflaeche (1.0 = Echtzeit; "unbegrenzt" zaehlt als 1.0 - dann ist ohnehin nichts hoerbar). */
+    double tonTempo() const { return ton_tempo_; }
+
     /** @brief Der Systembus, auf dem Zusatzkarten (RAF) ihre E/A-Tore anmelden. */
     virtual K1520Bus& systemBus() = 0;
     /** @brief Aus run() und reset(): ab hier ist die Bestueckung fest. */
@@ -682,10 +694,11 @@ protected:
     void soundPowerOn() { if (sound_) sound_->powerOn(); }
     /** @brief Senke der Karte nur setzen, solange Abtastwerte gebraucht werden (spart die Mischerrechnung). */
     void soundSenkeNachfuehren() {
-        if (!sound_ || !ton_) return;
+        if (!ton_) { ton_senke_ = nullptr; return; }
         using S = k1520::audio::TonAusgabe::Status;
         const bool hoerbar = audio_an_ && ton_->echtzeit() && !ton_->stumm() && ton_->status() == S::Hoerbar;
-        sound_->setzeSenke((hoerbar || ton_->wavLaeuft()) ? static_cast<k1520::audio::TonSenke*>(ton_.get()) : nullptr);
+        ton_senke_ = (hoerbar || ton_->wavLaeuft()) ? static_cast<k1520::audio::TonSenke*>(ton_.get()) : nullptr;
+        if (sound_) sound_->setzeSenke(ton_senke_);
     }
 
     /// Erst NACH Bus und Karten der abgeleiteten Klasse zerstoert — unschaedlich, die
@@ -707,6 +720,8 @@ protected:
     /// Tonausgabe mit eigenem Ausgabefaden: ZULETZT deklariert, damit sie als ERSTES zerstoert wird (Destruktor
     /// beendet den Faden synchron, bevor Karte/Bus fort sind; wie beim W5100-Faden von gun_net_).
     std::unique_ptr<k1520::audio::TonAusgabe> ton_;
+    k1520::audio::TonSenke* ton_senke_ = nullptr;   ///< soundSenkeNachfuehren: ton_ oder nullptr
+    double ton_tempo_ = 1.0;
 
 private:
     bool        bestueckbar_ = true;

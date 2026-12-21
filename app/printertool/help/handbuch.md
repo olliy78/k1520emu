@@ -63,7 +63,10 @@ eintippen, mit Eingabe bestätigen. Die Zeile wird gedruckt, sobald ein Zeilenen
 * **Rechts unten: das Bedienfeld** mit Netzschalter, Lampen, Tasten und Schaltern des Druckers.
   Es wird aus dem gewählten Grundgerät gebaut und sieht je Gerät anders aus.
 * **Titelzeile:** Grundgerät und Interface-Kassette, z. B. *Drucker K6313 (V.24)*.
-* **Statuszeile** (rechtsbündig, wie bei den Rechner-Emulatoren): Grundgerät mit Interface, Zustand (online,
+* **Statuszeile** (rechtsbündig, wie bei den Rechner-Emulatoren): Grundgerät mit Interface, die
+  Schnittstellenwerte (z. B. *9600 8N1 DTR*: Baudrate und Format so, wie die Firmware die Schnittstelle nach den
+  DIL-Schaltern beim Netz-Ein eingestellt hat, dazu die Flusssteuerung nach den DIL-Schaltern; man muss die
+  Gegenstelle also nicht von Hand mit den Schaltern abgleichen), Zustand (online,
   offline, Netz aus, FEHLER), die Größe des bedruckten Blatts in Zoll (Tooltip: in Punkten und das Raster je
   Zoll) und die Schnittstelle mit *verbunden* oder *nicht verbunden* (Tooltip: Server-Port und Gegenstelle).
   Links erscheinen kurze Meldungen.
@@ -91,9 +94,11 @@ Zwei Schalter im Menü *Ansicht* und in der Symbolleiste ändern das Aussehen de
   gerade fährt, und erscheinen auch im PDF und im Ausdruck.
 
 *Datei ▸ Standard zurücksetzen* stellt Fenstergröße, Kästen (Einstellungen oben, Bedienfeld
-unten rechts), *Einpassen*, *Folgen*, *Endlospapier*, *Leselinien*, Tempo und Formularlänge wie nach der Installation her und
-überschreibt die gespeicherte Konfiguration. Grundgerät, Interface-Kassette, Speicherkassette,
-DIL-Schalter, Schnittstellen und das Blatt bleiben.
+unten rechts), *Einpassen*, *Folgen*, *Endlospapier*, *Leselinien*, *Summer hörbar*, Tempo, Formularlänge und die
+DIL-Schalter wie nach der Installation her und überschreibt die gespeicherte Konfiguration. Die DIL-Schalter stehen danach auf
+der Werkseinstellung, bei der V.24-Kassette auf **9600 Baud, 8 Datenbits, ohne Parität, 1 Stoppbit, DTR-Protokoll**; die
+Firmware liest sie beim nächsten Netz-Ein. Grundgerät, Interface-Kassette, Speicherkassette, Schnittstellen und das Blatt
+bleiben.
 
 ### Der Reiter *Drucker*
 
@@ -674,8 +679,10 @@ Ehrlich gesagt, wie genau:
   Zeile nach dem Netz-Ein trägt Fremdpunkte; ab der zweiten Zeile stimmt das Bild.
 * **IFSS-Kassette** des K6313/K6311: es gibt keinen Plan; ihre Wirkungsweise (Pegelwandlung,
   fest aktive Steuerleitungen) ist aus dem ROM erschlossen [?].
-* **Summer** (BEL, Papierende): im Kern beobachtbar, in der Oberfläche **weder zu hören noch zu
-  sehen**.
+* **Summer** (BEL 0,3 s, Papierende 3 s, je etwa 600 Hz): beim **K6313/K6314** über die Tonausgabe des
+  Rechners zu hören (*Drucker ▸ Summer hörbar*, ohne Tastenkürzel; abschaltbar am Gerät mit DIL 6-2). Zu hören
+  nur bei einem Tempo von 1x bis 10x; schneller als Echtzeit klingt er entsprechend höher, bei *unbegrenzt* ist er
+  stumm. SD 1157, K6316 und K6311: kein Summer nachgebildet.
 * **Nicht nachgebildet:** Centronics und IFSP, die zweite Bahn des SD 1157/267, Farbband und
   Typenrad. Abzüge, die nur Centronics sprechen, oder deren Zeichenerzeugung anders aufgebaut ist
   (`37239503`, `36539211`, `5c53a001`), stehen nicht im Katalog.

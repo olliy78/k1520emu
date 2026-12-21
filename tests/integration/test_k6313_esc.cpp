@@ -6,6 +6,11 @@
  */
 #include <gtest/gtest.h>
 #include <algorithm>
+#include <cstdlib>
+#include <cstring>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
 #include <string>
 #include <vector>
 
@@ -380,4 +385,35 @@ TEST(K6313Esc, NeuePlatine53538500DruckStimmtAbDerZweitenZeileMitDemOrakelUebere
         if (k == 0) EXPECT_NE(m, "") << "Zeile 0 traegt die Fremdpunkte des Anlaufs (Grenze, siehe Merkposten Nr. 37)";
         else EXPECT_EQ(m, "") << "Zeichen " << c;
     }
+}
+
+TEST(K6313Esc, SummerIstInDerTonstreckeZuHoeren)
+{
+    // Entwurf 49 §17: der Pegel von D104 B6 wird mit 48 kHz in Maschinenzeit abgetastet.  BEL = 360 Flanken je 2048 Takte
+    // = 600 Hz fuer 0,3 s; ausserhalb davon Stille (Hochpass: ein ruhender Pegel ergibt 0).
+    Lauf l(konfig("33538013"));
+    l.bereit();
+    const std::string wav = (std::filesystem::temp_directory_path() / "k6313_summer_test.wav").string();
+    ASSERT_TRUE(l.m->audioWavStart(wav));
+    l.fahre(500'000);                      // vorher: Stille
+    l.sende(1, "\x07");
+    l.fahre(1'500'000);
+    l.m->audioWavStop();
+    std::ifstream f(wav, std::ios::binary);
+    std::vector<char> roh((std::istreambuf_iterator<char>(f)), {});
+    std::filesystem::remove(wav);
+    ASSERT_GT(roh.size(), 44u);
+    // 16-Bit-Stereo nach dem 44-Byte-Kopf: Vorzeichenwechsel des linken Kanals zaehlen = Flanken des Summers
+    const size_t n = (roh.size() - 44) / 4;
+    int wechsel = 0, laut = 0;
+    int16_t vor = 0;
+    for (size_t i = 0; i < n; ++i) {
+        int16_t s;
+        std::memcpy(&s, roh.data() + 44 + 4 * i, 2);
+        if (std::abs(s) > 2000) ++laut;
+        if ((s > 0) != (vor > 0) && std::abs(s - vor) > 4000) ++wechsel;
+        vor = s;
+    }
+    EXPECT_NEAR(wechsel, 360, 20) << "Flanken im Ton";
+    EXPECT_NEAR(laut / 48000.0, 0.3, 0.05) << "Dauer des Tons in Sekunden";
 }

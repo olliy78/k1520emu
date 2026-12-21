@@ -40,6 +40,10 @@ _SPEC: List[Tuple] = [
     ("selbsttest", "&Selbsttest", None, None,
      "Selbsttest so auslösen wie am Gerät (z. B. Taste beim Einschalten halten) — der Drucker startet dafür neu",
      "_selbsttest_starten", False),
+    # Kein Kuerzel: selten umgestellt.
+    ("ton", "S&ummer hörbar", None, None,
+     "Den Summer des Druckers (BEL, Papierende) über die Tonausgabe des Rechners hören - nur bei Tempo 1x bis 10x, "
+     "nicht bei 'unbegrenzt'", "_ton_aktion", True),
     ("blatt_leeren", "Blatt &leeren", "delete", "Ctrl+Shift+L",
      "Das Blatt leeren (Papierlage bleibt); vorher ggf. als PDF speichern", "_blatt_leeren", False),
 

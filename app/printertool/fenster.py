@@ -298,6 +298,7 @@ class PrinterWindow(QMainWindow):
         except (TypeError, ValueError):
             self._dil = self.beschreibung.dil_vorgabe
         self._tempo = konfig.tempo_waehlbar(allg.get("speed", 1.0))
+        self._ton = bool(dr.get("ton", True))
         self._formular_zoll = konfig.zoll_waehlbar(dr.get("formular_zoll", 12))
         self._papier_wahl = str(dr.get("papier", "") or "")      # eingelegtes Format (Unbekanntes -> Vorgabe des Geraets)
         self._pdf_ordner = str(dr.get("pdf_ordner", "") or "")   # zuletzt benutzter Ordner fuer PDF (leer = Vorgabe)
@@ -371,10 +372,11 @@ class PrinterWindow(QMainWindow):
         # Wie bei den Rechner-Emulatoren: Zustand rechtsbuendig als dauerhafte Felder; links stehen nur kurze Meldungen
         # (showMessage).  addWidget-Felder blendet Qt bei jeder Meldung aus - das sah aus, als ueberschreibe sich die Zeile.
         self.st_typ = SeriellFeld()
+        self.st_komm = SeriellFeld()                     # Baud/Format (vom Gast programmiert) und Protokoll (DIL)
         self.st_zustand = SeriellFeld()
         self.st_blatt = SeriellFeld()                    # Groesse des bedruckten Blatts (frueher Reiter *Drucker*)
         self.st_verbindung = SeriellFeld()
-        for w in (self.st_typ, self.st_zustand, self.st_blatt, self.st_verbindung):
+        for w in (self.st_typ, self.st_komm, self.st_zustand, self.st_blatt, self.st_verbindung):
             sb.addPermanentWidget(w)
 
         # ── Zustand aus der Konfiguration ───────────────────────────────────
@@ -401,6 +403,8 @@ class PrinterWindow(QMainWindow):
         # ── Takt ────────────────────────────────────────────────────────────
         self.takt = Emulationstakt(lambda: self.emu, self.beschreibung.nenntakt_hz, bild_ms=30)
         self.takt.set_tempo(self.beschreibung.nenntakt_hz, self._tempo)
+        self.act_ton.setChecked(self._ton)
+        self._ton_anwenden()
         self.takt.bild.connect(self._bild)
         self.takt.fehler.connect(self._lauffehler)
         self.aktualisieren()
@@ -445,7 +449,7 @@ class PrinterWindow(QMainWindow):
         for n in ("pdf", "drucken", "text_kopieren", None, "standard", None, "beenden"):
             m.addSeparator() if n is None else m.addAction(getattr(self, f"act_{n}"))
         m = mb.addMenu("D&rucker")
-        for n in ("power", "reset", None, "selbsttest", None, "blatt_leeren"):
+        for n in ("power", "reset", None, "selbsttest", "ton", None, "blatt_leeren"):
             m.addSeparator() if n is None else m.addAction(getattr(self, f"act_{n}"))
         self.menu_ansicht = mb.addMenu("&Ansicht")
         for n in ("einpassen", "zoom_ein", "zoom_aus", "folgen", None, "endlos", "leselinien"):
@@ -559,7 +563,9 @@ class PrinterWindow(QMainWindow):
             # eine andere Bedeutung; K6313/K6316 behalten ihre Stellung beim Wechsel der Kassette (gleiche Tabelle).
             self._dil = self.beschreibung.dil_vorgabe
         alt, self.emu = self.emu, self._emulator_anlegen()
+        alt.audio_stop()
         del alt
+        self._ton_anwenden()
         self.emu.printer_switch(K.DRUCKER_SW_ONLINE, online)
         self.blatt.leeren()
         self.beleg.ansicht.blatt.leeren()
@@ -666,6 +672,23 @@ class PrinterWindow(QMainWindow):
     def _tempo_gewaehlt(self, _=None) -> None:
         self._tempo = float(self.einst_drucker.tempo.currentData())
         self.takt.set_tempo(self.beschreibung.nenntakt_hz, self._tempo)
+        self._ton_anwenden()
+
+    def _ton_aktion(self, an: bool) -> None:
+        self._ton = bool(an)
+        self._ton_anwenden()
+
+    def _ton_anwenden(self) -> None:
+        """Summer (Entwurf 49 §17): die Tonstrecke der Maschine hoerbar, wenn gewuenscht und ein Tempo gewaehlt ist (bei
+        'unbegrenzt' gibt es keine Wirtszeit, an der ein Ton haengen koennte).  Der Kern rechnet nur, solange jemand zuhoert."""
+        if self.emu is None or not hasattr(self, "act_ton"):
+            return
+        if self._ton and self._tempo > 0:
+            if self.emu.audio_status() == "aus" and not self.emu.audio_start():
+                self.statusBar().showMessage(f"Summer nicht hörbar: {self.emu.audio_fehler()}", 8000)
+            self.emu.audio_tempo(self._tempo)
+        else:
+            self.emu.audio_stop()
 
     def _seite_gewaehlt(self, _=None) -> None:
         self._formular_zoll = int(self.einst_drucker.seite.currentData())
@@ -747,6 +770,14 @@ class PrinterWindow(QMainWindow):
     def _taste(self, kern_id: int, gedrueckt: bool) -> None:
         if self._netz:
             self.emu.printer_key(kern_id, gedrueckt)
+
+    def _dil_vorgabe_stellen(self) -> None:
+        """DIL-Schalter auf die Vorgabe der Beschreibung (je Schalter wie von Hand: Kern und ``_dil``)."""
+        b = self.beschreibung
+        for i in range(b.dil_anzahl):
+            self._schalter(b.dil_basis + i, bool(b.dil_vorgabe >> i & 1))
+        if hasattr(self, "einst_dil") and self.emu is not None:
+            self.einst_dil.aktualisieren(self.emu)
 
     def _schalter(self, kern_id: int, an) -> None:
         b = self.beschreibung
@@ -863,11 +894,32 @@ class PrinterWindow(QMainWindow):
             if self.emu.printer_lamp(K.DRUCKER_LAMPE_FEHLER) == 1:
                 zustand += " - FEHLER"
         self.st_zustand.zeige(zustand)
+        self._komm_anzeigen()
         groesse = self.emu.printer_sheet_size()
         if groesse is not None:
             x, y = self.blatt.raster()
             self.st_blatt.zeige(f"Blatt {groesse[0] / x:.1f} × {groesse[1] / y:.1f} Zoll",
                                 f"Bedrucktes Blatt: {groesse[0]} × {groesse[1]} Punkte, Raster {x} × {y} je Zoll")
+
+    def _komm_text(self) -> str:
+        """Schnittstellenwerte fuer die Statuszeile: Baudrate und Format so, wie die Firmware die SIO programmiert hat (die
+        Firmware liest dafuer die DIL-Schalter beim Netz-Ein), dazu das Protokoll nach den DIL-Schaltern."""
+        block = next(iter(self.seriell.bloecke()), None) if hasattr(self, "seriell") else None
+        st = block._status if block is not None else None
+        teile = []
+        if st is not None and st.format_gueltig and st.baud_nenn:
+            par = "NOEMS"[st.paritaet] if 0 <= st.paritaet <= 4 else "?"
+            stopp = {2: "1", 3: "1.5", 4: "2"}.get(st.stopp_halbe, "?")
+            teile.append(f"{st.baud_nenn} {st.daten}{par}{stopp}")
+        p = typen.protokoll(self.beschreibung, self._dil)
+        if p:
+            teile.append(p)
+        return " ".join(teile)
+
+    def _komm_anzeigen(self) -> None:
+        if hasattr(self, "st_komm"):
+            self.st_komm.zeige(self._komm_text(), "Schnittstelle: Baudrate und Format, wie die Firmware die SIO eingestellt hat "
+                                                  "(aus den DIL-Schaltern beim Netz-Ein), und die Flusssteuerung nach den DIL-Schaltern.")
 
     def _seriell_status(self, server: str, server_tipp: str, verbindung: str, verbindung_tipp: str) -> None:
         self._verbindung_anzeigen(server, "\n".join(t for t in (server_tipp, verbindung_tipp) if t))
@@ -962,16 +1014,18 @@ class PrinterWindow(QMainWindow):
     # ── Konfiguration, Schliessen ────────────────────────────────────────────
 
     def _standard_zuruecksetzen(self, fragen: bool = True) -> None:
-        """*Datei ▸ Standard zurücksetzen*: Fenster, Kästen, Ansicht, Tempo und Seitenlänge wie nach der Installation.
+        """*Datei ▸ Standard zurücksetzen*: Fenster, Kästen, Ansicht, Tempo, Seitenlänge und DIL-Schalter wie nach der Installation
+        (V.24: 9600 Baud 8N1 DTR, Festlegung des Anwenders 2026-12-21).  Die DIL-Schalter stellt der Kern ohne Neuanlage um; die
+        Firmware liest sie beim naechsten Netz-Ein - wie am Geraet.
 
-        Grundgeraet, Interface-Kassette, Speicherkassette, DIL-Schalter und Schnittstellen bleiben: sie zu aendern legte den Drucker neu an und
+        Grundgeraet, Interface-Kassette, Speicherkassette und Schnittstellen bleiben: sie zu aendern legte den Drucker neu an und
         leerte das Blatt.  Die gespeicherte Konfiguration wird sofort überschrieben - deshalb die Rückfrage.
         """
         if fragen and not self._frage(
                 "Standard zurücksetzen",
-                "Fenstergröße, Kästen, Ansicht (Einpassen, Folgen), Tempo und Seitenlänge auf die Auslieferung "
-                "zurücksetzen?\n\nDie gespeicherte Konfiguration wird dabei überschrieben.  Grundgerät, Interface-Kassette, Speicherkassette, "
-                "DIL-Schalter und Schnittstellen bleiben, das Blatt bleibt."):
+                "Fenstergröße, Kästen, Ansicht (Einpassen, Folgen), Tempo, Seitenlänge und DIL-Schalter auf die Auslieferung "
+                "zurücksetzen?\n\nDie gespeicherte Konfiguration wird dabei überschrieben.  Die DIL-Schalter wirken ab dem nächsten "
+                "Netz-Ein.  Grundgerät, Interface-Kassette, Speicherkassette und Schnittstellen bleiben, das Blatt bleibt."):
             return
         vorgabe = konfig.standard()
         allg, dr, w = (vorgabe.get(k, {}) or {} for k in ("general", "printer", "window"))
@@ -991,6 +1045,8 @@ class PrinterWindow(QMainWindow):
         self.act_folgen.setChecked(bool(dr.get("folgen", True)))
         self.act_endlos.setChecked(bool(dr.get("endlos", True)))
         self.act_leselinien.setChecked(bool(dr.get("leselinien", False)))
+        self.act_ton.setChecked(bool(dr.get("ton", True)))
+        self._dil_vorgabe_stellen()
         try:
             konfig.speichern(self.konfig_lesen(), self._konfig_pfad)
         except Exception as ex:                                  # noqa: BLE001
@@ -1004,7 +1060,7 @@ class PrinterWindow(QMainWindow):
                         "formular_zoll": self._formular_zoll, "zoom": round(self.blatt.zoom(), 4),
                         "einpassen": self.blatt.einpassen(), "folgen": self.blatt.folgen(),
                         "papier": self.papierformat().schluessel, "endlos": self.blatt.endlos(),
-                        "leselinien": self.blatt.leselinien(),
+                        "leselinien": self.blatt.leselinien(), "ton": self._ton,
                         "pdf_ordner": self._pdf_ordner},
             "schnittstellen": self.seriell.zustand_lesen(),
             "window": {"width": self.width(), "height": self.height(),
@@ -1018,4 +1074,6 @@ class PrinterWindow(QMainWindow):
             print(f"[config] nicht gespeichert: {e}")
         self.takt.beenden()
         self.seriell.beenden()
+        if self.emu is not None:
+            self.emu.audio_stop()
         super().closeEvent(ev)
