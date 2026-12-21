@@ -1630,7 +1630,11 @@ Wirtsausgabe stumm. Schafft der Wirtsrechner den eingestellten Faktor nicht, lä
 dann den Faktor senken. Die WAV-Mitschrift folgt derselben Zeitumrechnung (sie zeichnet auf, was man hört). Das Menü *Maschine* hat drei Einträge, alle **ohne Tastenkürzel** und nur mit gesteckter Karte
 bedienbar: **Ton stumm** (Haken), **Lautstärke…** (kleiner Regler, wirkt sofort) und **Ton mitschneiden…**
 (schreibt eine WAV-Datei, 48 kHz Stereo; der Mitschnitt läuft in jedem Tempo und auch bei stummer Ausgabe;
-noch einmal gewählt beendet er sich). Die Statuszeile zeigt bei gesteckter Karte das Feld **Ton**:
+noch einmal gewählt beendet er sich).
+
+**Signalton der Maschine.** Klingel des P8000-Terminals, Summer von K8915 und MC80 und die Hupe der Tastatur K7633 klingen auch ohne Soundkarte: ein kurzer, leiser Piezo-Ton (2 kHz, 120 ms) über dieselbe Tonausgabe, wie die anderen Töne nur in Echtzeit (bei *unbegrenzt* still). Steckt eine Soundkarte, wird er ihrem Ton beigemischt und folgt *Ton stumm* und *Lautstärke*.
+
+Die Statuszeile zeigt bei gesteckter Karte das Feld **Ton**:
 
 | Anzeige | Bedeutung |
 |---------|-----------|

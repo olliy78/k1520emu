@@ -39,7 +39,6 @@ from app.ui.screen_widget import ScreenWidget
 from app.ui.settings_widget import SettingsWidget
 from app.ui.drive_widget import DriveWidget
 from app import instanz
-from app.klingel import Klingel
 from app.ui import k7673_layout
 from app.ui.platten_widget import PlattenGruppe
 from app.ui.serial_widget import SerialWidget
@@ -162,7 +161,6 @@ class MainWindow(QMainWindow):
         self._sound_fehler = ""
         self._lautstaerke = sound.LAUTSTAERKE_VORGABE
         self._ton_stumm = False
-        self._klingel = Klingel()
         self._wav_aktiv = False
         # AUP 062-8531 (Entwurf 33 N10e): Option, Vorgabe aus; Sonderschnittstelle und die
         # Annahme zur Alpha-Tabelle (led|ohne|mit) gehoeren dazu.
@@ -2209,7 +2207,6 @@ class MainWindow(QMainWindow):
         self._update_usb()
         self._update_net()
         self._update_ton()
-        self._update_klingel()
         for feld in self.status_widget.felder():
             drive = feld.drive
             lampe = self.status_widget.lampe(drive)
@@ -2916,16 +2913,6 @@ class MainWindow(QMainWindow):
         self._schedule_autosave()
         return not self._gide_fehler
 
-    def _update_klingel(self) -> None:
-        """Signalton der Maschine (Piezo des P8000-Terminals, Summer K8915/MC80) hoerbar machen."""
-        if not self._emu_started:
-            return
-        try:
-            zaehler = self.emulator.bell_count()
-        except Exception:
-            return
-        self._klingel.pruefen(zaehler)
-
     def _update_gide(self) -> None:
         """Leuchte „IDE" (folgt dem ZUGRIFF, 120-ms-Takt) und Uhranzeige."""
         sb = self.status_widget
@@ -3022,16 +3009,15 @@ class MainWindow(QMainWindow):
         self._schedule_autosave()
 
     def _ton_anwenden(self, emu) -> None:
-        """Lautstaerke, Stumm und Echtzeit an die Maschine *emu* geben und die Wirtsausgabe starten
-        (nur mit gesteckter Karte).  Aufruf nach jedem Neuaufbau und bei Aenderungen."""
-        if not self.profil.sound_wahl:
-            return
+        """Lautstaerke, Stumm und Echtzeit an die Maschine *emu* geben und die Wirtsausgabe starten.  Aufruf nach jedem
+        Neuaufbau und bei Aenderungen.  Auch OHNE Soundkarte: der Kern spielt dort die Klingel (P8000-Terminal,
+        K8915/MC80-Summer, Hupe der K7633) leise selbst (K1520Machine::klingelNachRun, 25 % Spitze) - Lautstaerke und
+        Stumm gehoeren dann nicht dem Anwender (die Aktionen gibt es nur mit Karte)."""
         try:
             with kern_sperre():
-                if not emu.sound_present():
-                    return
-                emu.audio_lautstaerke(self._lautstaerke / 100.0)
-                emu.audio_stumm(self._ton_stumm)
+                karte = bool(self.profil.sound_wahl and emu.sound_present())
+                emu.audio_lautstaerke(self._lautstaerke / 100.0 if karte else 1.0)
+                emu.audio_stumm(bool(self._ton_stumm) if karte else False)
                 emu.audio_tempo(self._ton_tempo())
                 emu.audio_start()
         except Exception as e:           # kein Ton darf die Maschine nicht kosten
@@ -3044,9 +3030,8 @@ class MainWindow(QMainWindow):
     def _ton_echtzeit_melden(self) -> None:
         """Beim Tempowechsel dem Kern den Faktor melden."""
         try:
-            if self.profil.sound_wahl and self.emulator.sound_present():
-                with kern_sperre():
-                    self.emulator.audio_tempo(self._ton_tempo())
+            with kern_sperre():   # auch ohne Karte: die Klingel des Kerns spielt nur in Echtzeit
+                self.emulator.audio_tempo(self._ton_tempo())
         except Exception as e:
             print(f"[sound] {e}")
 

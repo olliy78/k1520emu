@@ -1130,7 +1130,10 @@ void k1520_reset(K1520Handle h)     { toMachine(h)->reset(); }
 void k1520_power_on(K1520Handle h)  { toMachine(h)->powerOn(); }
 
 int  k1520_run(K1520Handle h, int max_cycles) {
-    return toMachine(h)->run(max_cycles);
+    K1520Machine* m = toMachine(h);
+    const int n = m->run(max_cycles);
+    m->klingelNachRun(n);   // Klingel im Kern (P8000-Terminal, K8915, MC80, AUP-Hupe)
+    return n;
 }
 
 void k1520_stop(K1520Handle h) { toMachine(h)->stop(); }

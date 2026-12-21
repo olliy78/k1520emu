@@ -11,7 +11,11 @@
 #include <memory>
 #include <string>
 
+#include <algorithm>
+#include <cmath>
+#include <cstring>
 #include <fstream>
+#include <vector>
 #include <iterator>
 
 #include "core/filesystem/disk_volume.h"
@@ -460,4 +464,87 @@ TEST(AupSonder, CpaGastOhneKarteMeldetEs) {
     typeString(m, "auptsio");
     typeKey(m, k1520test::QK_RETURN);
     EXPECT_TRUE(runSmallUntil(m, "Keine Sonderschnittstelle (IN B7H = FFH)", kFrist)) << vramLines(m);
+}
+
+// ─── Klingel im Kern (K1520Machine::klingelNachRun, Anwenderentscheid 2026-12-21) ─────────────────────────────────
+// Die Hupe der K7633 ist der bellCount der A5120; der Kern schreibt je Hupe EINEN leisen Piezo-Ton (2 kHz, 120 ms,
+// Spitze 25 %) in seine Tonstrecke - ohne Soundkarte direkt, mit Karte deren Abtastwerten beigemischt.  Geprueft ueber
+// die WAV-Mitschrift.
+
+namespace {
+struct WavBefund { double sekunden_laut = 0.0; double spitze = 0.0; };
+
+WavBefund wavAuswerten(const std::string& pfad)
+{
+    std::ifstream f(std::filesystem::u8path(pfad), std::ios::binary);
+    std::vector<char> roh((std::istreambuf_iterator<char>(f)), {});
+    f.close();                                   // Windows: eine offene Datei laesst sich nicht loeschen
+    std::error_code fehler;
+    std::filesystem::remove(std::filesystem::u8path(pfad), fehler);
+    WavBefund b;
+    if (roh.size() <= 44) return b;
+    const size_t n = (roh.size() - 44) / 4;
+    int laut = 0;
+    for (size_t i = 0; i + 480 <= n; i += 480) {   // 10-ms-Fenster, linker Kanal
+        double q = 0.0;
+        for (size_t k = i; k < i + 480; ++k) {
+            int16_t s;
+            std::memcpy(&s, roh.data() + 44 + 4 * k, 2);
+            q += static_cast<double>(s) * s;
+            b.spitze = std::max(b.spitze, std::abs(s) / 32768.0);
+        }
+        if (std::sqrt(q / 480) / 32768.0 > 0.02) ++laut;
+    }
+    b.sekunden_laut = laut * 0.01;
+    return b;
+}
+
+/// Eine Scheibe fahren wie k1520_run (run + klingelNachRun).
+void scheibe(A5120Machine& m, int takte)
+{
+    for (int r = takte; r > 0;) { const int n = m.run(std::min(r, 100'000)); m.klingelNachRun(n); r -= std::max(n, 1); }
+}
+
+void hupe(A5120Machine& m) { m.aup()->ioWrite(static_cast<uint8_t>(AUP::kBasis + 3), 0x80); }   // Kommando ohne Bit 6
+}  // namespace
+
+TEST(AupKlingel, HupeSpieltEinenLeisenTonImKern)
+{
+    k1520::logging::Logger::instance().setBaseLevel(k1520::logging::Level::ERROR);
+    C c;
+    c.aup = true;
+    A5120Machine m(c);
+    const std::string wav = k1520test::tempPath("k1520_aup_klingel.wav");
+    ASSERT_TRUE(m.audioWavStart(wav)) << m.audioFehler();
+    scheibe(m, 200'000);
+    hupe(m);
+    hupe(m);                       // zwei Kommandos in derselben Scheibe: EIN Ton
+    scheibe(m, 100'000);
+    hupe(m);                       // innerhalb von 120 ms Maschinenzeit: verschmilzt
+    scheibe(m, 2'000'000);
+    hupe(m);                       // ~0,8 s spaeter: zweiter Ton
+    scheibe(m, 200'000);
+    m.audioWavStop();
+    const WavBefund b = wavAuswerten(wav);
+    EXPECT_NEAR(b.sekunden_laut, 0.24, 0.04) << "zwei Toene je 120 ms";
+    EXPECT_GT(b.spitze, 0.20);
+    EXPECT_LT(b.spitze, 0.27) << "leise: Spitze 25 %";
+}
+
+TEST(AupKlingel, MitSoundkarteWirdDieKlingelBeigemischt)
+{
+    k1520::logging::Logger::instance().setBaseLevel(k1520::logging::Level::ERROR);
+    C c;
+    c.aup = true;
+    A5120Machine m(c);
+    ASSERT_TRUE(m.installSound(k1520::SoundK1520::Config{})) << m.soundFehler();
+    const std::string wav = k1520test::tempPath("k1520_aup_klingel_sound.wav");
+    ASSERT_TRUE(m.audioWavStart(wav)) << m.audioFehler();
+    scheibe(m, 500'000);
+    hupe(m);
+    scheibe(m, 1'500'000);
+    m.audioWavStop();
+    const WavBefund b = wavAuswerten(wav);
+    EXPECT_NEAR(b.sekunden_laut, 0.12, 0.03) << "der stumme AY traegt nichts bei, die Klingel 120 ms";
+    EXPECT_GT(b.spitze, 0.10);
 }
