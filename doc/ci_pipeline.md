@@ -656,6 +656,11 @@ existierte** — nach einem Update kamen neue Disketten also nie an. Ab 0.3:
   Tag nicht zu `VERSION`, bricht der Lauf ab.
 - Release anlegen: Vorabversion (`--vorab`) → `gh release create --prerelease`
   (nicht als Entwurf), Endfassung → `--draft` wie bisher. Titel `K1520emu <Tag>`.
+- Angelegt wird das Release von EINEM Job `release`, der nach den beiden Paket-Jobs
+  läuft und deren Artefakte anhängt (seit 2026-12-22). Vorher legten beide Paket-Jobs
+  gleichzeitig an; ein Entwurf belegt das Tag noch nicht, deshalb gab es bei v0.4.0
+  zwei Entwürfe, einer leer. Scheitert ein Paket-Job, hängt nur das andere Paket dran;
+  ein wiederholter Lauf ersetzt die Dateien am vorhandenen Release.
 - Rauchtest: die Bibliothek meldet über `k1520_version()` genau die Bauversion des
   Pakets; Disketten werden unter `share/disks/*/` gesucht.
 
