@@ -627,6 +627,12 @@ jobs:
           # Abhaengigkeiten (~4 MB, davon requests samt certifi der groesste
           # Posten).  Wer hier wieder hochsetzt, sollte den Posten benennen
           # koennen.
+          #
+          # 2026-12-22 (Release 0.4.0) von 136 auf 146: gemessen 141 MB, slim.py greift
+          # (kein QtMultimedia/QML; Aufschluesselung unten).  Zuwachs: bin\ jetzt 12 MB
+          # (Kern/DiskTool/Debugger/Kermit mit P8000, MC80, PC 1715W, Drucker, GIDE/USB/
+          # Netz, Sound), drucker_roms.yaml 0,8 MB, QtPrintSupport samt Plugin,
+          # Python 3.14.
           $mb = [math]::Round((Get-ChildItem -Recurse -File $ziel | Measure-Object Length -Sum).Sum/1MB)
           Write-Host "Ueber das Setup installiert: $mb MB"
           # Aufschluesselung (immer): die groessten Ordner zwei Ebenen tief und die groessten Dateien - damit ein
@@ -636,7 +642,7 @@ jobs:
           } | Sort-Object MB -Descending | Select-Object -First 25 | Format-Table -AutoSize | Out-String -Width 200 | Write-Host
           Get-ChildItem -Recurse -File $ziel | Sort-Object Length -Descending | Select-Object -First 20 |
             ForEach-Object { '{0,8:N1} MB  {1}' -f ($_.Length/1MB), $_.FullName.Substring($ziel.Length) } | Write-Host
-          if ($mb -gt 136) { throw "zu gross ($mb MB) — hat slim.py gegriffen?" }
+          if ($mb -gt 146) { throw "zu gross ($mb MB) — hat slim.py gegriffen?" }
 
       # Das Schlankmachen ist der Grund, warum die Installation nicht ~316 MB
       # belegt.  Geprueft wird beides: dass genug wegfaellt UND dass das
