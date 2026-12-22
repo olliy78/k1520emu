@@ -398,6 +398,19 @@ if(BUILD_K1520)
     target_link_libraries(k1520_em PUBLIC k1520_pio k1520_z8000 k1520_bus k1520_logger)
     target_include_directories(k1520_em PUBLIC ${CMAKE_SOURCE_DIR})
 
+    # Netzmodell der EM1024/MMU: die Platine Baustein fuer Baustein (doc/design/53_em1024_netzmodell.md).
+    # Nur fuer Tests und Debugger, NICHT Teil von libk1520core.
+    option(K1520_EM_NETZ "Netzmodell der EM1024/MMU bauen" ON)
+    if(K1520_EM_NETZ)
+        add_library(k1520_em_netz STATIC core/cards/em_netz/kern.cpp core/cards/em_netz/bausteine.cpp
+                    core/cards/em_netz/gal22v10.cpp core/cards/em_netz/u855.cpp core/cards/em_netz/em1024_netz.gen.cpp
+                    core/cards/em_netz/nachspiel.cpp)
+        target_link_libraries(k1520_em_netz PUBLIC k1520_pio k1520_logger)
+        target_include_directories(k1520_em_netz PUBLIC ${CMAKE_SOURCE_DIR})
+        add_executable(em_netz_werkzeug core/cards/em_netz/werkzeug.cpp core/cards/em_netz/tempo.cpp)
+        target_link_libraries(em_netz_werkzeug PRIVATE k1520_em_netz)
+    endif()
+
     # RAM-Floppy RAF 128/512/2M (doc/design/22_raf512.md)
     add_library(k1520_raf STATIC core/cards/raf/raf.cpp)
     target_link_libraries(k1520_raf PUBLIC k1520_bus k1520_logger)

@@ -1,6 +1,6 @@
 # Entwurf 53: Netzmodell der EM1024/MMU — die Platine Baustein für Baustein im Emulator
 
-Stand 2026-12-22, **Plan, nichts umgesetzt**.  Baut auf `42_em1024.md` (EM1024) und `52_em1024_mapper.md` (Mapper) auf.
+Stand 2026-12-22, **N0 bis N2 umgesetzt** (Ergebnisse in 8.1), N3 ff. offen.  Baut auf `42_em1024.md` (EM1024) und `52_em1024_mapper.md` (Mapper) auf.
 Schaltung: Projekt mutos8k, `em1024mmu/` (Netzliste `schaltung/em1024mmu.net`, GAL-Quellen `gal/*.pld`).
 
 ## 1. Ziel
@@ -154,6 +154,19 @@ Die Simulation findet nur, was in einem Lauf vorkommt.  Der Nachweis bleibt die 
 (Schatten für die ersten M Zyklen).  Erst dann lohnt Optimieren.
 
 **Nutzen auch ohne die späten Stufen:** N0 ist für das Layout nötig, N3 schon der wesentliche Gewinn gegenüber der Python-Simulation.
+
+### 8.1 Ergebnisse N0 bis N2 (2026-12-22)
+
+* **N0:** 51 Prüfungen, 46 mit Reserve (knappste 26 ns); 5 negativ, alle Busüberlappungen beim Umschalten der Treiber (mutos8k `em1024mmu/doc/konzept_v2.md` 6).
+* **N1:** `core/cards/em_netz/` (`kern`, `bausteine`, `gal22v10`, `u855`), Bibliothek `k1520_em_netz`, Schalter `K1520_EM_NETZ`; 22 Fälle `EmNetz*`.  Ohne eigene Fälle: `IdeAttrappe`, Oszillator.
+* **N2:** `em1024_netz.gen.{h,cpp}` erzeugt mutos8k `tools/em1024/cpp.py`; Gleichheit prüft `tools/em1024/gleich.py`: 9,58 Mio. Netzvergleiche ohne Abweichung,
+  2,81 Mio. entfallen (Netz im C++-Modell unbestimmt).  Fehlereinbau: 57 von 60 bemerkt; U506 DQ6/A9 und U407 D4/Q4 nicht, Ursache nicht untersucht.  Gemessen vor der Ergänzung des Laufwerksanschlusses
+  (nur Versorgung); danach lief der verkürzte Vergleich in `tests/test_em1024mmu_netzgleich.py`, ebenfalls ohne Abweichung.
+* **Geschwindigkeit** (Release, Maschine mit Fremdlast): U880-Speicherzyklen 83 000 bis 143 000/s, U8001 56 000 bis 94 000/s.  Ein MUTOS-Boot hat 22 Mio. U8001-Buszyklen, davon 17,4 Mio. Refresh:
+  *hochgerechnet* rund 50 s Zusatzzeit ohne Refresh, 4 min mit.  Das reicht für ganze Boots.
+* **Abweichungen vom Plan:** GALs sind interpretierte Termtabellen statt erzeugter Funktionen; zusätzlich `platine.h`, `nachspiel`, `tempo`, `werkzeug`.
+* **Für N3 zu beachten:** U880-M1-Zyklen immer mit `/RD` einspeisen (`/M1` allein setzt die PIO zurück); Einspeisen der Refresh-Zyklen entscheiden; für N6 brauchen SRAM und Flipflops Setup-/Hold-Zeiten.
+* Nicht geprüft: Bau mit MSVC/MinGW.
 
 ## 9. Fehlerprobe
 

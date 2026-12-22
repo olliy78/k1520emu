@@ -1,0 +1,55 @@
+/**
+ * @file gal22v10.h
+ * @brief GAL22V10 aus den Sicherungen: Summen aus Produkttermen, Ausgangsfreigabe, Register.
+ *
+ * Die Tabellen erzeugt mutos8k tools/em1024/cpp.py aus den zurueckgelesenen .jed-Sicherungen.  Ein Term ist wahr,
+ * wenn alle Bits aus @c ein1 H und alle aus @c ein0 L sind (Bit n = Pin n, 1..23); @c reg1 / @c reg0 dasselbe
+ * fuer den Zustand der Flipflops (registrierte Ausgaenge koppeln aus dem Flipflop zurueck, nicht vom Pin).
+ * Dreiwertig: falsch geht vor unbestimmt.
+ */
+#pragma once
+
+#include <cstdint>
+#include <vector>
+
+#include "kern.h"
+
+namespace emnetz {
+
+struct GalTerm {
+    uint32_t ein1, ein0, reg1, reg0;
+};
+
+struct GalAusgang {
+    int pin;                 ///< 14..23
+    bool registriert;
+    bool aktivHoch;          ///< Sicherung S0
+    GalTerm oe;
+    const GalTerm* terme;    ///< Summenterme (bei Registern: D-Eingang)
+    int anzahl;
+};
+
+struct GalProgramm {
+    const char* name;
+    const GalAusgang* aus;
+    int anzahl;
+    bool mitReset;           ///< asynchroner Reset (AR)
+    GalTerm reset;
+};
+
+/** Netze: Pins 1..11 und 13..23 in dieser Reihenfolge (22 Stueck). */
+class Gal22V10 : public Baustein {
+public:
+    Gal22V10(Netzwerk& n, std::string name, std::vector<int> netze, const GalProgramm& prog);
+    void auswerten() override;
+    /// Flipflop eines registrierten Ausgangs (Pin 14..23)
+    Pegel zustand(int pin) const;
+
+private:
+    static int index(int pin) { return pin < 12 ? pin - 1 : pin - 2; }
+    Pegel term(const GalTerm& t, uint32_t h, uint32_t l) const;
+    const GalProgramm& prog_;
+    uint32_t regH_ = 0, regL_;               ///< Zustand der Flipflops (Einschalten: alle L)
+};
+
+}  // namespace emnetz

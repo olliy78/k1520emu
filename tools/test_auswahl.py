@@ -91,6 +91,7 @@ REGELN = [
     # GIDE-Platte im DiskTool (Poppe/Kingstener): alle Faelle schnell, kein Fachlabel noetig (SectorSpace/CpmFileSystem-Aenderungen laufen ueber core/filesystem/**)
     ("core/filesystem/gide/**", (), "GIDE-Platte im DiskTool (keine langsamen Faelle)", True),
     ("tests/fixtures/gide/**", (), "GIDE-Golden-Fixture (keine langsamen Faelle)", False),
+    ("tests/fixtures/em_netz/**", (), "Reizfolge des Netzmodells (nur schnelle Faelle)", False),
     ("core/filesystem/wega/**", ("fach_floppy",) + _P8, "WEGA-Dateisystem", True),
     ("core/filesystem/**", ("fach_floppy",), "Dateisysteme", True),
     ("data/formats.yaml", _FLOPPY_WEIT, "Formatkatalog", False),
@@ -137,6 +138,7 @@ REGELN = [
     ("core/cards/k7024/**", ("fach_a5120",), "Bildschirm", True),
     ("core/cards/k7023/**", ("fach_a5120",), "Bildschirm", True),
     ("core/cards/em/**", ("fach_a5120",), "Erweiterungsmodul", True),
+    ("core/cards/em_netz/**", ("fach_a5120",), "Netzmodell EM1024/MMU", True),
     ("core/cards/k5020/**", ("fach_a5120",), "Kassettenkarte", True),
     ("core/cards/raf/**", ("fach_a5120",), "RAM-Floppy", True),
     # GIDE/ATA: Blattkarte ohne langsame Faelle (alle Gide-Tests sind schnell, kein fach_gide noetig)
