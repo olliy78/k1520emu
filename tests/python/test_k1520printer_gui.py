@@ -567,6 +567,11 @@ def test_drucken_ueber_den_systemdialog_mit_ersatz(fenster, tmp_path, monkeypatc
     fenster._druckdialog = Ersatzdialog
     assert fenster._drucken()
     assert ziel.read_bytes().startswith(b"%PDF")
+    # Der Drucker hat die Datei freigegeben (Windows: Umbenennen braucht Loeschrecht - Lesen ginge auch bei offener
+    # Datei).  Anwenderfall: die eben gedruckte PDF verschieben/loeschen.
+    umbenannt = ziel.with_name("frei.pdf")
+    ziel.rename(umbenannt)
+    umbenannt.rename(ziel)
     QtPdf = pytest.importorskip("PySide6.QtPdf")
     from PySide6.QtCore import QSize
     doc = QtPdf.QPdfDocument()
@@ -576,6 +581,11 @@ def test_drucken_ueber_den_systemdialog_mit_ersatz(fenster, tmp_path, monkeypatc
     dunkel = sum(1 for b in bytes(seite.constBits())[:seite.bytesPerLine() * seite.height()] if b < 128)
     assert dunkel > 200                                           # die Punkte sind da (eingepasst, aber da)
     doc.close()                                                   # Windows: sonst bleibt die PDF gesperrt (unlink unten)
+    import shiboken6
+    shiboken6.delete(doc)                                         # die Datei des Dokuments raeumt Qt erst beim Abbau weg
+    del doc
+    from PySide6.QtWidgets import QApplication
+    QApplication.processEvents()                                  # verzoegertes deleteLater der internen Datei
 
     class Abbruch(Ersatzdialog):
         def exec(self):
