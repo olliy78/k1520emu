@@ -1,0 +1,179 @@
+# Entwurf 53: Netzmodell der EM1024/MMU — die Platine Baustein für Baustein im Emulator
+
+Stand 2026-12-22, **Plan, nichts umgesetzt**.  Baut auf `42_em1024.md` (EM1024) und `52_em1024_mapper.md` (Mapper) auf.
+Schaltung: Projekt mutos8k, `em1024mmu/` (Netzliste `schaltung/em1024mmu.net`, GAL-Quellen `gal/*.pld`).
+
+## 1. Ziel
+
+Vor dem Bau der Platine soll **echte Software** (Prüfprogramme, dann MUTOS) auf der **echten Verdrahtung** laufen.  Gefunden werden sollen
+Verdrahtungsfehler, falsche GAL-Gleichungen, falsche Polaritäten, Treiberkonflikte und Unterschiede zwischen Platine und Verhaltensmodell `EM`.
+
+Entscheidungen des Projektinhabers (2026-12-22): Bausteinmodell im Emulator in C++; Verdrahtung und GAL-Logik werden **von Python als C++ erzeugt**
+und mitkompiliert, der Emulator liest keine Netzliste.
+
+**Nicht Ziel:** Analogverhalten (Reflexionen, Masseversatz, Treiberlast), Ersatz der Laufzeitrechnung, Ersatz von `EM` im Alltag.
+
+## 2. Grundidee: das Netzmodell läuft als Schatten mit
+
+`EM` bleibt die Karte der Maschine und führt.  Das Netzmodell bekommt **dieselben Buszyklen**, und nach jedem Zyklus wird verglichen.
+
+```
+ U880 --Zugriff--> K1520Bus --> EM (Verhaltensmodell, führt) --Daten--> U880
+                                 |  U8001-Kern sitzt in EM
+                                 | jeder Zyklus: Art, Adresse, Daten, Status
+                                 v
+                              Adapter --Pegelfolgen an X1, X2 und U401--> Netzmodell
+                                 ^                                           |
+                                 +------ Vergleich: Daten, /MEMDI, /VI ... --+
+```
+
+Warum so und nicht als austauschbare Karte: Debugger, Save-State und Oberfläche greifen tief in `EM` hinein; als Schatten muss davon nichts
+geändert werden.  Die Maschine läuft auch bei einem Fehler im Netzmodell richtig weiter, und die erste Abweichung ist sofort sichtbar statt erst
+als Absturz des Gastes.  Stimmt jeder Lesezugriff überein, wäre der Lauf mit dem Netzmodell als führender Karte derselbe gewesen.  Ausgenommen ist
+nur, was der Schatten nicht zurückmeldet: Wartezyklen (§6).
+
+## 3. Teile
+
+| Teil | Ort | Herkunft |
+|---|---|---|
+| Generator `cpp.py` | mutos8k, `tools/em1024/` | von Hand; benutzt die vorhandenen Leser `netzliste.py` und `gal.py` |
+| `em1024_netz.gen.{h,cpp}` | a5120emu, `core/cards/em_netz/` | **erzeugt**, eingecheckt |
+| Bausteinmodelle und Simulationskern | a5120emu, `core/cards/em_netz/` | von Hand |
+| Adapter und Vergleich | a5120emu, `core/cards/em_netz/` | von Hand |
+
+* **Eingecheckt**, weil der Emulator ohne das Projekt mutos8k bauen muss (CI, Windows).  Kopf der Datei: Prüfsumme von `.net` und `.pld`.
+  Ein Wächter in mutos8k erzeugt neu und vergleicht; ohne Emulator wird er übersprungen.
+* Eigene Bibliothek, CMake-Schalter `K1520_EM_NETZ` (Vorgabe an für Tests, **nicht** in `libk1520core.so`).  Der normale Emulator wird weder größer noch langsamer.
+
+### 3.1 Was erzeugt wird
+
+* Netze als Nummern mit den Namen aus der Netzliste (`N_NIORD`), dazu eine Namenstabelle für Meldungen.
+* Je Schaltkreis eine Instanz mit der Pinzuordnung als Konstanten, z. B. `Hct74 U207{{N_NA29R, N_VCC, N_A29CLK, ...}}`.
+* Je GAL eine Funktion aus den **zurückgelesenen Sicherungen des `.jed`** (`gal.Jedec`), nicht aus den Gleichungen: simuliert wird, was gebrannt wird.
+* Pull-up/Pull-down je Netz; 33-Ohm-Widerstände und Brücken in Vorgabestellung werden zu einem Netz zusammengefasst.
+* Je Netz die Liste der Bausteine, die es lesen.
+
+Unbekannte Bauteiltypen sind ein **Fehler des Generators**, keine stille Auslassung.  Kondensatoren, LEDs und Messstifte stehen in einer ausdrücklichen Ausnahmeliste.
+
+### 3.2 Bausteinmodelle
+
+74x74, 74x240, 74x244, 74x245, 74x273, 74x573, 74x574, 74HCT646, SRAM 8K/32K x 8, SRAM 512K x 8, RTC 72421, Oszillator, GAL22V10 (Register und Ausgangsstufe),
+U855.  Der U855 nutzt innen das vorhandene `Z80PIO`; neu ist nur die Hülle mit den Pins.  Damit entfällt die größte Vereinfachung der Python-Simulation
+(PIO ohne Betriebsarten und Interrupt).  Z8001, K1520-Stecker und IDE-Stecker sind keine Bausteine, sondern Anschlüsse des Adapters.
+
+### 3.3 Simulationskern
+
+* Pegel je Netz: L, H, **unbestimmt**, dazu Treiberstärke stark / Pull / keiner.  Zwei starke Treiber mit verschiedenem Pegel = Konflikt, gemeldet mit Bausteinen und Pins.
+* Ein nicht getriebenes Netz ohne Pull ist **unbestimmt**, es hält nicht den alten Pegel.  Die Python-Simulation hält ihn und hat dadurch schon einen Fehler
+  verdeckt (`/RDY` ohne Pull-up blieb L, gefunden 2026-12-22).
+* Ereignisgesteuert: nur Bausteine neu rechnen, an deren Eingängen sich etwas geändert hat, bis Ruhe herrscht.  Rückkopplungen (`NIORD`, `LH`) verlangen das;
+  ein fester Durchlauf in einer Reihenfolge reicht nicht.  Obergrenze der Durchläufe, danach Fehler „schwingt“.
+* **Zwei Betriebsarten desselben Kerns:** *Einheitsverzögerung* (für lange Läufe) und *mit Laufzeiten* (§7).
+
+## 4. Adapter
+
+Der Emulator arbeitet mit Zugriffen, nicht mit Flanken.  Der Adapter macht aus jedem Zugriff eine Pegelfolge nach Datenblatt.
+
+| Zugriff im Emulator | Pegelfolge |
+|---|---|
+| `EM::memRead/memWrite`, `drivesMemdi` | U880-Speicherzyklus an X1: Adresse, `/MREQ`, `/RD` bzw. Daten und `/WR` |
+| `EM::ioRead/ioWrite` | U880-E/A-Zyklus; AB8..15 aus `K1520Bus::ioAddress()` |
+| `EM::onU880M1` | M1-Zyklus mit Refresh |
+| `getVector`, `onRETI` | Quittungszyklus; RETI als Befehlsbytes `ED 4D` in M1-Zyklen |
+| `Z8000::read/write` (`Z8kBusCycle`) | U8001-Zyklus an U401: `/AS`, Status, `/MREQ`, `/DS`, mit CLK aus dem Oszillator |
+| `Z8000::onMO`, `onBusAck` | Pegel an U401 |
+| `EM::reset`, `powerOn` | `/RESET` an X1 |
+
+* `drivesMemdi` und das folgende `memRead` gehören zu **einem** Zyklus und dürfen nur einmal gefahren werden.
+* In `EM` ist dafür eine einzige Schnittstelle nötig (`setSpiegel(EmSpiegel*)`), im Normalfall ein Zeigervergleich je Zugriff.
+  Die vorhandenen Debugger-Rückrufe reichen nicht: sie melden weder Quittungen noch alle E/A-Zyklen.
+* **Schweigen prüfen:** Zugriffe auf fremde Tore und fremden Speicher gehen wahlweise auch an das Netzmodell.  Es darf dabei weder Datenbus noch `/MEMDI` treiben.
+* **Anfangszustand:** Der Schatten startet nur mit Netz-Ein, nicht mitten im Lauf.  Hauptspeicher, Attributspeicher und Tabellen werden einmal aus `EM` in die SRAM-Modelle
+  kopiert, weil ihr Inhalt auf der Platine unbestimmt ist.  Laden eines Save-States beendet den Schattenlauf mit Meldung.
+
+## 5. Vergleich
+
+Nach jedem Zyklus:
+
+* **Daten** jedes Lesezugriffs beider Prozessoren, einschließlich Vektor, Status und Fehlerwort;
+* **Pegel** `/MEMDI`, `/RDY`, `/INT` und `IEO` an X1; `/VI`, `/NVI`, `/SEGT`, `/RESET`, `/STOP`, `/BUSREQ`, `/MI` an U401;
+* **kein Treiberkonflikt**, kein unbestimmter Pegel an einem gelesenen Datenbit oder an einem Takt-/Freigabeeingang.
+
+Nach jeweils N Zyklen und am Ende: Hauptspeicher, Attributspeicher und Tabellen vollständig.  Eine Schreibabweichung, die niemand liest, fiele sonst nicht auf.
+
+Bei Abweichung: Halt mit Zyklus, Soll/Ist, PC beider Prozessoren, den Treibern des Netzes und den letzten 64 Zyklen.  Wahlweise VCD-Datei für GTKWave.
+
+**Bekannte Unterschiede** stehen in einer Tabelle im Code mit Begründung; alles andere ist ein Fehler.  Bisher bekannt:
+
+| Stelle | `EM` | Platine |
+|---|---|---|
+| Lesen B0H, Bit 3 | 1 | `/SEGT` |
+| Lesen B0H, Bit 2 | 1 | Diagnosefassung `mode_diag`: `/WAIT` des Schrittbetriebs |
+| Lesen ACH, ADH | FFH | Pull-ups an KD, zu prüfen |
+| U8001-E/A-Lesen, nicht getriebene Hälfte | Portadresse | zu messen: Pull-ups an BD, nicht an AD |
+| gesperrtes Lesen (Schutz) | FFFFH | Pull-ups, vermutlich FFFFH |
+| Fehlerwort vor dem ersten Verstoß | 0000 | unbestimmt |
+| Paritätsfehler | Testhaken | nicht vorhanden, `/PE` fest H |
+
+Jede weitere Abweichung wird **einzeln entschieden**: Schaltung falsch, `EM` falsch oder zulässiger Unterschied.  Maßstab sind Originalschaltplan, Handbuch und
+Messung am Gerät, nicht das jeweils andere Modell.
+
+## 6. Grenzen
+
+* **Beide Prozessoren laufen befehlsweise nacheinander**, auch im Schatten.  Gleichzeitige Zugriffe an der Grenze zwischen 8- und 16-Bit-Mode brauchen eigene Tests,
+  die den Adapter von Hand fahren (verschränkte Zyklen).
+* **`/WAIT` und `/RDY` wirken nicht zurück.**  Das Netzmodell darf im Betrieb keinen Wartezyklus verlangen; der Vergleich meldet einen verlangten als Abweichung.
+  Der Schrittbetrieb (`mode_diag`) wird nur in Einzeltests geprüft.
+* **GIDE und RTC** sind im Emulator eine eigene Karte.  Sie kommen in Stufe N5 dazu, mit `core/cards/gide` als Datenquelle am IDE-Stecker.
+* Schaltung, Generator und Adapter stammen aus **einer Hand**.  Ein falsch gelesenes Datenblatt bleibt möglich; dagegen stehen die fremden Quellen: `EM` (am Gerät
+  gemessen, soweit dort vermerkt), Originalsoftware und die Durchsicht des Schaltplans.
+
+## 7. Laufzeiten
+
+Zwei Werkzeuge, eine Datenquelle `em1024mmu/schaltung/laufzeiten.json` (mutos8k): je Bauteiltyp und Weg kleinster und größter Wert, Setz- und Haltezeit, mit **Datenblatt und Seite**.
+
+1. **Laufzeitrechnung** (Python, statisch): kritische Wege aus der Netzliste, schlechtester Fall gegen den Buszyklus.  **Zuerst**, weil sie die Schaltung noch ändern kann.
+2. **Simulation mit Laufzeiten:** Ausgänge ändern sich nach der größten oder der kleinsten Zeit, dazwischen ist der Pegel unbestimmt.  Prüft Setz-/Haltezeiten und findet Spitzen auf Schreib- und Taktleitungen.
+   Dafür braucht der Adapter Zykluszeiten in Nanosekunden (U880 2,45 MHz, U8001 4 MHz) statt bloßer Reihenfolge.
+
+Die Simulation findet nur, was in einem Lauf vorkommt.  Der Nachweis bleibt die Rechnung.
+
+## 8. Stufen
+
+| Stufe | Projekt | Inhalt | Fertig, wenn |
+|---|---|---|---|
+| **N0** | mutos8k | `laufzeiten.json` und Laufzeitrechnung | jeder kritische Weg hat eine Reserve oder eine Änderung der Schaltung |
+| **N1** | a5120emu | Simulationskern und Bausteinmodelle | je Baustein Einheitstest gegen die Wahrheitstabelle des Datenblatts; Konflikt, unbestimmter Pegel und Schwingen werden gemeldet |
+| **N2** | beide | Generator, erzeugtes Netzmodell | dieselben Zyklen in Python- und C++-Simulation: **alle Netze** gleich, wo beide einen bestimmten Pegel haben; Geschwindigkeit gemessen |
+| **N3** | a5120emu | Adapter, Schatten, Vergleich | `test_em*.cpp` mit Schatten ohne ungeklärte Abweichung; Fehlerprobe (§9) |
+| **N4** | a5120emu | Prüfprogramme `em256adr`, `em256ful`, `em16abl`, dann MUTOS 8000 bis zur Anmeldung; den Mapper prüft ein eigenes Z8001-Programm (Vorlage in `test_em_mapper.cpp`), weil MUTOS 8000 ihn nicht einschaltet | keine ungeklärte Abweichung |
+| **N5** | a5120emu | GIDE und RTC am IDE-Stecker | CP/A bootet von GIDE mit Schatten |
+| **N6** | a5120emu | Betriebsart mit Laufzeiten | Einzelzyklen und ein Bootabschnitt ohne Verletzung |
+
+**Haltepunkt nach N2:** Die Geschwindigkeit ist bisher **nicht gemessen**.  Reicht sie nicht für einen Boot, laufen lange Läufe nur mit Stichproben
+(Schatten für die ersten M Zyklen).  Erst dann lohnt Optimieren.
+
+**Nutzen auch ohne die späten Stufen:** N0 ist für das Layout nötig, N3 schon der wesentliche Gewinn gegenüber der Python-Simulation.
+
+## 9. Fehlerprobe
+
+Ein Test, der nichts findet, sagt nur etwas, wenn er Fehler finden *kann*.  Der Generator bekommt dafür verfälschte Netzlisten (zwei Pins eines Bausteins oder zwei Netze vertauscht).
+Gezählt wird, was Leser, statische Tests, Python-Simulation und Schatten bemerken; Unbemerktes wird einzeln beurteilt.  Harmlos sind vertauschte Adress- oder Datenleitungen am selben SRAM.
+
+Stand der Python-Seite vor dem Netzmodell: Probe vom 2026-12-22 mit 300 frischen Vertauschungen: 286 bemerkt, 14 nicht.
+Von diesen 14 waren 11 harmlos und 3 echte Lücken (CLK am Z8001, Doppel-FF des Fehlerlatches, Bit 0 von A33); die 3 sind seitdem durch Tests geschlossen, die Probe danach nicht mit neuen Zufallswerten wiederholt.
+
+## 10. Aufwand und Reihenfolge der Dateien
+
+* Neu a5120emu: `core/cards/em_netz/{kern.h,bausteine.h,adapter.cpp,vergleich.cpp}`, erzeugte Dateien, `tests/unit/cards/test_em_netz_*.cpp`; CLI-Schalter `--em-schatten` für `boot_trace` und `k1520dbg`.
+* Geändert a5120emu: `EM` (nur `EmSpiegel`), `CMakeLists.txt`, Testauswahl (`tools/test_auswahl.py`: `core/cards/em_netz/**` auf `fach_a5120`).
+* Neu mutos8k: `tools/em1024/cpp.py`, `tools/em1024/laufzeit.py`, `em1024mmu/schaltung/laufzeiten.json`, Wächtertest.
+
+Der Kern kennt die EM1024 nicht.  Für eine andere K1520-Karte braucht es Netzliste, fehlende Bausteinmodelle und einen Adapter.
+
+## 11. Offene Fragen
+
+1. **Verilog statt eigenem Kern?**  Vorschlag: nein, ohne Erprobung.  Icarus/Verilator brächten Verzögerungen und unbestimmte Pegel mit, aber eine Fremdabhängigkeit und eine zweite Sprache
+   für Bausteinmodelle; die Kopplung an den Emulator wäre dieselbe Arbeit.  Neu bewerten, falls N6 am eigenen Kern scheitert.
+2. Soll das Netzmodell später auch **führen** können (Netzmodell liefert die Daten, `EM` prüft)?  Nötig wäre es nur für Wartezyklen.
+3. Welche Haltezeit des Busses gilt für nicht getriebene AD-Leitungen?  An der Originalkarte blieb die Portadresse stehen (Messung G5 vom 2026-09-29); die neue Karte hat andere Treiber.
