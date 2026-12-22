@@ -157,7 +157,7 @@ Die Simulation findet nur, was in einem Lauf vorkommt.  Der Nachweis bleibt die 
 
 ### 8.1 Ergebnisse N0 bis N2 (2026-12-22)
 
-* **N0:** 51 Prüfungen, 46 mit Reserve (knappste 26 ns); 5 negativ, alle Busüberlappungen beim Umschalten der Treiber (mutos8k `em1024mmu/doc/konzept_v2.md` 6).
+* **N0:** 54 Prüfungen, alle mit Reserve (knappste 5 ns, Interruptvektor); U880-Seite nach TGL 37271/01, Seitenlatch U202 dafür auf 74ACT573 umgestellt (mutos8k `em1024mmu/doc/konzept_v2.md` 6).
 * **N1:** `core/cards/em_netz/` (`kern`, `bausteine`, `gal22v10`, `u855`), Bibliothek `k1520_em_netz`, Schalter `K1520_EM_NETZ`; 22 Fälle `EmNetz*`.  Ohne eigene Fälle: `IdeAttrappe`, Oszillator.
 * **N2:** `em1024_netz.gen.{h,cpp}` erzeugt mutos8k `tools/em1024/cpp.py`; Gleichheit prüft `tools/em1024/gleich.py`: 9,58 Mio. Netzvergleiche ohne Abweichung,
   2,81 Mio. entfallen (Netz im C++-Modell unbestimmt).  Fehlereinbau: 57 von 60 bemerkt; U506 DQ6/A9 und U407 D4/Q4 nicht, Ursache nicht untersucht.  Gemessen vor der Ergänzung des Laufwerksanschlusses
