@@ -17,6 +17,7 @@
  *                    loaded code (0x0437). Reports I/O-port activity, VRAM writes,
  *                    a loaded-code PC histogram, and the screen as text.
  *
+ *     --em-zufall <n>   mit --em: Einschaltzustand des EM zufaellig, Startzahl n (gleiche Zahl = gleiche Werte)
  *     --em-schatten     mit --em: Netzmodell der EM1024/MMU-Platine mitlaufen lassen (Bericht am Ende)
  *     --em [em256|em064|em1024|em1024+mapper]  A5120.16: Maschine MIT Erweiterungsmodul; jede
  *                    Kommunikationstransaktion der Karte (PIO A32, A33–A36, A22,
@@ -328,6 +329,7 @@ int main(int argc, char** argv) {
     bool      fold_on       = false;          // --fold: collapse identical consecutive -w/-z lines
     const char* em_variant  = nullptr;        // --em [em256|em064|em1024]: A5120.16 + EM-Transaktionen
     bool      trace_u8000   = false;          // --cpu u8000: jeden U8001-Befehl zeigen
+    const char* em_zufall_opt = nullptr;      // --em-zufall: Startzahl des Einschaltzustands
     bool      em_schatten   = false;          // --em-schatten: Netzmodell mitlaufen lassen
     const char* ausf_opt    = nullptr;        // --ausfuehrung neu|alt|kmbg (AP A6)
     const char* lw_opt      = nullptr;        // --laufwerke P0,P1,…  (AP A6)
@@ -509,6 +511,7 @@ int main(int argc, char** argv) {
         else if (!strcmp(argv[i], "--aup-sonder")) { aup_opt = aup_sonder_opt = true; nur_a5120.push_back("--aup-sonder"); }
         else if (!strcmp(argv[i], "--aup-alpha") && i+1 < argc) { aup_opt = true; aup_alpha_opt = argv[++i]; nur_a5120.push_back("--aup-alpha"); }
         else if (!strcmp(argv[i], "--em-schatten")) em_schatten = true;
+        else if (!strcmp(argv[i], "--em-zufall") && i+1 < argc) em_zufall_opt = argv[++i];
         else if (!strcmp(argv[i], "--em")) {
             em_variant = "em256";
             if (i+1 < argc && (!strcmp(argv[i+1],"em256") || !strcmp(argv[i+1],"em064") || !strcmp(argv[i+1],"em1024") || !strcmp(argv[i+1],"em1024+mapper")))
@@ -698,6 +701,10 @@ int main(int argc, char** argv) {
                             : (!strcmp(em_variant,"em1024") || !strcmp(em_variant,"em1024+mapper")) ? A5120Machine::Config::Em::em1024
                                                            : A5120Machine::Config::Em::em256;
     if (em_variant && !strcmp(em_variant,"em1024+mapper")) mcfg.em_mapper = true;   // Entwurf 52
+    if (em_zufall_opt) {
+        if (!em_variant) { fprintf(stderr, "--em-zufall: nur mit --em\n"); return 2; }
+        if (!a5120konfig::saat(em_zufall_opt, mcfg.em_zufall)) { fprintf(stderr, "--em-zufall: Zahl 0..4294967295 erwartet (0 = aus)\n"); return 2; }
+    }
     { std::string err;
       if (!dbgm::parseAusfuehrung(ausf_opt, lw_opt, mcfg, err, laderom_opt, tastatur_opt, ram_opt, bildschirm_opt, schalter_opt, k3521_opt, k3521_memdi_opt, k3521_datei_opt)) { fprintf(stderr, "%s\n", err.c_str()); return 2; }
       if (aup_opt && (!a5120konfig::wert(mcfg, "aup", "1", err) ||

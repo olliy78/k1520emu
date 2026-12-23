@@ -1149,6 +1149,8 @@ A5120_KONFIG_WERTE = {
     "laderom": ("v09_2", "v09_1", "v06", "ul4"),
     "kassette": ("0", "1"),
     "em": ("none", "em064", "em256", "em1024", "em1024+mapper"),
+    # Einschaltzustand des EM zufaellig: Startzahl 0..4294967295, 0 = festes Muster (keine Werteliste).
+    "em_zufall": ("0",),
     # K3521.30 (N10b): "aus" oder die Startadresse als 4-stellige Hex-Zahl im 4-KB-Raster;
     # bis zu vier Basen mit '+' verbunden (N10h, a5120_konfig_text prueft jeden Teil).
     "k3521": ("aus",) + tuple(f"{i * 0x1000:04x}" for i in range(16)),
@@ -1182,6 +1184,11 @@ def a5120_konfig_text(konfig: dict) -> str:
         if isinstance(v, bool):
             v = "1" if v else "0"
         wert = str(v).lower()
+        if schluessel == "em_zufall":     # Zahl statt Werteliste
+            if not (wert.isascii() and wert.isdigit() and int(wert) <= 0xFFFFFFFF):
+                raise ValueError(f"A5120-Konfiguration em_zufall={v!r}: Zahl 0..4294967295 erwartet (0 = aus)")
+            teile.append(f"em_zufall={int(wert)}")
+            continue
         # k3521 darf bis zu vier Basen mit '+' verbinden (N10h): "8000+9000".
         teile_w = wert.split("+") if schluessel == "k3521" else [wert]
         if (schluessel == "k3521" and len(teile_w) > 4) or \

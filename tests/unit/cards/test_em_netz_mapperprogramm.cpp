@@ -47,15 +47,9 @@ std::string tabellenlauf(const std::string& m, const std::string& rumpf) {
            "  INC R7,#1\n  CP R7,#%0010\n  JP NZ," + m + "K\n";
 }
 
-}  // namespace
-
-/**
- * @test EmNetzMapperprogramm/TabellenSeitenSchutz
- * @brief Tabellen vollstaendig, danach vier Laeufe: Kontext 5 und 10 ohne, dann mit Schutz.
- */
-TEST(EmNetzMapperprogramm, TabellenSeitenSchutz) {
+void pruefeTabellenSeitenSchutz(uint32_t saat) {
     K1520Bus bus; K3526 ops;
-    EM::Config cfg; cfg.variante = EM::Variante::EM1024; cfg.mapper = true;
+    EM::Config cfg; cfg.variante = EM::Variante::EM1024; cfg.mapper = true; cfg.einschalt_saat = saat;
     std::string bericht; bool ende = false, gut = false; uint64_t zyklen = 0; std::string abbruch;
     std::unique_ptr<emnetz::Schatten> schatten;       // ueberlebt die Karte
     {
@@ -170,7 +164,7 @@ TEST(EmNetzMapperprogramm, TabellenSeitenSchutz) {
             gesehen[p] = true;
         }
         EXPECT_EQ(gesehen.size(), 14u * 14u);
-        RecordProperty("vergleichsfehler", int(w(kFalsch)));
+        ::testing::Test::RecordProperty("vergleichsfehler", int(w(kFalsch)));
         // Gesperrte Seiten: Seite 3 liest die alten Werte, Seite 7 FFFFH; ohne Schutz kein Fehler
         EXPECT_GT(w(kFalsch), 0u);
         EXPECT_LE(w(kFalsch), 2u * 14u * 4u);
@@ -181,6 +175,20 @@ TEST(EmNetzMapperprogramm, TabellenSeitenSchutz) {
     EXPECT_GT(zyklen, 100000u);
     std::printf("%s", bericht.c_str());
 }
+
+}  // namespace
+
+/**
+ * @test EmNetzMapperprogramm/TabellenSeitenSchutz
+ * @brief Tabellen vollstaendig, danach vier Laeufe: Kontext 5 und 10 ohne, dann mit Schutz.
+ */
+TEST(EmNetzMapperprogramm, TabellenSeitenSchutz) { pruefeTabellenSeitenSchutz(0); }
+
+/**
+ * @test EmNetzMapperprogramm/TabellenSeitenSchutz_ZufaelligerEinschaltzustand
+ * @brief Dasselbe Programm mit zufaelligem Einschaltzustand: es fuellt alles selbst, also gleiches Ergebnis.
+ */
+TEST(EmNetzMapperprogramm, TabellenSeitenSchutz_ZufaelligerEinschaltzustand) { pruefeTabellenSeitenSchutz(20261223); }
 
 /**
  * @test EmNetzMapperprogramm/FensterMusterGeradeUndUngerade

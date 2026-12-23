@@ -229,6 +229,7 @@ int main(int argc, char** argv){
     bool skip_selftest = false;   // --skip-selftest: K8915 ohne ROM-Selbsttest (wie ein Warmstart)
     const char* em_opt = nullptr; // --em none|em064|em256: A5120.16 mit Erweiterungsmodul
     bool em_schatten = false;
+    const char* em_zufall_opt = nullptr; // --em-zufall SAAT: Einschaltzustand des EM zufaellig
     const char* ausf_opt = nullptr; // --ausfuehrung neu|alt|kmbg: A5120-Ausfuehrung (Entwurf 30, AP A6)
     const char* lw_opt = nullptr;   // --laufwerke P0,P1,…: Laufwerksprofile ab A: (A5120)
     const char* laderom_opt = nullptr; // --laderom v06|v09_1|v09_2: Lade-ROM der K2526 (AP A7)
@@ -282,6 +283,7 @@ int main(int argc, char** argv){
         else if (!strcmp(argv[i],"--console")) start_console=true;
         else if (!strcmp(argv[i],"--em") && i+1<argc) em_opt=argv[++i];
         else if (!strcmp(argv[i],"--em-schatten")) em_schatten=true;
+        else if (!strcmp(argv[i],"--em-zufall") && i+1<argc) em_zufall_opt=argv[++i];
         else if (!strcmp(argv[i],"--ausfuehrung") && i+1<argc) ausf_opt=argv[++i];
         else if (!strcmp(argv[i],"--laufwerke") && i+1<argc) lw_opt=argv[++i];
         else if (!strcmp(argv[i],"--laderom") && i+1<argc) laderom_opt=argv[++i];
@@ -354,6 +356,10 @@ int main(int argc, char** argv){
         else if (e=="em1024") mcfg.em = A5120Machine::Config::Em::em1024;
         else if (e=="em1024+mapper"){ mcfg.em = A5120Machine::Config::Em::em1024; mcfg.em_mapper = true; }   // Entwurf 52
         else if (e!="none"){ fprintf(stderr,"--em: unbekanntes Modul '%s' (none|em064|em256|em1024|em1024+mapper)\n",em_opt); return 2; }
+    }
+    if (em_zufall_opt){
+        if (mcfg.em==A5120Machine::Config::Em::none){ fprintf(stderr,"--em-zufall: nur mit --em\n"); return 2; }
+        if (!a5120konfig::saat(em_zufall_opt, mcfg.em_zufall)){ fprintf(stderr,"--em-zufall: Zahl 0..4294967295 erwartet (0 = aus)\n"); return 2; }
     }
     if (ausf_opt || lw_opt || laderom_opt || tastatur_opt || ram_opt || bildschirm_opt || schalter_opt || k3521_opt || k3521_memdi_opt || k3521_datei_opt){
         if (art!=dbgm::Art::A5120){ fprintf(stderr,"--ausfuehrung/--laufwerke gibt es nur am A5120 (ebenso --laderom/--tastatur/--ram/--bildschirm/--schalter/--k3521*)\n"); return 2; }

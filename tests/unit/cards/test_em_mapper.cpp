@@ -8,6 +8,7 @@
  */
 #include <gtest/gtest.h>
 
+#include <algorithm>
 #include <string>
 #include <vector>
 
@@ -702,4 +703,101 @@ TEST(EMMapper, SinSout_ImNormalbetrieb_PrivilegierterBefehlstrap) {
     EXPECT_EQ(r.em.u8001().lastException().kind, Z8kException::Privileged);
     EXPECT_EQ(r.w(0x0080), 0x1111);                                          // Trap-Routine lief
     EXPECT_EQ(r.em.mapperReg(), 0x03);                                       // SOUT im Normalbetrieb ohne Wirkung
+}
+
+// ─── Einschaltzustand ────────────────────────────────────────────────────────
+
+namespace {
+/// Alles, was nach Netz-Ein unbestimmt ist; die Tabellen ueber das Fenster aller 16 Kontexte gelesen.
+struct Einschaltbild {
+    std::vector<uint8_t> dram, attr;
+    std::vector<uint16_t> tab;
+    uint8_t a35 = 0; uint16_t fehler = 0;
+    bool operator==(const Einschaltbild& o) const {
+        return dram == o.dram && attr == o.attr && tab == o.tab && a35 == o.a35 && fehler == o.fehler;
+    }
+};
+Einschaltbild bild(Rig& r) {
+    Einschaltbild b;
+    for (uint32_t i = 0; i < r.em.size(); ++i) b.dram.push_back(r.em.peek(i));
+    for (int s = 0; s < 16; ++s) b.attr.push_back(r.em.attribute(s));
+    b.a35 = r.em.status16(); b.fehler = r.em.mapperFaultWord();
+    const uint8_t keep = r.em.mapperReg();
+    for (unsigned ctx = 0; ctx < 16; ++ctx) {
+        r.mapReg(uint8_t(ctx));
+        for (unsigned seg = 0; seg < 16; ++seg)
+            for (unsigned o = 0; o < 0x10000; o += 0x800)
+                b.tab.push_back(r.rd(Z8kStatus::MemData, true, uint8_t(64 + seg), uint16_t(o)));
+    }
+    r.mapReg(keep);
+    return b;
+}
+struct Einschalten : Rig {      // Rig programmiert A22 und A33/A35: noch einmal einschalten
+    explicit Einschalten(uint32_t saat, bool mapper = true) : Rig(mit(saat, mapper)) { em.powerOn(); }
+    static EM::Config mit(uint32_t saat, bool mapper) { EM::Config c = cfgMapper(mapper); c.einschalt_saat = saat; return c; }
+};
+}  // namespace
+
+/**
+ * @test EMMapper/Einschaltzustand_VorgabeFestesMuster
+ * @brief Ohne Saat bleibt alles beim festen Muster (Seite FF, Schutz 00, Speicher FF, A22 = F).
+ */
+TEST(EMMapper, Einschaltzustand_VorgabeFestesMuster) {
+    Einschalten r(0);
+    const Einschaltbild b = bild(r);
+    ASSERT_EQ(b.tab.size(), 8192u);
+    EXPECT_EQ(std::count(b.tab.begin(), b.tab.end(), 0xFF00), 8192);
+    EXPECT_EQ(std::count(b.dram.begin(), b.dram.end(), 0xFF), long(b.dram.size()));
+    EXPECT_EQ(std::count(b.attr.begin(), b.attr.end(), 0x0F), 16);
+    EXPECT_EQ(b.a35, 0); EXPECT_EQ(b.fehler, 0);
+}
+
+/**
+ * @test EMMapper/Einschaltzustand_ZufallWiederholbar
+ * @brief Gleiche Saat = gleiche Werte, andere Saat = andere; feste Bits des Fehlerworts bleiben fest,
+ *   und was ein Reset setzt, ist weiter definiert (MAPEN = 0, keine SEGT).
+ */
+TEST(EMMapper, Einschaltzustand_ZufallWiederholbar) {
+    Einschalten a(1), b(1), c(2);
+    EXPECT_EQ(a.em.mapperReg(), 0); EXPECT_FALSE(a.em.segtPending());
+    const Einschaltbild ba = bild(a), bb = bild(b), bc = bild(c);
+    EXPECT_TRUE(ba == bb);
+    EXPECT_NE(ba.dram, bc.dram); EXPECT_NE(ba.tab, bc.tab); EXPECT_NE(ba.attr, bc.attr);
+    EXPECT_EQ(ba.fehler & 0xC100, 0x0100); EXPECT_EQ(bc.fehler & 0xC100, 0x0100);
+    // Beide Tabellen sind wirklich durchgemischt: jedes Bit rund zur Haelfte 1.
+    for (int bit = 0; bit < 16; ++bit) {
+        const auto n = std::count_if(ba.tab.begin(), ba.tab.end(), [bit](uint16_t v) { return v >> bit & 1; });
+        EXPECT_GT(n, 3700) << bit; EXPECT_LT(n, 4500) << bit;
+    }
+}
+
+/**
+ * @test EMMapper/Einschaltzustand_ResetBehaeltTabellen
+ * @brief Ein Reset loescht weder Tabellen noch Speicher (wie die SRAMs der Platine).
+ */
+TEST(EMMapper, Einschaltzustand_ResetBehaeltTabellen) {
+    Einschalten r(7);
+    const Einschaltbild vor = bild(r);
+    r.em.reset();
+    EXPECT_TRUE(bild(r) == vor);
+}
+
+/**
+ * @test EMMapper/Einschaltzustand_VergessenerEintragFaelltAuf
+ * @brief Wofuer der Schalter da ist: mit festem Muster meldet der Schutz jeden vergessenen Eintrag, mit
+ *   Zufallswerten trifft ein Teil still eine falsche Seite.
+ */
+TEST(EMMapper, Einschaltzustand_VergessenerEintragFaelltAuf) {
+    for (uint32_t saat : {0u, 3u}) {
+        Rig r(Einschalten::mit(saat, true));
+        r.mapReg(uint8_t(EM::kMapEn | EM::kMapProt | 1));
+        int still = 0;
+        for (unsigned seg = 0; seg < 16; ++seg)
+            for (unsigned p = 0; p < 16; ++p) {
+                r.rd(Z8kStatus::MemData, false, uint8_t(seg), uint16_t(p << 12));
+                if (r.em.segtPending()) r.rd(Z8kStatus::SegTrapAck, true, 0, 0);
+                else ++still;
+            }
+        if (saat) EXPECT_GT(still, 20); else EXPECT_EQ(still, 0);
+    }
 }
