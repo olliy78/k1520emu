@@ -4535,6 +4535,14 @@ int main(int argc, char** argv){
                             em->status16(), em->status8(), em->vector8(), em->viPending()?" (VI anstehend)":"");
                     if (em->config().variante==EM::Variante::EM1024)
                         fprintf(stderr,"  Zusatzlatch MODADR+8: SG3P:SG2P=%u (Fenster-Segment = %u)\n", em->segmentX(), em->segment()|(em->segmentX()<<2));
+                    if (em->stepMode()){
+                        const auto& st=em->standing();
+                        fprintf(stderr,"  Schrittbetrieb: %u Zyklen frei, LED TEST=%d", em->stepCount(), em->ledTest());
+                        if (st.valid) fprintf(stderr,"  steht: ST=%X %s %s %s SN=%02X Adr=%04X AD=%04X",
+                                unsigned(st.cycle.st), st.cycle.read?"R":"W", st.cycle.word?"Wort":"Byte",
+                                st.cycle.system?"Sys":"Norm", st.cycle.seg, st.cycle.addr, st.data);
+                        fprintf(stderr,"\n");
+                    }
                     if (em->mapperPresent()){   // Entwurf 52: Seitenabbildung + Schutz
                         const uint8_t mr=em->mapperReg(); const unsigned fw=em->mapperFaultWord();
                         fprintf(stderr,"  Mapper (Spezial-E/A): Reg=%02X  Kontext=%u MAPEN=%d PROTEN=%d  SEGT=%d\n",
@@ -5065,6 +5073,20 @@ int main(int argc, char** argv){
         // EM ist PEGELgetriggert (Mode 3, aktiv high) und merkt die Anforderung; bliebe das Bit stehen,
         // loeste jede Pegelaenderung am Port A (z. B. Bus-Abgabe) nach der ISR erneut aus und die
         // ISR laese einen Zeiger 0.  Bytes sind HEX wie bei `e`.
+        // emdiag on|off: Inbetriebnahme-GAL mode_diag im Sockel MODE (Schrittbetrieb, B0H Bit 2)
+        else if (cmd=="emdiag"){
+            if (!em || em->config().variante!=EM::Variante::EM1024) fprintf(stderr,"  (emdiag braucht --em em1024[+mapper])\n");
+            else { if (t.size()>1) em->setStepMode(t[1]=="on");
+                fprintf(stderr,"  Schrittbetrieb %s\n", em->stepMode()?"an (mode_diag)":"aus (mode)"); }
+        }
+        // emstoer NAME [WERT] | emstoer aus: einen Aufbaufehler der Karte einbauen (EM::setFault)
+        else if (cmd=="emstoer"){
+            if (!em) fprintf(stderr,"  (kein EM)\n");
+            else if (t.size()>1 && t[1]=="aus"){ em->clearFaults(); fprintf(stderr,"  Fehler entfernt\n"); }
+            else if (t.size()<2 || !em->setFault(t[1], t.size()>2?(uint32_t)parseNum(t[2]):0))
+                fprintf(stderr,"  ? emstoer dbit|abit|sg|att|b0h|pioa0|pioa1|map|prot|segtoff|flt|a33|a35|st8|mreg [WERT] | aus\n");
+            else fprintf(stderr,"  Fehler eingebaut: %s\n", t[1].c_str());
+        }
         else if (cmd=="emmsg"){
             if (!em){ fprintf(stderr,"  (kein EM - Start mit --em em256|em064|em1024)\n"); }
             else if (t.size()>=2 && t[1]=="int"){ em->setInt16(true); em->setInt16(false);

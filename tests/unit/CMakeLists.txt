@@ -139,6 +139,7 @@ k1520_add_test(em    SRC cards/test_em.cpp         LIBS k1520_em k1520_k3526 k15
 k1520_add_test(em16  SRC cards/test_em16.cpp       LIBS k1520_em k1520_k3526 LABELS "${_lbl}")
 # EM1024 mit Mapper (Seitenabbildung + Schutz) — doc/design/52_em1024_mapper.md
 k1520_add_test(em_mapper SRC cards/test_em_mapper.cpp LIBS k1520_em k1520_k3526 LABELS "${_lbl}")
+k1520_add_test(em_diag SRC cards/test_em_diag.cpp LIBS k1520_em k1520_k3526 LABELS "${_lbl}")
 
 # Netzmodell der EM1024/MMU (Entwurf 53): Kern, Bausteine, erzeugte Platine, Gleichheit mit der Python-Simulation
 if(K1520_EM_NETZ)

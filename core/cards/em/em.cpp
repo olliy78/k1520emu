@@ -70,16 +70,18 @@ EM::EM(K1520Bus& bus, const Config& cfg)
     map_present_ = cfg_.mapper && cfg_.variante == Variante::EM1024;
     if (map_present_) { map_sram_.assign(kMapEntries, kMapPowerOn); prot_sram_.assign(kMapEntries, kProtPowerOn); }
     u8k_.read     = [this](const Z8kBusCycle& c) {
+        if (diag_in_step_) return diagRead(c);
         const uint16_t v = read16(c);
         if (spiegel_) spiegel_->z8k(c, false, v);
         return v;
     };
     u8k_.write    = [this](const Z8kBusCycle& c, uint16_t v) {
+        if (diag_in_step_) { diagWrite(c, v); return; }
         write16(c, v);
         if (spiegel_) spiegel_->z8k(c, true, v);
     };
-    u8k_.onMO     = [this](bool) { updateMode(); };
-    u8k_.onBusAck = [this](bool) { updateMode(); };
+    u8k_.onMO     = [this](bool) { if (!standing_.valid || !diag_in_step_) updateMode(); };
+    u8k_.onBusAck = [this](bool) { if (!standing_.valid || !diag_in_step_) updateMode(); };
     reset();
     if (neuHaken()) neuHaken()(*this);
 }
@@ -137,6 +139,9 @@ void EM::reset() {
     per_ff_ = false;
     guthaben_ = 0;
     segx_ = 0;             // Zusatzlatch SG2P/SG3P: /RESET loescht, Vorgabe = bisheriges Verhalten
+    led_test_ = false;
+    dgo_ = false;
+    diag_wait_ = false;
     updateFromPio();
     if (spiegel_) spiegel_->reset();
 }
@@ -155,11 +160,13 @@ uint8_t EM::ioRead(uint8_t port) {
             emit(Ereignis::PioLesen, rel, v, false);
             break;
         case 6:                            // A35 ueber Treiber A11
-            v = status16_;
+            v = uint8_t(status16_ & flt_.a35_and);
             emit(Ereignis::Status16Lesen, port, v, false);
             break;
         case kRegSegX:                     // nur EM1024 angemeldet
-            v = uint8_t(0xFC | segx_);
+            // Bit 2 = /WAIT (ohne Diagnose-GAL 1), Bit 3 = /SEGT, Bit 4..7 offen (RN706)
+            v = uint8_t(0xF0 | segx_ | (diag_ && dgo_ == ph_ ? 0 : 0x04) | (segt_pending_ ? 0 : 0x08));
+            v ^= flt_.b0h_xor;
             break;
         case 7:
             v = readA22();
@@ -202,6 +209,8 @@ void EM::schreibeTor(uint8_t port, uint8_t data) {
             break;
         case kRegSegX:                     // nur EM1024 angemeldet
             segx_ = data & 0x03;
+            led_test_ = (data & 0x80) != 0;
+            if (dgo_ != ((data & 0x04) != 0)) { dgo_ = !dgo_; diag_wait_ = false; }
             rebuildMap();
             break;
         case 7:
@@ -230,7 +239,7 @@ uint8_t EM::readA22() const {
                              : last_mem_page_;
     // F0..F3 des 74189 sind die invertierten gespeicherten Bits; A12 (8216) legt sie
     // nicht invertierend auf DB0–3.  DB4–7 treibt niemand (offener Bus = H).
-    return uint8_t(0xF0 | (~attr_[page] & 0x0F));
+    return uint8_t(0xF0 | ((~attr_[page] & 0x0F) ^ flt_.att_xor));
 }
 
 // ─── Speicherzugriff des U880 ────────────────────────────────────────────────
@@ -247,7 +256,7 @@ bool EM::drivesMemdi(uint16_t addr) {
 }
 
 uint8_t EM::memRead(uint16_t addr) {
-    const uint8_t v = dram_[cellFor(addr)];
+    const uint8_t v = uint8_t(dram_[dramCell(cellFor(addr))] & (cellFor(addr) & 1 ? flt_.data_and : flt_.data_and >> 8));
     if (on_access_) {
         Zugriff z; z.cell = cellFor(addr); z.value = v; z.read = true; z.addr8 = addr;
         meldeZugriff(z);
@@ -260,7 +269,7 @@ void EM::memWrite(uint16_t addr, uint8_t data) {
     // WE = 0 unterdrueckt nur WRI (A26/06); der Zyklus selbst gehoert trotzdem der Karte
     // (MEMDI), der K1520-RAM wird also auch nicht beschrieben.
     const bool we = (we_mask_ >> (addr >> 12)) & 1;
-    if (we) dram_[cellFor(addr)] = data;
+    if (we) dram_[dramCell(cellFor(addr))] = data;
     if (on_access_) {
         Zugriff z; z.cell = cellFor(addr); z.value = data; z.read = false; z.addr8 = addr;
         z.wirksam = we;
@@ -318,13 +327,19 @@ void EM::updateMode() {
         // X15: RESET OUT loescht A33 und A34; U8001 im Reset ⇒ µ0 = H (Zilog §9.7).
         a33_ = 0;
         if (map_present_) {                      // Mapper-Register (74HCT273 /MR) und SEGT-Latch ebenso
-            map_reg_ = 0;
+            if (!flt_.mreg_stuck) map_reg_ = 0;
             segt_pending_ = false;
             u8k_.setSEGT(false);
         }
         vector8_ = 0;
         vi_pending_ = false;
         u8k_.setVI(false);
+        // Schrittbetrieb: der Befehl ist abgebrochen; /DS geht mit dem Reset hoch und taktet PH.
+        if (!diag_log_.empty() || standing_.valid) ph_ = dgo_;
+        diag_log_.clear();
+        standing_ = Standing{};
+        diag_wait_ = false;
+        steps_done_ = 0;
         // A53 (CLR an Masse) und A54 haengen NICHT an RESET16 (9005/1, Abb. 8): Zaehler-
         // stand und Selbsthaltung ueberstehen ihn; nur A33 Bit 3 faellt mit A33.
     }
@@ -352,6 +367,7 @@ void EM::updatePioInputs() {
     if (normal)         a |= kPaNS;
     if (mode8_)         a |= kPaM816;
     if (tren_)          a |= kPaTren;
+    a = uint8_t((a & flt_.pa_and) | flt_.pa_or);
     const uint8_t b = uint8_t(0x7F | (per_ff_ ? 0 : kPbNPe));
     // Pinpegel: im Reset sind µ0 und /BUSAK inaktiv; das Primitiv raeumt seine Merker erst beim Wiederanlauf.
     if (spiegel_) spiegel_->cpuPins(tren_, busak_, normal);
@@ -421,14 +437,146 @@ void EM::advance(int u880Takte) {
             guthaben_ -= c * f8;
             break;
         }
+        if (diag_ && diag_wait_) {               // steht im WAIT: nur die Zeit vergeht
+            const int64_t c = (guthaben_ + f8 - 1) / f8;
+            u8k_.cycles += uint64_t(c);
+            guthaben_ -= c * f8;
+            break;
+        }
         if (on_step_ && on_step_(u8k_)) break;   // Debugger: Halt VOR dem Schritt
         im_schritt16_ = true;                    // Ereignisse jetzt: vom U8001 ausgeloest
-        int c = u8k_.step();
+        int c = diag_ ? stepDiag() : u8k_.step();
         im_schritt16_ = false;
+        if (diag_ && diag_wait_) continue;
         if (c <= 0) c = 1;
         guthaben_ -= int64_t(c) * f8;
     }
     updatePioInputs();                         // N/S kann sich geaendert haben
+}
+
+// ─── Schrittbetrieb (mode_diag.pld) ─────────────────────────────────────────
+namespace {
+struct CpuSnap {
+    uint16_t rg[16], r14[2], r15[2], fcw, pc, psapSeg, psapOff, refresh;
+    uint8_t  pcSeg;
+    uint64_t cycles;
+    Z8kRunState rs;
+};
+CpuSnap snap(const Z8000& z) {
+    CpuSnap s;
+    std::copy(std::begin(z.Rg), std::end(z.Rg), s.rg);
+    s.r14[0] = z.R14[0]; s.r14[1] = z.R14[1]; s.r15[0] = z.R15[0]; s.r15[1] = z.R15[1];
+    s.fcw = z.fcw; s.pc = z.pc; s.pcSeg = uint8_t(z.pcSeg);
+    s.psapSeg = z.psapSeg; s.psapOff = z.psapOff; s.refresh = z.refresh; s.cycles = z.cycles;
+    s.rs = z.runState();
+    return s;
+}
+void restore(Z8000& z, const CpuSnap& s) {
+    std::copy(std::begin(s.rg), std::end(s.rg), std::begin(z.Rg));
+    z.R14[0] = s.r14[0]; z.R14[1] = s.r14[1]; z.R15[0] = s.r15[0]; z.R15[1] = s.r15[1];
+    z.fcw = s.fcw; z.pc = s.pc; z.pcSeg = s.pcSeg;
+    z.psapSeg = s.psapSeg; z.psapOff = s.psapOff; z.refresh = s.refresh; z.cycles = s.cycles;
+    z.setRunState(s.rs);
+}
+bool hasDs(const Z8kBusCycle& c) { return c.st != Z8kStatus::Internal && c.st != Z8kStatus::Refresh; }
+}  // namespace
+
+void EM::setStepMode(bool on) {
+    diag_ = on && cfg_.variante == Variante::EM1024;
+    diag_log_.clear();
+    standing_ = Standing{};
+    diag_wait_ = false;
+    ph_ = false;
+}
+
+int EM::stepDiag() {
+    const CpuSnap before = snap(u8k_);
+    diag_pos_ = 0;
+    standing_ = Standing{};
+    diag_in_step_ = true;
+    const int c = u8k_.step();
+    diag_in_step_ = false;
+    const bool stands = standing_.valid;
+    if (stands) {
+        restore(u8k_, before);
+        diag_wait_ = true;
+    } else {
+        diag_log_.clear();
+    }
+    // Die Leitungen der Karte neu anlegen: die Wiederholung darf sie nicht zurueckdrehen.
+    u8k_.setVI(vi_pending_);
+    if (map_present_) u8k_.setSEGT(segt_pending_);
+    pinsToCpu();
+    updateMode();
+    return stands ? 0 : c;
+}
+
+uint16_t EM::peek16(const Z8kBusCycle& c) const {
+    if (c.isMemory()) {
+        if (mapWindow(c)) return mapWinRead(c);
+        const uint32_t z = dramCell(cellFor16(c)) & ~1u;
+        if (mapTranslates(c) && (map_reg_ & kMapProt) && !(prot_sram_[mapIndex(c)] & kProtV)) return 0xFFFF;
+        return uint16_t(((dram_[z] << 8) | dram_[z + 1]) & flt_.data_and);
+    }
+    if (c.st == Z8kStatus::Io) return (c.addr & 0x80) ? uint16_t((status8_ << 8) | (c.addr & 0xFF)) : c.addr;
+    if (c.st == Z8kStatus::SpecialIo) return map_present_ ? flt_word_ : c.addr;
+    if (c.st == Z8kStatus::ViAck) return uint16_t((status8_ << 8) | vector8_);
+    return 0xFFFF;
+}
+
+uint16_t EM::diagRead(const Z8kBusCycle& c) {
+    if (!hasDs(c)) return 0xFFFF;
+    if (standing_.valid) return peek16(c);
+    if (diag_pos_ < diag_log_.size()) return diag_log_[diag_pos_++];
+    if (dgo_ != ph_) {                                   // dieser Zyklus ist frei
+        const uint16_t v = read16(c);
+        diag_log_.push_back(v);
+        ++diag_pos_;
+        ++steps_done_;
+        ph_ = dgo_;
+        return v;
+    }
+    standing_ = Standing{true, c, peek16(c)};
+    uint32_t cell;                                       // /SEGT und Fehlerlatch setzen schon im WAIT
+    if (c.isMemory() && !mapWindow(c) && mapTranslates(c)) mapResolve(c, false, cell);
+    return standing_.data;
+}
+
+void EM::diagWrite(const Z8kBusCycle& c, uint16_t v) {
+    if (!hasDs(c) || standing_.valid) return;
+    if (diag_pos_ < diag_log_.size()) { ++diag_pos_; return; }
+    if (dgo_ != ph_) {
+        write16(c, v);
+        diag_log_.push_back(v);
+        ++diag_pos_;
+        ++steps_done_;
+        ph_ = dgo_;
+        return;
+    }
+    standing_ = Standing{true, c, v};
+    uint32_t cell;
+    if (c.isMemory() && !mapWindow(c) && mapTranslates(c)) mapResolve(c, true, cell);
+}
+
+bool EM::setFault(const std::string& name, uint32_t v) {
+    if      (name == "dbit")  flt_.data_and &= uint16_t(~(1u << (v & 15)));
+    else if (name == "abit")  flt_.cell_and &= ~(1u << (v & 15));
+    else if (name == "sg")    flt_.cell_and &= ~(1u << (16 + (v & 3)));
+    else if (name == "att")   flt_.att_xor |= uint8_t(1u << (v & 3));
+    else if (name == "b0h")   flt_.b0h_xor |= uint8_t(v);
+    else if (name == "pioa0") flt_.pa_and &= uint8_t(~v);
+    else if (name == "pioa1") flt_.pa_or |= uint8_t(v);
+    else if (name == "map")   flt_.map_and &= uint8_t(~(1u << (v & 7)));
+    else if (name == "prot")  flt_.prot_and &= uint8_t(~(1u << (v & 7)));
+    else if (name == "segtoff") flt_.segt_off = true;
+    else if (name == "flt")   flt_.flt_xor |= uint16_t(v);
+    else if (name == "a33")   flt_.a33_and &= uint8_t(~v);
+    else if (name == "a35")   flt_.a35_and &= uint8_t(~v);
+    else if (name == "st8")   flt_.st8_and &= uint8_t(~v);
+    else if (name == "mreg")  flt_.mreg_stuck = true;
+    else return false;
+    updateMode();
+    return true;
 }
 
 // ─── U8001: Segmentweiche A42 + Umschalter A41 ───────────────────────────────
@@ -461,9 +609,9 @@ uint32_t EM::cellFor16(const Z8kBusCycle& c) const {
 // ─── Mapper (Entwurf 52) ─────────────────────────────────────────────────────
 bool EM::mapResolve(const Z8kBusCycle& c, bool write, uint32_t& cell) {
     const unsigned idx = mapIndex(c);
-    cell = ((uint32_t(map_sram_[idx]) << 12) | (c.addr & 0x0FFFu)) % uint32_t(dram_.size());
+    cell = ((uint32_t(map_sram_[idx] & flt_.map_and) << 12) | (c.addr & 0x0FFFu)) % uint32_t(dram_.size());
     if (!(map_reg_ & kMapProt)) return true;
-    const uint8_t pr = prot_sram_[idx];
+    const uint8_t pr = prot_sram_[idx] & flt_.prot_and;
     const bool block = !(pr & kProtV) || (write && !(pr & kProtW));
     // Ausloeser = BAD | (PX & !SEGT_ansteht): eine reine X-Warnung laedt das Latch nur, wenn noch keine
     // SEGT ansteht; ein gesperrter Zugriff laedt es immer (der letzte gesperrte gewinnt).
@@ -474,8 +622,8 @@ bool EM::mapResolve(const Z8kBusCycle& c, bool write, uint32_t& cell) {
                        | (c.isInstructionFetch() ? 0x0400u : 0)               // Bit 10 = I
                        | ((pr & kProtV) ? 0x0800u : 0) | ((pr & kProtW) ? 0x1000u : 0)
                        | ((pr & kProtX) ? 0x2000u : 0));                      // Bit 11..13 = PV, PW, PX
-    segt_pending_ = true;
-    u8k_.setSEGT(true);
+    segt_pending_ = !flt_.segt_off;
+    u8k_.setSEGT(segt_pending_);
     emit(Ereignis::MapperFehler, c.addr, uint16_t(idx), true);
     LOG_DEBUG("EM", "Mapper: SEGT idx=%04X off=%04X word=%04X", idx, c.addr, flt_word_);
     return !block;
@@ -485,7 +633,7 @@ bool EM::mapResolve(const Z8kBusCycle& c, bool write, uint32_t& cell) {
 // ignoriert (Segment 64 + 16k + s zeigt dasselbe Fenster), unabhaengig von der Segmentweichen-Betriebsart.
 uint16_t EM::mapWinRead(const Z8kBusCycle& c) const {
     const unsigned idx = mapperIndex(map_reg_ & kMapCtx, (c.addr & 0x0800) != 0, c.seg & 15u, c.addr);
-    return uint16_t((map_sram_[idx] << 8) | prot_sram_[idx]);   // gerade Haelfte AD8-15 = Seite, ungerade AD0-7 = Schutz
+    return uint16_t(((map_sram_[idx] & flt_.map_and) << 8) | (prot_sram_[idx] & flt_.prot_and));   // gerade Haelfte AD8-15 = Seite, ungerade AD0-7 = Schutz
 }
 
 void EM::mapWinWrite(const Z8kBusCycle& c, uint16_t v) {
@@ -496,7 +644,7 @@ void EM::mapWinWrite(const Z8kBusCycle& c, uint16_t v) {
 }
 
 uint16_t EM::mapperRead(const Z8kBusCycle&) {
-    return flt_word_;                            // SIN, jede Portadresse: nur das Fehlerwort
+    return uint16_t(flt_word_ ^ flt_.flt_xor);   // SIN, jede Portadresse: nur das Fehlerwort
 }
 
 void EM::mapperWrite(const Z8kBusCycle& c, uint16_t v) {
@@ -521,13 +669,13 @@ void EM::stapelZyklus() {
 // ─── U8001: Buszyklen ────────────────────────────────────────────────────────
 uint16_t EM::read16(const Z8kBusCycle& c) {
     if (c.isMemory()) {
-        if (c.st == Z8kStatus::MemStack) stapelZyklus();
+        if (c.st == Z8kStatus::MemStack && !diag_) stapelZyklus();
         if (mapWindow(c)) return mapWinRead(c);   // Tabellenfenster statt Speicher
         uint32_t cell;
         const bool ok = mapTranslates(c) ? mapResolve(c, false, cell) : (cell = cellForSeg16(c), true);
-        const uint32_t z = cell & ~1u;                   // gerade Adresse = oberes Byte
+        const uint32_t z = dramCell(cell) & ~1u;                   // gerade Adresse = oberes Byte
         // Unterdrueckter Lesezugriff (V = 0): der Speicher treibt nichts, der Bus bleibt H = FFFFH.
-        const uint16_t w = ok ? uint16_t((dram_[z] << 8) | dram_[z + 1]) : uint16_t(0xFFFF);
+        const uint16_t w = ok ? uint16_t(((dram_[z] << 8) | dram_[z + 1]) & flt_.data_and) : uint16_t(0xFFFF);
         if (on_access_) {
             Zugriff a; a.by16 = true; a.read = true; a.cycle = c; a.word = c.word;
             a.cell  = c.word ? z : z + (c.addr & 1u);
@@ -557,7 +705,7 @@ uint16_t EM::read16Io(const Z8kBusCycle& c) {
             // Bit 7 treibt keiner etwas, der Wert ist die ganze Adresse.
             if (c.addr & 0x80) {
                 emit(Ereignis::Status8Lesen, c.addr, status8_, true);
-                return uint16_t((status8_ << 8) | (c.addr & 0x00FF));
+                return uint16_t(((status8_ & flt_.st8_and) << 8) | (c.addr & 0x00FF));
             }
             return c.addr;
         case Z8kStatus::ViAck: {
@@ -608,11 +756,11 @@ uint16_t EM::read16Io(const Z8kBusCycle& c) {
 
 void EM::write16(const Z8kBusCycle& c, uint16_t v) {
     if (c.isMemory()) {
-        if (c.st == Z8kStatus::MemStack) stapelZyklus();
+        if (c.st == Z8kStatus::MemStack && !diag_) stapelZyklus();
         if (mapWindow(c)) { mapWinWrite(c, v); return; }   // Tabellenfenster statt Speicher
         uint32_t cell;
         const bool ok = mapTranslates(c) ? mapResolve(c, true, cell) : (cell = cellForSeg16(c), true);
-        const uint32_t z = cell & ~1u;
+        const uint32_t z = dramCell(cell) & ~1u;
         if (ok) {                                       // unterdrueckt (V = 0 / W = 0): /WE bleibt aus
             if (c.word) {
                 dram_[z]     = uint8_t(v >> 8);
@@ -643,7 +791,7 @@ void EM::write16(const Z8kBusCycle& c, uint16_t v) {
     }
     if (c.st == Z8kStatus::Io && (c.addr & 0x80)) {
         // STB A33 + A35 = Status 2 · DS · Schreiben · AD7 (X13 3–4): BEIDE Register.
-        a33_      = uint8_t(v);
+        a33_      = uint8_t(v & flt_.a33_and);
         status16_ = uint8_t(v >> 8);
         // A33/10 (Bit 3) an A54/12: gibt A53 frei (Selbsthaltung bis zur NVI-Quittung).
         if (a33_ & 0x08) a54_zaehlt_ = true;
