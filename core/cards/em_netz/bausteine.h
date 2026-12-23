@@ -103,7 +103,10 @@ public:
     Rtc72421(Netzwerk& n, std::string name, std::vector<int> netze);
     void auswerten() override;
     void schreibe(unsigned reg, uint8_t d) { reg_[reg & 15] = d & 15; bekannt_[reg & 15] = true; }
+    uint8_t wert(unsigned reg) const { return reg_[reg & 15]; }
+    unsigned schreibzyklen() const { return schreibzyklen_; }   ///< auch solche mit unbestimmter Adresse
 private:
+    unsigned schreibzyklen_ = 0;
     uint8_t reg_[16] = {};
     bool bekannt_[16] = {};
 };
@@ -117,7 +120,8 @@ public:
 };
 
 /**
- * Platte am IDE-Stecker als Registerfeld (Stufe N5 ersetzt sie durch core/cards/gide).
+ * Platte am IDE-Stecker: als Registerfeld (Nachspiel gegen die Python-Simulation) oder, nach erwarte(), als
+ * Schatten der GIDE des Emulators: sie antwortet nur auf den erwarteten Zyklus und schreibt jeden Strobe mit.
  * Netze: /IORD, /IOWR, /CS0, /CS1, DA0, DA1, DA2, D0..D15.
  */
 class IdeAttrappe : public Baustein {
@@ -130,7 +134,19 @@ public:
         const auto i = reg_.find({cs, reg});
         return i == reg_.end() ? 0 : i->second;
     }
+    struct Zyklus {
+        bool schreiben, gueltig;                   ///< gueltig: genau eine Gruppe gewaehlt, Adresse bestimmt
+        unsigned cs, reg;
+        uint16_t wert, unbekannt;                  ///< nur beim Schreiben
+    };
+    /// Naechster Zyklus: Lesen von (@p cs, @p reg) liefert @p w; jedes andere Lesen bleibt unbestimmt.
+    void erwarte(unsigned cs, unsigned reg, uint16_t w) { schatten_ = true; cs_ = cs; regnr_ = reg; antwort_ = w; zyklen_.clear(); }
+    const std::vector<Zyklus>& zyklen() const { return zyklen_; }   ///< Strobes seit erwarte()
 private:
+    bool schatten_ = false;
+    unsigned cs_ = 0, regnr_ = 0;
+    uint16_t antwort_ = 0;
+    std::vector<Zyklus> zyklen_;
     std::map<std::pair<unsigned, unsigned>, uint16_t> reg_, unbekannt_;   ///< Wert, unbestimmt geschriebene Bits
 };
 

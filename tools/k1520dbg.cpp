@@ -479,7 +479,7 @@ int main(int argc, char** argv){
           if (!ptape_out.empty() && !m.base().k6022()->stanzerBinden(ptape_out, K6022::Format::Roh, err)){ fprintf(stderr,"--ptape-out: %s\n",err.c_str()); return 2; } } }
     if (em_schatten){
         auto* a5 = dynamic_cast<A5120Machine*>(&m.base());
-        if (!emschatten::haenge(a5 ? a5->em() : nullptr, schatten)) return 2;
+        if (!emschatten::haenge(a5 ? a5->em() : nullptr, schatten, m.base().gide())) return 2;
     }
     m.powerOn();
     dbgm::WavWaechter wav_waechter(m.base(), sound_opt);   // --wav: stoppt beim Programmende

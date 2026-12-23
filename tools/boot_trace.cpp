@@ -743,7 +743,7 @@ int main(int argc, char** argv) {
       if (!dbgm::steckeSound(machine, k8o.sound, false, err)) { fprintf(stderr, "--sound: %s\n", err.c_str()); return 2; } }
     dbgm::WavWaechter wav_waechter(machine, k8o.sound);   // stoppt die WAV-Mitschrift bei jedem Rueckkehrweg
     if (bedien_opt && !machine.setSicherheitsstecker(bedien_opt)) { fprintf(stderr, "--sicherheitsstecker: 0..6, nur mit K7637\n"); return 2; }
-    if (em_schatten && !emschatten::haenge(machine.em(), schatten)) return 2;
+    if (em_schatten && !emschatten::haenge(machine.em(), schatten, machine.gide())) return 2;
     machine.powerOn();
 
     // ── A5120.16 (S5): EM-Transaktionen (--em) und U8001-Befehle (--cpu u8000) ──

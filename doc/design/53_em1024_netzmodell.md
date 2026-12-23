@@ -1,6 +1,6 @@
 # Entwurf 53: Netzmodell der EM1024/MMU — die Platine Baustein für Baustein im Emulator
 
-Stand 2026-12-23, **N0 bis N4 umgesetzt** (Ergebnisse in 8.1 bis 8.3), N5 und N6 offen.  Baut auf `42_em1024.md` (EM1024) und `52_em1024_mapper.md` (Mapper) auf.
+Stand 2026-12-23, **N0 bis N5 umgesetzt** (Ergebnisse in 8.1 bis 8.4), N6 offen.  Baut auf `42_em1024.md` (EM1024) und `52_em1024_mapper.md` (Mapper) auf.
 Schaltung: Projekt mutos8k, `em1024mmu/` (Netzliste `schaltung/em1024mmu.net`, GAL-Quellen `gal/*.pld`).
 
 ## 1. Ziel
@@ -124,7 +124,7 @@ Messung am Gerät, nicht das jeweils andere Modell.
   die den Adapter von Hand fahren (verschränkte Zyklen).
 * **`/WAIT` und `/RDY` wirken nicht zurück.**  Das Netzmodell darf im Betrieb keinen Wartezyklus verlangen; der Vergleich meldet einen verlangten als Abweichung.
   Der Schrittbetrieb (`mode_diag`) wird nur in Einzeltests geprüft.
-* **GIDE und RTC** sind im Emulator eine eigene Karte.  Sie kommen in Stufe N5 dazu, mit `core/cards/gide` als Datenquelle am IDE-Stecker.
+* **GIDE und RTC** sind im Emulator eine eigene Karte.  Seit Stufe N5 laufen sie mit; `core/cards/gide` führt und liefert die Daten am IDE-Stecker (8.4).
 * Schaltung, Generator und Adapter stammen aus **einer Hand**.  Ein falsch gelesenes Datenblatt bleibt möglich; dagegen stehen die fremden Quellen: `EM` (am Gerät
   gemessen, soweit dort vermerkt), Originalsoftware und die Durchsicht des Schaltplans.
 
@@ -202,6 +202,20 @@ Die Simulation findet nur, was in einem Lauf vorkommt.  Der Nachweis bleibt die 
     Lesen im Fenster an einer `EM` ohne Mapper wird eingespeist und gezählt, aber nicht verglichen; Schreiben beendet den Vergleich.
 * **Fehlerprobe** (60 Vertauschungen, Saat 1, `schattenprobe.py --parallel`): 54 bemerkt.  Die 6 übrigen liegen alle im GIDE/RTC-Block (U602, U603, U604; N5).  Die Lücken aus N3 schließen das Mapperprogramm (Fehlerwort)
   und ein Musterlauf durch das U880-Fenster (U304).
+
+### 8.4 Ergebnisse N5 (2026-12-23)
+
+* **Aufbau:** `core/cards/gide/gide_spiegel.h` (Schnittstelle `GideSpiegel`, `Gide::setSpiegel`), `Schatten::gide()`.  `--em-schatten` hängt eine GIDE auf Basis D0H mit Uhr selbst an; jede andere bleibt mit Meldung unverglichen.
+* **Verglichen** je Torzugriff: das gelesene Byte; am IDE-Stecker genau der Zyklus der Karte `GIDE` (Anzahl, Richtung, `/CS0` oder `/CS1`, Register, 8 oder 16 Bit Daten); an der Uhr Registernummer, Daten und Zahl der Schreibzyklen;
+  das Flipflop LH; `/RDY` und `/MEMDI` bleiben inaktiv; D4H treibt niemand.
+* **`em_netz_gide`** (6 Fälle, rund 3 s): alle Register, Sektoren in beiden Richtungen, Uhr, 40.000 Durchläufe gemischter Zugriffe mit halb gelesenen Worten, alle 256 Tore, Speicher-, M1- und Quittungszyklen mit denselben Adressen, `/RESET`.
+* **CP/A von GIDE** mit Schatten bis `C>`, danach `dir`: im Ausbau der Platine (mit `--em-zufall 7`) und am EM256 je 44.919.762 Buszyklen, 52.468 Torzugriffe, 26.608 IDE-Zyklen.  Keine Abweichung, kein Konflikt.
+  Schirm und Zähler der GIDE sind dieselben wie ohne Schatten.  Ebenso `pip d:neu.com=c:hdinfo.com[v]` (Kopie auf der Platte mit Kontrolllesen): 73.443.161 Buszyklen, 84.862 IDE-Zyklen, keine Abweichung.
+* **Zulässige Unterschiede**, im Vergleich berücksichtigt:
+  * **Uhr, D4..D7:** der Baustein hat nur vier Datenleitungen, die oberen sind beim Lesen offen; die Karte `GIDE` liefert 0.  Software muss mit `0FH` maskieren; das CP/A-BIOS und `mutos_io` von MUTOS-plus tun das.
+  * **LH bei `/RESET`:** die Karte `GIDE` löscht es, das GAL nicht.  Ohne Folgen, solange nach dem Reset zuerst ein Task-File-Register angesprochen wird, was jeder Befehl verlangt.
+  * **Richtungswechsel mitten im Wort** (ein Byte lesen, dann schreiben): die Karte hat einen Zwischenspeicher, die Platine einen je Richtung.  Nicht verglichen; kein Treiber tut es.
+* **Fehlerprobe** (dieselben 60 Vertauschungen): 60 bemerkt.  Die 6 aus dem GIDE/RTC-Block (U602, U603, U604, IDE-Datenleitungen) findet `em_netz_gide`.
 
 ## 9. Fehlerprobe
 
