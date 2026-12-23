@@ -50,8 +50,9 @@
  * Benannte Annahmen (ein Datenblatt des RTC-72421 liegt nicht vor; belegt ist nur, was Treiber
  * und Plan zeigen):
  *  [R1] Registerfunktionen nach dem Epson-Datenblatt (Gedaechtnis des Entwurfs), D/E/F wie im
- *       Treiber `rtc72421.h`.  Wochentag (Nibble C): beim Lesen aus dem Datum errechnet
- *       (0 = Sonntag); geschrieben wird er nur gespeichert; kein Treiber benutzt ihn.
+ *       Treiber `rtc72421.h`.  Wochentag (Nibble C): am P8000 beim Lesen aus dem
+ *       Datum errechnet (0 = Sonntag), Schreiben ohne Wirkung; kein Treiber benutzt ihn.  An der GIDE
+ *       (`wochentag_zaehler`) stellbar wie am Chip, s. dort.
  *  [R2] BUSY: je Sekunde Maschinenzeit 122 us hoch (Phase beginnt mit der Maschinenzeit der Karte,
  *       ohne Bezug zur Wirtssekunde), unabhaengig von HOLD.  HOLD nimmt beim Setzen eine
  *       Momentaufnahme der Zeit; Lesen der Zeitregister liefert sie, bis HOLD faellt.
@@ -93,6 +94,13 @@ struct P8000RtcConfig {
     /// Sekunde auf 0).  Die waehrend HOLD aufgelaufene Zeit wird dabei verworfen, nicht zusaetzlich gezaehlt;
     /// wurde nichts geschrieben, bleibt die laufende Uhr unberuehrt (kein Verlust eines Sekundenuebertrags).
     bool schreiben_unter_hold = false;
+    /// true (GIDE): Register C ist wie am Chip ein eigener Zaehler 0..6, der je Tageswechsel weiterzaehlt und
+    /// NICHT am Datum haengt (Epson MQ162, "W register": die Zuordnung Zahl <-> Tag waehlt der Anwender).  Wer nur
+    /// das Datum stellt, aendert ihn nicht.  Startwert, Netz-Ein und Stellen von aussen: Wochentag des Datums mit
+    /// 0 = Montag (Zaehlung von WDAY.COM).  Ein gestellter Wert gilt nur fuer die Sitzung und steht absichtlich
+    /// nicht in der Batteriedatei: beim Start kommt das Datum vom Wirt, also auch der Wochentag.
+    /// false (P8000): immer aus dem Datum errechnet, 0 = Sonntag.
+    bool wochentag_zaehler = false;
 };
 
 class P8000Rtc {
@@ -174,6 +182,8 @@ public:
     uint8_t registerLesen(uint8_t n);
     void registerSchreiben(uint8_t n, uint8_t d);
     void takte(int n) override;
+    void stellen(int64_t wand) override;
+    void netzEin() override;
     P8000RtcTyp typ() const override { return P8000RtcTyp::Rtc72421; }
     std::string text() const override;
     void serialize(std::vector<uint8_t>& out) const override;
@@ -193,6 +203,7 @@ private:
     bool hold_ = false;
     uint8_t zeit_[13] = {};                     ///< Momentaufnahme (HOLD) bzw. Stellregister (STOP)
     bool stell_geaendert_ = false;
+    int wtag_versatz_ = 0;                      ///< 0..6: gestellter Wochentag minus Wochentag des Datums (nur `wochentag_zaehler`)
     uint64_t phase_ = 0;                        ///< Takte seit Sekundenanfang (Maschinenzeit)
     uint64_t busy_takte_ = 0;
 };
