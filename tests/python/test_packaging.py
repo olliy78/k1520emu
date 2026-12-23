@@ -2321,8 +2321,14 @@ def test_paketname_und_version_datei_tragen_die_bauversion(payload):
 def test_release_workflow_prueft_tag_und_unterscheidet_vorabversion():
     wf = (PROJECT_ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
     assert len(re.findall(r"run: python3? tools/version\.py --pruefe-tag", wf)) == 2   # Linux- UND Windows-Job
-    assert wf.count("--prerelease") >= 2 and "--draft" in wf
-    assert len(re.findall(r"if python3? tools/version\.py --vorab", wf)) == 2
+    # Genau EIN Job legt das Release an, nach beiden Paket-Jobs: zwei gleichzeitige `create` ergaben bei
+    # einer Endfassung zwei Entwuerfe (v0.4.0, 2026-12-22).
+    assert len(re.findall(r"^\s*(?:if\s+)?gh release create", wf, re.M)) == 1
+    assert len(re.findall(r"if python3? tools/version\.py --vorab", wf)) == 1
+    release = wf[wf.index("\n  release:\n"):]
+    assert "needs: [linux, windows]" in release and "gh release create" in release
+    assert "--prerelease" in release and "--draft" in release
+    assert len(re.findall(r"^\s*contents: write", wf, re.M)) == 1 and "contents: write" in release
     # Der Rauchtest sucht die Disketten gegliedert und prueft die Bibliotheksversion.
     assert 'share/disks"/*/*.gz' in wf
     assert len(re.findall(r"tools/version\.py --bau", wf)) == 2
