@@ -42,6 +42,7 @@
 #include <array>
 #include <cstdint>
 #include <functional>
+#include <string>
 #include <vector>
 #include "core/bus/k1520_bus.h"
 #include "core/cards/em/em_spiegel.h"
@@ -60,6 +61,7 @@ public:
         EM1024
     };
     /// Offset des Zusatzregisters SG2P/SG3P (nur EM1024): MODADR+8, Bit 0 = SG2P, Bit 1 = SG3P.
+    /// Diagnose (EM1024): Bit 2 schreiben = DGO, Bit 7 = LED TEST; lesen Bit 2 = /WAIT, Bit 3 = /SEGT.
     static constexpr uint8_t kRegSegX = 8;
 
     /**
@@ -326,6 +328,34 @@ public:
      */
     void setInt16(bool level);
 
+    // ─── Diagnose (EM1024, em1024mmu/gal/mode_diag.pld) ─────────────────────
+    /// Inbetriebnahme-GAL im Sockel MODE: die U8001 steht in jedem Buszyklus mit /DS im WAIT; genau ein
+    /// Zyklus wird frei, wenn DGO (B0H Bit 2) sich vom Flip-Flop PH unterscheidet (PH := DGO mit /DS).
+    /// Ohne NVI-Zaehler (A53).  Nachgebildet durch Wiederholen des laufenden Befehls vom Anfang: freie
+    /// Zyklen liefern beim Wiederholen die gemerkten Daten ohne Nebenwirkung.
+    void setStepMode(bool on);
+    bool stepMode() const { return diag_; }
+    bool ledTest() const  { return led_test_; }
+    /// Der Zyklus, in dem die U8001 im Schrittbetrieb steht (valid = sie steht).
+    struct Standing {
+        bool        valid = false;
+        Z8kBusCycle cycle{};
+        uint16_t    data = 0;      ///< AD0..15 in der Datenphase (Lesen: was Speicher/Baustein treibt)
+    };
+    const Standing& standing() const { return standing_; }
+    uint32_t        stepCount() const { return steps_done_; }   ///< freigegebene Zyklen seit Reset
+
+    // ─── Fehlereinbau (Testhaken fuer Diagnoseprogramme) ────────────────────
+    /// Ein Defekt, wie ihn ein Aufbaufehler erzeugt; die Wirkung bleibt bis clearFaults().
+    /// `dbit` n: Datenbit n (0..15, 8..15 = gerade Adresse) klemmt auf 0; `abit` n: Adressleitung n der
+    /// Zelle klemmt auf 0; `sg` n: Segmentleitung n klemmt auf 0; `att` n: Attributbit n liest falsch;
+    /// `b0h` m: Bits m von B0H lesen invertiert; `pioa0`/`pioa1` m: Bits m von PIO A klemmen; `map`/`prot` n:
+    /// Bit n des Mapper-RAM klemmt auf 0; `segtoff`: Verstoesse setzen SEGT nicht; `flt` m: Bits m des
+    /// Fehlerworts invertiert; `a33`/`a35`/`st8` m: Bits m klemmen auf 0; `mreg`: RESET16 loescht das
+    /// Mapperregister nicht.  false = unbekannter Name.
+    bool setFault(const std::string& name, uint32_t value);
+    void clearFaults() { flt_ = Faults{}; }
+
     // ─── Mapper (Entwurf 52) ────────────────────────────────────────────────
     /// Mapper-Register: Bit 0..3 Kontext, 4 MAPEN, 5 und 7 reserviert (lesen 0), 6 PROTEN.
     static constexpr uint8_t kMapCtx = 0x0F, kMapEn = 0x10, kMapProt = 0x40, kMapMask = 0x5F;
@@ -426,6 +456,18 @@ private:
     void     mapperWrite(const Z8kBusCycle& c, uint16_t v);
     uint16_t read16(const Z8kBusCycle& c);
     uint16_t read16Io(const Z8kBusCycle& c);   ///< alles ausser Speicher
+    // Schrittbetrieb
+    int      stepDiag();                                   ///< ein Befehl; 0 = die U8001 steht
+    uint16_t diagRead(const Z8kBusCycle& c);
+    void     diagWrite(const Z8kBusCycle& c, uint16_t v);
+    uint16_t peek16(const Z8kBusCycle& c) const;           ///< Lesedaten ohne Nebenwirkung
+    struct Faults {
+        uint32_t cell_and = ~0u;                           ///< Adress-/Segmentleitungen
+        uint16_t data_and = 0xFFFF, a33_and = 0xFF, a35_and = 0xFF, st8_and = 0xFF, flt_xor = 0;
+        uint8_t  att_xor = 0, b0h_xor = 0, pa_and = 0xFF, pa_or = 0, map_and = 0xFF, prot_and = 0xFF;
+        bool     segt_off = false, mreg_stuck = false;
+    } flt_;
+    uint32_t dramCell(uint32_t cell) const { return cell & flt_.cell_and; }
     void     write16(const Z8kBusCycle& c, uint16_t v);
     void     stapelZyklus();
     // Debug
@@ -494,4 +536,15 @@ private:
     std::vector<uint8_t> prot_sram_;           ///< 8192 Eintraege: V/W/X
     bool     segt_pending_ = false;            ///< SEGT-Latch (bis zur Quittung Status 0100)
     uint16_t flt_word_  = 0;                   ///< Fehlerlatch (2 x 574)
+
+    // Diagnose
+    bool     led_test_ = false;
+    bool     diag_     = false;
+    bool     dgo_ = false, ph_ = false;
+    bool     diag_wait_ = false;               ///< die U8001 steht; nichts zu rechnen
+    std::vector<uint16_t> diag_log_;           ///< Daten der freien Zyklen des laufenden Befehls
+    size_t   diag_pos_ = 0;
+    bool     diag_in_step_ = false;
+    Standing standing_{};
+    uint32_t steps_done_ = 0;
 };

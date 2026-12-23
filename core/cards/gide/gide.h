@@ -25,6 +25,7 @@
 #include <string>
 
 #include "core/bus/k1520_bus.h"
+#include "core/cards/gide/gide_spiegel.h"
 #include "core/cards/p8000/rtc.h"
 #include "core/peripherals/ata/ata_geraet.h"
 
@@ -80,6 +81,9 @@ public:
     std::function<uint8_t(uint8_t reg)> rtcLese;
     std::function<void(uint8_t reg, uint8_t d)> rtcSchreibe;
 
+    /// Netzmodell der EM1024 als Schatten (nullptr loest ihn).  Die Karte besitzt ihn nicht.
+    void setSpiegel(GideSpiegel* s) { spiegel_ = s; }
+
     // ---- Eigenschaften / Debug (ohne Nebenwirkung) ----
     const Config& config() const { return cfg_; }
     AtaGeraet& platte() { return platte_; }
@@ -94,6 +98,14 @@ public:
     const Zaehler& zaehler() const { return zaehler_; }
 
 private:
+    uint8_t torLesen(uint8_t port);
+    void torSchreiben(uint8_t port, uint8_t d);
+    uint16_t platteLesen(AtaGeraet::Reg r, bool cs1);                ///< mit Vermerk fuer den Spiegel
+    void platteSchreiben(AtaGeraet::Reg r, uint16_t w, bool cs1);
+    uint16_t adresse(uint8_t port) const { return uint16_t((bus_ ? bus_->ioAddress() & 0xFF00 : 0) | port); }
+
+    GideSpiegel* spiegel_ = nullptr;
+    GideZugriff zugriff_;         ///< Zyklus am IDE-Stecker im laufenden Torzugriff
     Config cfg_;
     AtaGeraet platte_;
     K1520Bus* bus_ = nullptr;

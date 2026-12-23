@@ -71,7 +71,31 @@ void Gide::reset() {
     platte_.reset();
 }
 
+uint16_t Gide::platteLesen(Reg r, bool cs1) {
+    const uint16_t w = platte_.lese(r, cs1);
+    zugriff_ = {GideZugriff::Art::Lesen, cs1, uint8_t(r), w};
+    return w;
+}
+
+void Gide::platteSchreiben(Reg r, uint16_t w, bool cs1) {
+    zugriff_ = {GideZugriff::Art::Schreiben, cs1, uint8_t(r), w};
+    platte_.schreibe(r, w, cs1);
+}
+
 uint8_t Gide::ioRead(uint8_t port) {
+    zugriff_ = {};
+    const uint8_t v = torLesen(port);
+    if (spiegel_) spiegel_->gide(adresse(port), false, v, zugriff_, lh_);
+    return v;
+}
+
+void Gide::ioWrite(uint8_t port, uint8_t d) {
+    zugriff_ = {};
+    torSchreiben(port, d);
+    if (spiegel_) spiegel_->gide(adresse(port), true, d, zugriff_, lh_);
+}
+
+uint8_t Gide::torLesen(uint8_t port) {
     const unsigned off = uint8_t(port - cfg_.basis);
     if (off < 4 || off > 0x0F) return 0xFF;
     switch (off) {
@@ -80,13 +104,13 @@ uint8_t Gide::ioRead(uint8_t port) {
             if (cfg_.rtc_vorhanden && rtcLese)
                 return rtcLese(uint8_t(bus_ ? (bus_->ioAddress() >> 8) & 0x0F : 0));
             return 0xFF;
-        case 6: return uint8_t(platte_.lese(Reg::AltStatusDeviceControl, true));
-        case 7: return uint8_t(platte_.lese(Reg::DriveAddress, true));
+        case 6: return uint8_t(platteLesen(Reg::AltStatusDeviceControl, true));
+        case 7: return uint8_t(platteLesen(Reg::DriveAddress, true));
         case 8: {
             ++zaehler_.daten_lesen;
             uint8_t r;
             if (!lh_) {
-                const uint16_t w = platte_.lese(Reg::Data);
+                const uint16_t w = platteLesen(Reg::Data, false);
                 merker_ = uint8_t(w >> 8);
                 r = uint8_t(w);
             } else {
@@ -97,14 +121,14 @@ uint8_t Gide::ioRead(uint8_t port) {
         }
         default: {
             ++zaehler_.taskfile;
-            const uint8_t r = uint8_t(platte_.lese(Reg(off - 8)));
+            const uint8_t r = uint8_t(platteLesen(Reg(off - 8), false));
             lh_ = false;
             return r;
         }
     }
 }
 
-void Gide::ioWrite(uint8_t port, uint8_t d) {
+void Gide::torSchreiben(uint8_t port, uint8_t d) {
     const unsigned off = uint8_t(port - cfg_.basis);
     if (off < 4 || off > 0x0F) return;
     switch (off) {
@@ -113,21 +137,21 @@ void Gide::ioWrite(uint8_t port, uint8_t d) {
             if (cfg_.rtc_vorhanden && rtcSchreibe)
                 rtcSchreibe(uint8_t(bus_ ? (bus_->ioAddress() >> 8) & 0x0F : 0), d);
             return;
-        case 6: platte_.schreibe(Reg::AltStatusDeviceControl, d, true); return;
-        case 7: return;                                   // Drive Address ist nur lesbar
+        case 6: platteSchreiben(Reg::AltStatusDeviceControl, d, true); return;
+        case 7: zugriff_ = {GideZugriff::Art::Schreiben, true, 7, d}; return;   // Drive Address ist nur lesbar; den Strobe gibt es
         case 8:
             ++zaehler_.daten_schreiben;
             if (!lh_) {
                 merker_ = d;
             } else {
-                platte_.schreibe(Reg::Data, uint16_t(merker_ | (uint16_t(d) << 8)));
+                platteSchreiben(Reg::Data, uint16_t(merker_ | (uint16_t(d) << 8)), false);
             }
             lh_ = !lh_;
             return;
         default:
             ++zaehler_.taskfile;
             if (off == 0x0F) { letzter_befehl_ = d; ++zaehler_.befehle; }
-            platte_.schreibe(Reg(off - 8), d);
+            platteSchreiben(Reg(off - 8), d, false);
             lh_ = false;
             return;
     }

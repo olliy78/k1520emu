@@ -22,6 +22,7 @@ std::string Befunde::bericht() const {
     s << "Netzschatten: zyklen=" << zyklen << " abweichungen=" << abweichungen << " konflikte=" << konflikte
       << " schwingt=" << schwingt << "\n";
     if (!abgebrochen.empty()) s << "  abgebrochen: " << abgebrochen << " (danach nicht verglichen: " << danach << " Zyklen)\n";
+    if (gide) s << "  GIDE/Uhr: " << gide << " Torzugriffe, " << ide << " Zyklen am IDE-Stecker\n";
     if (fenster) s << "  ohne Datenvergleich: " << fenster << " Lesezyklen im Tabellenfenster an einer Karte ohne Mapper\n";
     for (const auto& [ort, n] : unbestimmt)
         s << "  unbestimmt " << ort << ": " << n << " (erstes: " << erstesUnbestimmt.at(ort) << ")\n";
@@ -257,6 +258,8 @@ void Schatten::nach(const char* art, uint32_t adr, uint16_t wert, uint8_t st) {
 void Schatten::netzEin() {
     b_ = {};
     a_.netzEin();
+    lhNachReset_ = true;                          // beim Hochlaufen sieht das GAL Taktflanken mit beliebiger Adresse
+    lhnetz_ = a_.netz("U601", "19");
     konflikte_ = a_.platine().netz.anzahlKonflikte();
     spurn_ = 0;
     reset16_ = true;
@@ -271,6 +274,7 @@ void Schatten::netzEin() {
 void Schatten::reset() {
     if (!laeuft_) return;
     a_.reset();
+    lhNachReset_ = true;
     nach("reset", 0, 0);
 }
 
@@ -306,6 +310,60 @@ void Schatten::ea(uint16_t adr, bool schreiben, uint8_t data) {
         const std::string ort = "U880 IN " + hex(tor, 2);
         vergleiche(ort.c_str(), data, a.wert, maske);
     }
+    pegelVergleich();
+}
+
+void Schatten::gide(uint16_t adr, bool schreiben, uint8_t data, const k1520::GideZugriff& z, bool lh) {
+    if (!laeuft_) { b_.danach += !b_.abgebrochen.empty(); return; }
+    using Art = k1520::GideZugriff::Art;
+    auto* ide = a_.platine().teil<IdeAttrappe>("X3");
+    auto* uhr = a_.platine().teil<Rtc72421>("U604");
+    const unsigned tor = adr & 0x0F, reg = adr >> 8 & 0x0F;
+    const bool uhrtor = tor == 5;
+    ide->erwarte(z.cs1, z.reg, z.wert);
+    // Alle anderen Register der Uhr tragen das Gegenteil: ein falsch adressiertes faellt damit auf.
+    if (uhrtor)
+        for (unsigned r = 0; r < 16; ++r) uhr->schreibe(r, uint8_t(r == reg && !schreiben ? data : ~data));
+    const unsigned uhrVorher = uhr->schreibzyklen();
+    const Abtastung a = a_.u880(true, schreiben, adr, data);
+    nach(schreiben ? "GOUT" : "GIN", adr, data);
+    ++b_.gide;
+    const std::string ort = (schreiben ? "GIDE OUT " : "GIDE IN ") + hex(adr & 0xFF, 2);
+
+    // Am IDE-Stecker genau der Zyklus der GIDE, sonst keiner
+    const auto& ist = ide->zyklen();
+    b_.ide += ist.size();
+    if (ist.size() != (z.art == Art::Keiner ? 0u : 1u))
+        abweichung(ort + ": " + std::to_string(ist.size()) + " Zyklen am IDE-Stecker" + (z.art == Art::Keiner ? ", erwartet keiner" : ", erwartet einer"));
+    else if (!ist.empty()) {
+        const auto& i = ist[0];
+        const uint16_t maske = z.reg == 0 && !z.cs1 ? 0xFFFF : 0x00FF;
+        if (!i.gueltig || i.schreiben != (z.art == Art::Schreiben) || i.cs != unsigned(z.cs1) || i.reg != z.reg)
+            abweichung(ort + ": IDE-Zyklus " + (i.schreiben ? "W" : "R") + " /CS" + std::to_string(i.cs) + " Reg " + std::to_string(i.reg) +
+                       (i.gueltig ? "" : " (unklar)") + ", erwartet /CS" + std::to_string(int(z.cs1)) + " Reg " + std::to_string(z.reg));
+        else if (i.schreiben && (((i.wert ^ z.wert) | i.unbekannt) & maske))
+            abweichung(ort + ": IDE-Daten " + hex(i.wert) + " (offen " + hex(i.unbekannt) + "), erwartet " + hex(z.wert));
+    }
+
+    if (uhr->schreibzyklen() - uhrVorher != unsigned(uhrtor && schreiben)) abweichung(ort + ": Schreibzyklen der Uhr");
+    if (uhrtor && schreiben)
+        for (unsigned r = 0; r < 16; ++r)
+            if (uhr->wert(r) != ((r == reg ? data : ~data) & 0x0F)) abweichung(ort + ": Uhrenregister " + hex(r, 1) + " = " + hex(uhr->wert(r), 1));
+
+    // Kein /RDY an den GIDE-Toren (entschieden 2026-12-23, mutos8k em1024mmu/doc/offen.md), kein /MEMDI
+    if (a.rdy == Pegel::L) abweichung(ort + ": /RDY aktiv");
+    if (a.memdi == Pegel::L) abweichung(ort + ": /MEMDI aktiv");
+    if (!schreiben) {
+        if (tor == 4) { if (a.wert.bekannt) abweichung(ort + ": die Platine treibt ein fremdes Tor"); }
+        else {
+            // Die Uhr hat nur D0..D3; die oberen Bits sind auf der Platine offen, die Karte GIDE liefert dort 0.
+            if (~a.wert.bekannt & (uhrtor ? 0x0F : 0xFF)) abweichung(ort + ": Daten unbestimmt, bekannt " + hex(a.wert.bekannt, 2));
+            vergleiche(ort.c_str(), data, a.wert, uhrtor ? 0x0F : 0xFF);
+        }
+    }
+    const Pegel l = lhnetz_ < 0 ? Pegel::U : a_.platine().netz.pegel(lhnetz_);
+    if (l == emnetz::pegel(lh)) lhNachReset_ = false;
+    else if (!lhNachReset_) abweichung(ort + ": LH der GIDE " + (lh ? "1" : "0") + ", Netz " + zeichen(l));
     pegelVergleich();
 }
 

@@ -1,8 +1,10 @@
 #pragma once
-// --em-schatten (boot_trace, k1520dbg): Netzmodell der EM1024/MMU-Platine neben der Karte EM (Entwurf 53 N4).
+// --em-schatten (boot_trace, k1520dbg): Netzmodell der EM1024/MMU-Platine neben der Karte EM (Entwurf 53 N4, N5: mit GIDE und Uhr).
 // Die Karte EM bleibt fuehrend; der Bericht kommt beim Abbau der Maschine auf stderr.
 #include <cstdio>
 #include <memory>
+
+#include "core/cards/gide/gide.h"
 
 #ifdef K1520_EM_NETZ_SCHATTEN
 #include "core/cards/em_netz/schatten.h"
@@ -17,18 +19,23 @@ using Halter = std::unique_ptr<emnetz::Schatten>;
 using Halter = std::unique_ptr<int>;
 #endif
 
-/// Vor powerOn() aufrufen.  false mit Meldung, wenn es hier keinen Schattenlauf gibt.
-inline bool haenge(EM* em, Halter& h) {
+/// Vor powerOn() aufrufen.  false mit Meldung, wenn es hier keinen Schattenlauf gibt.  Eine GIDE auf D0H mit Uhr
+/// (so sitzt sie auf der Platine) laeuft mit, jede andere bleibt unverglichen.
+inline bool haenge(EM* em, Halter& h, k1520::Gide* gide = nullptr) {
 #ifdef K1520_EM_NETZ_SCHATTEN
     if (!em || !emnetz::Schatten::passt(*em)) {
         std::fprintf(stderr, "--em-schatten: braucht --em em256 oder em1024 in der Grundeinstellung (A8H)\n");
         return false;
     }
     h = std::make_unique<emnetz::Schatten>(*em);
+    if (gide) {
+        if (gide->config().basis == 0xD0 && gide->config().rtc_vorhanden) gide->setSpiegel(h.get());
+        else std::fprintf(stderr, "--em-schatten: GIDE nicht verglichen (auf der Platine: Basis D0H mit Uhr)\n");
+    }
     h->beimEnde = [](const emnetz::Befunde& b) { std::fprintf(stderr, "%s", b.bericht().c_str()); };
     return true;
 #else
-    (void)em; (void)h;
+    (void)em; (void)h; (void)gide;
     std::fprintf(stderr, "--em-schatten: ohne Netzmodell gebaut (K1520_EM_NETZ=OFF)\n");
     return false;
 #endif

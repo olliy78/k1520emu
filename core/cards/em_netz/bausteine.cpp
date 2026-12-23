@@ -257,6 +257,7 @@ Rtc72421::Rtc72421(Netzwerk& n, std::string name, std::vector<int> netze) : Baus
 void Rtc72421::auswerten() {
     const int cs0 = 0, cs1 = 1, rd = 2, wr = 3, a0 = 4, d0 = 8;
     if (vorher(cs0) == Pegel::L && vorher(wr) == Pegel::L && (lies(cs0) != Pegel::L || lies(wr) != Pegel::L)) {
+        ++schreibzyklen_;
         unsigned a = 0, d = 0;
         bool gueltig = true;
         for (int k = 0; k < 4; ++k) {
@@ -305,6 +306,28 @@ void IdeAttrappe::auswerten() {
         return true;
     };
     unsigned cs = 0, reg = 0;
+    const auto beide = [this](bool alt) {          // /CS0 und /CS1 zugleich gibt es am Stecker nicht
+        return (alt ? vorher(cs0) : lies(cs0)) == Pegel::L && (alt ? vorher(cs1) : lies(cs1)) == Pegel::L;
+    };
+    if (schatten_) {
+        if (flanke(vorher(iowr), lies(iowr)) == Flanke::Ja) {
+            Zyklus z{true, gruppe(true, cs, reg) && !beide(true), cs, reg, 0, 0};
+            for (int k = 0; k < 16; ++k) {
+                if (vorher(d0 + k) == Pegel::H) z.wert |= static_cast<uint16_t>(1u << k);
+                if (vorher(d0 + k) == Pegel::U) z.unbekannt |= static_cast<uint16_t>(1u << k);
+            }
+            zyklen_.push_back(z);
+        }
+        const bool aktiv = lies(iord) == Pegel::L, ok = aktiv && gruppe(false, cs, reg) && !beide(false);
+        if (aktiv && vorher(iord) != Pegel::L) zyklen_.push_back({false, ok, cs, reg, 0, 0});
+        const bool treffer = ok && cs == cs_ && reg == regnr_;
+        const int breite = treffer && cs == 0 && reg == 0 ? 16 : 8;     // D8..D15 treibt die Platte nur am Datenregister
+        for (int k = 0; k < 16; ++k) {
+            if (!aktiv || (ok && k >= breite)) loslassen(d0 + k);
+            else setze(d0 + k, treffer ? emnetz::pegel(antwort_ >> k & 1) : Pegel::U);
+        }
+        return;
+    }
     if (flanke(vorher(iowr), lies(iowr)) == Flanke::Ja && gruppe(true, cs, reg)) {
         uint16_t w = 0, u = 0;
         for (int k = 0; k < 16; ++k) {

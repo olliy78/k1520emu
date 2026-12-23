@@ -14,6 +14,7 @@
 #include <vector>
 
 #include "../em/em.h"
+#include "../gide/gide_spiegel.h"
 #include "adapter.h"
 
 namespace emnetz {
@@ -26,12 +27,13 @@ struct Befunde {
     std::map<std::string, std::string> erstesUnbestimmt;   ///< Ort -> erstes Beispiel
     std::string abgebrochen;                       ///< Grund, falls der Vergleich frueher endete
     uint64_t fenster = 0;                          ///< Lesezyklen im Tabellenfenster an einer Karte ohne Mapper
+    uint64_t gide = 0, ide = 0;                    ///< Torzugriffe auf GIDE/Uhr, davon Zyklen am IDE-Stecker
     uint64_t danach = 0;                           ///< Speicher-/EA-Zyklen nach dem Abbruch
     bool gut() const { return !abweichungen && !konflikte && !schwingt; }
     std::string bericht() const;
 };
 
-class Schatten : public EmSpiegel {
+class Schatten : public EmSpiegel, public k1520::GideSpiegel {
 public:
     /// Haengt sich an die Karte.  Nur EM256/EM1024 an A8H; der Vergleich beginnt mit dem naechsten powerOn().
     explicit Schatten(EM& em);
@@ -57,6 +59,8 @@ public:
     void abbruch(const char* grund) override;
     void abweg(const char* grund) override;
     void ende() override;
+    /// GIDE und Uhr der Platine (Basis D0H, Uhr bestueckt): als Spiegel an die Karte GIDE haengen
+    void gide(uint16_t adr, bool schreiben, uint8_t data, const k1520::GideZugriff& z, bool lh) override;
 
     std::function<void(const Befunde&)> beimEnde;  ///< nach dem Speichervergleich in ende()
 
@@ -94,6 +98,8 @@ private:
     uint64_t spurn_ = 0;
     std::vector<int> pegelnetz_;                   ///< Netznummern der verglichenen Pegel
     int konflikte_ = 0;
+    int lhnetz_ = -1;
+    bool lhNachReset_ = false;                     ///< /RESET: die GIDE loescht LH, das GAL nicht
 };
 
 }  // namespace emnetz

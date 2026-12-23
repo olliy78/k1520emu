@@ -139,6 +139,7 @@ k1520_add_test(em    SRC cards/test_em.cpp         LIBS k1520_em k1520_k3526 k15
 k1520_add_test(em16  SRC cards/test_em16.cpp       LIBS k1520_em k1520_k3526 LABELS "${_lbl}")
 # EM1024 mit Mapper (Seitenabbildung + Schutz) — doc/design/52_em1024_mapper.md
 k1520_add_test(em_mapper SRC cards/test_em_mapper.cpp LIBS k1520_em k1520_k3526 LABELS "${_lbl}")
+k1520_add_test(em_diag SRC cards/test_em_diag.cpp LIBS k1520_em k1520_k3526 LABELS "${_lbl}")
 
 # Netzmodell der EM1024/MMU (Entwurf 53): Kern, Bausteine, erzeugte Platine, Gleichheit mit der Python-Simulation
 if(K1520_EM_NETZ)
@@ -156,6 +157,9 @@ if(K1520_EM_NETZ)
     # N4: ein Z8001-Programm fuellt beide Tabellen und laesst ein Normalprogramm ueber alle Seiten laufen
     k1520_add_test(em_netz_mapperprogramm SRC cards/test_em_netz_mapperprogramm.cpp
                    LIBS k1520_em_netz_schatten k1520_k3526 LABELS "${_lbl}" TIMEOUT 300)
+    # N5: GIDE und Uhr am Netzmodell
+    k1520_add_test(em_netz_gide SRC cards/test_em_netz_gide.cpp
+                   LIBS k1520_em_netz_schatten k1520_gide k1520_k3526 LABELS "${_lbl}")
 endif()
 
 # RAM-Floppy RAF 128/512/2M mit echtem Z80 (doc/design/22_raf512.md AP-R1)
