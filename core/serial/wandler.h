@@ -33,6 +33,7 @@
 #include <atomic>
 #include <cstdint>
 #include <functional>
+#include <memory>
 #include <mutex>
 
 #include "core/serial/anschluss.h"
@@ -44,6 +45,9 @@ struct WandlerEinstellung {
     bool loop           = false;   ///< Rx/Tx-Loop (Pruefstecker), §6.5
     bool rtscts_bruecke = false;   ///< RTS→CTS, DTR→DSR/DCD am Stecker (nur V.24), §6.4
     bool xonxoff        = false;   ///< XON/XOFF beachten, §6.3
+    /// XOFF-Halt nach dem Protokoll des Geraets (`SerialAnschluss::xoffHaeltEmpfang`, die Drucker): an, wenn nicht ausdruecklich
+    /// abgeschaltet.  Aus nur in Tests, die einen Rechner nachbilden, der DC3 ueberhoert (Merkposten drucker.md Nr. 50).
+    bool geraete_xoff   = true;
     int  taktquelle     = 0;       ///< Index in `SerialAnschluss::taktquellen()`
 };
 
@@ -55,11 +59,37 @@ struct WandlerSicht {
     uint32_t gemeldetStand = 0;   ///< zaehlt jede Aenderung von `gemeldet`
     bool rts = false, dtr = false, brk = false;     ///< Ausgaenge des Gastes (nur V.24; brk alle)
     bool cts = false, dsr = false, dcd = false;     ///< Eingaenge, wie zuletzt an die Karte gegeben
-    bool xoffHalt = false;        ///< Gast hat XOFF gesendet (nur mit „XON/XOFF beachten")
+    bool xoffHalt = false;        ///< Gast hat XOFF gesendet (mit „XON/XOFF beachten" oder Geraete-XOFF)
     bool angebunden = false;      ///< ein Transport haengt dran
     uint64_t bytes_gesendet = 0;  ///< vom Gast gesendet und weitergegeben (auch Loop)
     uint64_t bytes_empfangen = 0; ///< dem Gast zugestellt
     uint32_t puffer_senden = 0, puffer_empfangen = 0;   ///< Fuellstaende
+};
+
+/// Monitor (Fehlersuche, Merkposten serielle_schnittstellen): was an der Schnittstelle geschah,
+/// in Maschinenzeit.  Der Wandler zeichnet IMMER auf (ein Eintrag je Zeichen, unter dem ohnehin
+/// gehaltenen Mutex); abgefragt wird ab einer laufenden Nummer, aeltere Eintraege ueberschreibt
+/// der Ring.
+enum class MonitorArt : uint8_t {
+    Gesendet  = 0,   ///< wert = Byte, Gast -> Leitung (auch in den Loop)
+    Empfangen = 1,   ///< wert = Byte, Leitung -> Gast (dem Gast zugestellt)
+    Verfallen = 2,   ///< wert = Byte, gesendet ohne Kabel (nichts angebunden, kein Loop)
+    Leitungen = 3,   ///< wert = Bitmaske MON_L_* (neuer Stand), nur V.24 (BRK alle)
+    Verbindung = 4,  ///< wert = 1 angebunden / 0 getrennt; 2 = Loop an, 3 = Loop aus
+    Halt      = 5,   ///< Empfang zum Gast: wert 0 frei, 1 XOFF des Gastes, 2 RTS des Gastes weg, 3 DTR des Gastes weg
+    Format    = 6,   ///< Gastformat: wert = (daten-5) | paritaet<<2 | (stopp_halbe-2)<<4 | gueltig<<7,
+                     ///< zusatz = baud_nenn
+};
+/// Bits von `MonitorArt::Leitungen` (gleich K1520_SER_L_* der C-ABI, dazu BRK).
+constexpr uint8_t MON_L_RTS = 0x01, MON_L_DTR = 0x02, MON_L_CTS = 0x04, MON_L_DSR = 0x08,
+                  MON_L_DCD = 0x10, MON_L_BRK = 0x80;
+
+struct MonitorEintrag {
+    uint64_t nr = 0;        ///< laufende Nummer ab 0 (luecke = vom Ring ueberschrieben)
+    uint64_t zyklus = 0;    ///< Maschinentakt
+    uint32_t zusatz = 0;
+    MonitorArt art = MonitorArt::Gesendet;
+    uint8_t  wert = 0;
 };
 
 class Wandler {
@@ -84,6 +114,12 @@ public:
     void einstellen(const WandlerEinstellung& e);
     WandlerEinstellung einstellung() const;
     WandlerSicht sicht() const;
+
+    static constexpr size_t MONITOR = 8192;   ///< Eintraege im Monitor-Ring
+    /// Monitor-Eintraege mit Nummer >= @p ab (die aeltesten noch vorhandenen zuerst), hoechstens
+    /// @p max.  Rueckgabe = Anzahl.  Jeder Faden.
+    size_t monitor(uint64_t ab, MonitorEintrag* ziel, size_t max) const;
+    uint64_t phiNenn() const { return phiNenn_; }   ///< Massstab der Monitor-Zeit
 
     // ── Gegenseite (I/O-Faden bzw. Test) ────────────────────────────────────
     /// Transport haengt sich an: Eingaenge gelten als „verbunden" (alle aktiv, so bei
@@ -130,6 +166,7 @@ private:
 
     SerialAnschluss& a_;
     const bool       v24_;
+    const uint64_t   phiNenn_;
     const uint64_t   entprellTakte_;   ///< 100 ms Maschinenzeit
     const SerialFormat ersatz_;
 
@@ -157,6 +194,8 @@ private:
     /// Der Gast hat RTS seit dem letzten Anbinden/Reset einmal gesetzt — erst dann
     /// gilt der RTS-Halt (§6.4; Befund AP-S5: SCPX 8915 und CP/A setzen RTS nie).
     bool     rtsBenutzt_ = false;
+    /// Dasselbe fuer DTR (DTR-Halt, nur bei `SerialAnschluss::dtrHaeltEmpfang`).
+    bool     dtrBenutzt_ = false;
     int      belegtGemeldet_ = -1;   ///< zuletzt an `leitungBelegt` gemeldet (-1 = nie)
     int      steckerGemeldet_ = -1;  ///< zuletzt an `pruefstecker` gemeldet (-1 = nie)
     uint64_t naechstesSenden_ = 0, naechsteZustellung_ = 0;
@@ -168,6 +207,14 @@ private:
     bool     brkEmpf_ = false;
     uint64_t bytesGesendet_ = 0, bytesEmpfangen_ = 0;
     std::function<void()> wecker_;
+    // Monitor (unter m_): Ring + zuletzt aufgezeichneter Stand je Art.
+    std::unique_ptr<MonitorEintrag[]> mon_{new MonitorEintrag[MONITOR]};   // Heap: Wandler liegen in Tests auf dem Stapel
+    uint64_t monNr_ = 0;
+    int      monLeitungen_ = -1, monVerbindung_ = -1, monHalt_ = -1, monLoop_ = -1;
+    SerialFormat monFormat_, monKandidat_;
+    uint64_t monKandidatSeit_ = 0;
+    bool     monFormatGesetzt_ = false;
+    void merke(uint64_t zyklus, MonitorArt art, uint8_t wert, uint32_t zusatz = 0);
 };
 
 }  // namespace k1520::serial

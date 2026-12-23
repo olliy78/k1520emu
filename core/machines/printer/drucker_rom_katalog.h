@@ -1,6 +1,6 @@
 /**
  * @file drucker_rom_katalog.h
- * @brief Katalog der EPROM-Saetze der Nadeldrucker - eine YAML-Datei mit Intel-HEX-Daten (WP9, Entwurf 49 §12).
+ * @brief Katalog der EPROM-Saetze der Nadeldrucker - eine YAML-Datei mit Intel-HEX-Daten (WP9, Entwurf 49 §12; seit WP12 nach Grundgeraet + Interface-Kassette + Speicherkassette, §14).
  *
  * `data/drucker_roms.yaml` traegt Metadaten UND ROM-Bytes (`daten: |`, Intel-HEX, 16 Byte je Zeile, Adresse ab
  * 0000H).  Mehrfacheintraege (IFSS-Varianten) verweisen mit `daten_von: <schluessel>` auf dieselben Daten.
@@ -22,27 +22,36 @@
 
 namespace yaml { class Node; }
 
+/// Aufbau der Speicherkassette (EPROM-Satz + Zusatz-RAM); leere Felder = nicht belegt (Entwurf 49 §14).
+struct DruckerSpeicherkassette {
+    std::string bezeichnung;  ///< z. B. "10 KiB (5 x 2 KiB EPROM)"
+    std::string platine;      ///< z. B. "05-260-6111-0 / BIMAR 6312" oder "SDM 80-5"
+    std::string ram;          ///< Zusatz-RAM der Kassette
+};
+
 struct DruckerRomEintrag {
     std::string schluessel;
-    std::string typ;          ///< sd1157 | k6316-ifss | k6316-v24 | k6313 | k6313-ifss | k6311 | k6311-ifss
+    std::string grundgeraet;  ///< sd1157 | k6316 | k6313 | k6314 | k6311
+    std::vector<std::string> interfaces;   ///< Interface-Kassetten, an denen der Abzug laeuft: "v24" | "ifss"
     std::string titel, pgm;
-    std::vector<std::string> schnittstellen;   ///< "ifss" | "v24"
+    DruckerSpeicherkassette speicherkassette;
     std::string zeichensatz;
     std::string guete;        ///< ok | unvollstaendig | defekt | unbekannt
     std::string hinweis;
     std::string herkunft;     ///< Beleg (Abzug unter doc/EPROMS), nur Anzeige/Wachter
-    bool vorgabe = false;
-    std::vector<std::string> aliases;
+    std::vector<std::string> vorgabe;   ///< Interfaces, fuer die dieser Eintrag die Vorgabe des Grundgeraets ist (Teilmenge von `interfaces`)
     int zeile = 0;            ///< Zeile des Eintrags in der Datei
     std::shared_ptr<const std::vector<uint8_t>> daten;   ///< geteilt bei `daten_von`
 };
 
 class DruckerRomKatalog {
 public:
-    /// Alle Typschluessel in fester Reihenfolge (Index = Position in der C-ABI-Typnummer 0..6).
-    static const std::vector<std::string>& typen();
-    /// Erlaubte Laengen der Daten je Typ (Fassungen); leer bei unbekanntem Typ.
-    static std::vector<size_t> erlaubteGroessen(const std::string& typ);
+    /// Alle Grundgeraete in fester Reihenfolge (sd1157, k6316, k6313, k6314, k6311).
+    static const std::vector<std::string>& geraete();
+    /// Alle Interface-Kassetten ("v24", "ifss").
+    static const std::vector<std::string>& interfaces();
+    /// Erlaubte Laengen der Daten je Grundgeraet (Fassungen); leer bei unbekanntem Geraet.
+    static std::vector<size_t> erlaubteGroessen(const std::string& geraet);
 
     /// Kandidaten der Suche in Rangfolge (nur Pfade, nicht auf Existenz geprueft).
     static std::vector<std::string> searchPaths();
@@ -60,12 +69,13 @@ public:
     const std::string& pfad() const { return pfad_; }
     const std::vector<DruckerRomEintrag>& eintraege() const { return eintraege_; }
 
-    /// Eintrag eines Typs per Schluessel oder Alias; nullptr, wenn es ihn dort nicht gibt.
-    const DruckerRomEintrag* finde(const std::string& typ, const std::string& wahl) const;
-    /// Vorgabe eines Typs (genau eine je Typ, vom Leser erzwungen); nullptr nur ohne Katalog.
-    const DruckerRomEintrag* vorgabe(const std::string& typ) const;
-    /// Die Eintraege eines Typs in Dateireihenfolge.
-    std::vector<const DruckerRomEintrag*> fuerTyp(const std::string& typ) const;
+    /// Eintrag zu (Grundgeraet, Interface) per Schluessel; nullptr, wenn es ihn dort nicht gibt (anderes Geraet oder
+    /// Interface, an dem der Abzug nicht laeuft).
+    const DruckerRomEintrag* finde(const std::string& geraet, const std::string& interface, const std::string& schluessel) const;
+    /// Vorgabe einer Kombination (genau eine, vom Leser erzwungen); nullptr nur ohne Katalog.
+    const DruckerRomEintrag* vorgabe(const std::string& geraet, const std::string& interface) const;
+    /// Die Eintraege einer Kombination in Dateireihenfolge (die Speicherkassetten, die zu Geraet UND Interface passen).
+    std::vector<const DruckerRomEintrag*> fuerKombination(const std::string& geraet, const std::string& interface) const;
 
 private:
     static DruckerRomKatalog ausKnoten(const yaml::Node& wurzel, const std::string& name);

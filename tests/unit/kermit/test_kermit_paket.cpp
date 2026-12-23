@@ -7,6 +7,8 @@
  */
 #include <gtest/gtest.h>
 
+#include <bitset>
+
 #include <random>
 #include <string>
 #include <vector>
@@ -544,7 +546,7 @@ namespace {
 std::string mitParitaet(const std::string& s, char art) {
     std::string o;
     for (unsigned char c : s) {
-        const bool ungerade = __builtin_popcount(c & 0x7F) & 1;
+        const bool ungerade = std::bitset<8>(c & 0x7F).count() & 1;   // kein __builtin_popcount (MSVC)
         switch (art) {
         case 'e': c = static_cast<unsigned char>((c & 0x7F) | (ungerade ? 0x80 : 0)); break;
         case 'o': c = static_cast<unsigned char>((c & 0x7F) | (ungerade ? 0 : 0x80)); break;

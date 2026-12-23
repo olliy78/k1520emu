@@ -472,6 +472,25 @@ der üblichen Schreibweise: Datenbits, Parität, Stoppbits — `8N1`, `7E1`, `8O
 (Parität **N** keine, **E** gerade/even, **O** ungerade/odd, **M** mark, **S** space;
 anderthalb Stoppbits als `1.5`). Der Tooltip erklärt das am konkreten Format.
 
+**Monitor** — unten im Block aufklappbar; die Hilfe bei der Fehlersuche, wenn zwischen zwei
+Geräten „nichts ankommt“ oder ein Ausdruck abbricht. Er zeigt mit Maschinenzeit, was an der
+Schnittstelle geschah:
+
+* `→ hinaus` — was das Gerät gesendet hat (Steuerzeichen lesbar: `<CR><LF>`, `<DC3>` = XOFF,
+  `<DC1>` = XON); `✗ verfallen` — gesendet, während nichts verbunden war;
+* `← herein` — was dem Gerät zugestellt wurde;
+* Leitungswechsel (`DTR↓`, `CTS↑`), Verbindung hergestellt/getrennt, Rx/Tx-Loop;
+* „Empfang angehalten“ — das Gerät hat XOFF gesendet bzw. RTS weggenommen — und „wieder frei“;
+* das Format, sobald das Programm im Gerät die Schnittstelle fertig eingestellt hat.
+
+Darüber stehen die Zähler (hinaus, herein, was noch im Puffer liegt). Der Emulator zeichnet
+immer auf (die letzten 8192 Ereignisse); beim Aufklappen erscheint also auch die Vorgeschichte.
+Ein Datenblock beginnt nach einer Pause von mehr als 0,1 s eine neue Zeile — dort steht, wo der
+Strom stockte. *Anhalten* friert die Anzeige ein, *Leeren* räumt sie, *Sichern…* schreibt sie
+in eine Textdatei. Am besten öffnet man den Monitor an **beiden** Enden (Rechner und Drucker):
+kommt am Drucker nichts herein, obwohl der Rechner hinaus meldet, liegt es an der Verbindung;
+meldet der Rechner nichts hinaus, liegt es am Programm im Rechner.
+
 Bei V.24 folgen die **Leitungen als Leuchten**: hinter **Ausgänge →** die Leitungen,
 die der Rechner treibt (RTS, DTR), hinter **Eingänge ←** die, die er empfängt (CTS,
 DSR, DCD). Die Beschriftung nennt die Richtung, nicht den Zustand. **Hellgrün
@@ -1611,7 +1630,11 @@ Wirtsausgabe stumm. Schafft der Wirtsrechner den eingestellten Faktor nicht, lä
 dann den Faktor senken. Die WAV-Mitschrift folgt derselben Zeitumrechnung (sie zeichnet auf, was man hört). Das Menü *Maschine* hat drei Einträge, alle **ohne Tastenkürzel** und nur mit gesteckter Karte
 bedienbar: **Ton stumm** (Haken), **Lautstärke…** (kleiner Regler, wirkt sofort) und **Ton mitschneiden…**
 (schreibt eine WAV-Datei, 48 kHz Stereo; der Mitschnitt läuft in jedem Tempo und auch bei stummer Ausgabe;
-noch einmal gewählt beendet er sich). Die Statuszeile zeigt bei gesteckter Karte das Feld **Ton**:
+noch einmal gewählt beendet er sich).
+
+**Signalton der Maschine.** Klingel des P8000-Terminals, Summer von K8915 und MC80 und die Hupe der Tastatur K7633 klingen auch ohne Soundkarte: ein kurzer, leiser Piezo-Ton (2 kHz, 120 ms) über dieselbe Tonausgabe, wie die anderen Töne nur in Echtzeit (bei *unbegrenzt* still). Steckt eine Soundkarte, wird er ihrem Ton beigemischt und folgt *Ton stumm* und *Lautstärke*.
+
+Die Statuszeile zeigt bei gesteckter Karte das Feld **Ton**:
 
 | Anzeige | Bedeutung |
 |---------|-----------|

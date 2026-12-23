@@ -113,7 +113,7 @@ std::vector<std::string> teile(const std::string& s) {
     return v;
 }
 
-bool innerhalb(const fs::path& wurzel, const fs::path& p) {
+bool innerhalbText(const fs::path& wurzel, const fs::path& p) {
     auto w = wurzel.begin(), q = p.begin();
     for (; w != wurzel.end(); ++w, ++q) {
         if (q == p.end() || *w != *q) {
@@ -123,6 +123,41 @@ bool innerhalb(const fs::path& wurzel, const fs::path& p) {
         }
     }
     return true;
+}
+
+/// Wie fs::weakly_canonical, aber ohne dessen Fehlerfall: der laengste VORHANDENE Teil von @p p wird mit
+/// fs::canonical aufgeloest (Verweise, Kurznamen), der Rest angehaengt.  MSVCs weakly_canonical meldete fuer einen
+/// Pfad durch einen Verzeichnisverweis zu einer noch fehlenden Datei einen Fehler (Windows-CI 2026-12-21).
+/// Leerer Pfad = nicht aufloesbar.
+fs::path kanonisch(const fs::path& p) {
+    std::error_code ec;
+    fs::path vorhanden = p, rest;
+    while (!vorhanden.empty() && !fs::exists(fs::symlink_status(vorhanden, ec))) {
+        rest = rest.empty() ? vorhanden.filename() : vorhanden.filename() / rest;
+        if (vorhanden == vorhanden.parent_path()) break;
+        vorhanden = vorhanden.parent_path();
+    }
+    fs::path k = fs::canonical(vorhanden, ec);
+    if (ec) {   // z. B. haengender Verweis als letzter vorhandener Teil: wie bisher weakly_canonical fragen
+        k = fs::weakly_canonical(p, ec);
+        return ec ? fs::path() : k;
+    }
+    return rest.empty() ? k : (k / rest).lexically_normal();
+}
+
+/// Liegt @p p (bereits kanonisch) in @p wurzel?  Zuerst der Textvergleich; scheitert er, entscheidet die DATEIIDENTITAET
+/// der vorhandenen Vorfahren von @p p (fs::equivalent).  Noetig unter Windows: derselbe Ordner erscheint dort mit
+/// Kurznamen (RUNNER~1) oder anderer Schreibweise, weakly_canonical loest das nicht in jedem Fall auf (Windows-CI
+/// 2026-12-21: ein Verweis INNERHALB der Freigabe wurde abgewiesen).  Die Identitaet erlaubt nie mehr als den
+/// Ordner selbst - ein ausbrechender Verweis hat keinen Vorfahren, der die Wurzel IST.
+bool innerhalb(const fs::path& wurzel, const fs::path& p) {
+    if (innerhalbText(wurzel, p)) return true;
+    std::error_code ec;
+    for (fs::path a = p; !a.empty(); a = a.parent_path()) {
+        if (fs::exists(a, ec) && fs::equivalent(a, wurzel, ec) && !ec) return true;
+        if (a == a.parent_path()) break;   // Wurzel des Laufwerks
+    }
+    return false;
 }
 
 std::string utf8(const fs::path& p) {
@@ -380,8 +415,8 @@ bool Freigabe::aufloesen(const std::string& entfernt, fs::path& lokal, std::stri
     if (!rel.empty())
         for (const auto& t : teile(rel)) p /= fs::u8path(t);
     std::error_code ec;
-    fs::path kan = fs::weakly_canonical(p, ec);
-    bool ok = !ec && innerhalb(wurzel_, kan);
+    fs::path kan = kanonisch(p);
+    bool ok = !kan.empty() && innerhalb(wurzel_, kan);
     // Ein Verweis mit FEHLENDEM Ziel loest weakly_canonical nicht auf — sonst
     // legte das Schreiben die Datei ausserhalb der Freigabe an.
     fs::path q = p;
@@ -389,8 +424,8 @@ bool Freigabe::aufloesen(const std::string& entfernt, fs::path& lokal, std::stri
         fs::path z = fs::read_symlink(q, ec);
         if (ec) { ok = false; break; }
         if (z.is_relative()) z = q.parent_path() / z;
-        kan = fs::weakly_canonical(z, ec);
-        ok = !ec && innerhalb(wurzel_, kan);
+        kan = kanonisch(z);
+        ok = !kan.empty() && innerhalb(wurzel_, kan);
         q = z;
     }
     if (!ok) {

@@ -9,6 +9,7 @@ import importlib.util
 import json
 import shutil
 import subprocess
+import sys
 
 import pytest
 
@@ -133,8 +134,9 @@ def test_jedes_ziel_der_tabelle_ist_ein_bekanntes_fachlabel():
 
 
 def test_dev_sh_trocken_gibt_den_plan_ohne_zu_bauen():
-    if shutil.which("bash") is None:
-        pytest.skip("keine bash")
+    if shutil.which("bash") is None or sys.platform == "win32":
+        # Windows: tools/dev.sh ist ein Linux-Werkzeug; `bash` ist dort oft nur der WSL-Starter ohne Linux
+        pytest.skip("keine (Linux-)bash")
     r = subprocess.run(["bash", str(PROJECT_ROOT / "tools" / "dev.sh"), "test-merge", "--trocken",
                         "--dateien", "core/cards/p8000/rtc.cpp"],
                        capture_output=True, text=True, cwd=PROJECT_ROOT)
@@ -163,5 +165,6 @@ def test_jeder_langsame_fall_traegt_ein_fachlabel():
             fach = labels & set(ta.FACHER)
             if not fach:
                 ohne.append(t["name"])
-    assert n > 100, f"auffaellig wenige langsame Faelle ({n})"
+    # unter Windows fehlen ein paar Linux-only-Faelle (dort 95, CI 2026-12-21): Grenze nur als grobe Plausibilitaet
+    assert n > (80 if sys.platform == "win32" else 100), f"auffaellig wenige langsame Faelle ({n})"
     assert not ohne, "ohne fach_*-Label: " + ", ".join(ohne[:20])

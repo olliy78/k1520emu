@@ -36,4 +36,7 @@ public:
     virtual bool nimmSeriellGeaendert() = 0;
     virtual void serialAbnehmer(bool v24, std::function<void(uint8_t)> cb) = 0;
     virtual void serialEinspeisen(bool v24, uint8_t byte) = 0;
+
+    /// Pegel der Summer-Ansteuerung (Entwurf 49 §17); false = kein Summer nachgebildet.
+    virtual bool summerPegel() const { return false; }
 };

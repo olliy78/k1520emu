@@ -53,6 +53,18 @@ Im Paket reist nur die Herkunftstabelle (`share/doc/lizenzen/sound_software-HERK
 - Übersprechen, Rauschen und 50/150-Hz-Brumm der Aufnahme stammen aus der **Aufnahmekette**, nicht nachbilden (Anwender: so lassen).
 - Werkzeug `tools/sound/stctest1_wav.py` erzeugt die Vergleichs-WAV; Höreindruck des Anwenders: „kommt dem Original schon sehr nah".
 
+## Signalton der Maschinen im Kern (2026-12-21)
+
+- **Klingel = `K1520Machine::klingelNachRun`**, gerufen von `k1520_run` nach jeder Scheibe: waechst `bellCount()` (P8000-
+  Terminal, K8915-/MC80-Summer, **Hupe der K7633 = neu der `bellCount` der A5120**), schreibt der Kern EINEN Piezo-Ton
+  (2-kHz-Rechteck, Hochpass + Bandpass 3 kHz wie der Drucker-Summer, **120 ms, Spitze 25 %**, Anwenderwahl nach Hoerprobe)
+  in die Tonstrecke; Toene innerhalb von 120 ms Maschinenzeit verschmelzen.  Mit SOUND-Karte wird er ihren Abtastwerten
+  **beigemischt** (`klingel_detail::Mischer`) - zwei Schreiber in derselben Strecke ergaeben Salat.
+- **Kein QtMultimedia** (vorher `app/klingel.py` mit `QSoundEffect`): das zog ~59 MB (ffmpeg) ins Paket bzw. haette
+  `slim.py` gebrochen (`py_packaging` rot).  Die Oberflaeche startet die Tonausgabe jetzt fuer JEDE Maschine
+  (`MainWindow._ton_anwenden`); ohne Karte Lautstaerke 1,0 und nie stumm (die Aktionen gibt es nur mit Karte).
+- Waechter `AupKlingel.*` (WAV-Mitschrift: zwei Toene je 120 ms, Spitze 0,20..0,27; mit Karte beigemischt).
+
 ## Offen
 
 - **S10** (USB-Player `CPMSTCPL`/`CPMPT3PL` + `SNDINIT2` mit `SOUND.INI` je Rechner): optional, nicht begonnen.  K8915/PRG/MC80/1715W haben keine Gastsoftware auf den Disketten.

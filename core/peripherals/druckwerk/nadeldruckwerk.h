@@ -12,6 +12,7 @@
 
 #pragma once
 #include "core/peripherals/druckwerk/blattmodell.h"
+#include "core/peripherals/druckwerk/textprotokoll.h"
 #include "core/peripherals/druckwerk/nadelkopf.h"
 #include "core/peripherals/druckwerk/nadeldruck_parameter.h"
 #include "core/peripherals/druckwerk/papierweg.h"
@@ -49,8 +50,16 @@ public:
     int kopfX() const { return wagen_->position(); }                       ///< in Takten
     int kopfXPixel() const { return wagen_->position() * p_.x_je_takt; }   ///< in Blattpixeln
     /// Blattzeile der Nadel 1 bei der aktuellen Papierlage der Bahn.
-    int papierY(int bahn) const { return p_.rand_oben_y + papier(bahn).lage() * p_.pv_schritt_y; }
+    int papierY(int bahn) const
+    {
+        const int z = papier(bahn).lage() * p_.pv_schritt_y, n = p_.pv_schritt_nenner;
+        return p_.rand_oben_y + (z >= 0 ? z / n : -((-z + n - 1) / n));   // abrunden (Richtung minus unendlich), auch hinter Lage 0
+    }
     void blattLeeren();
+    /// Was als Text gedruckt wurde (Bahn 0; Entwurf 49 §16).  Die Steuerung richtet die Tabellen ein und meldet die
+    /// Lesezugriffe ihrer CPU; `feuere` meldet die Anschlaege, `blattLeeren` leert es mit.
+    Textprotokoll&       text()       { return text_; }
+    const Textprotokoll& text() const { return text_; }
 
 private:
     void blattStrecken(int bahn);
@@ -60,4 +69,5 @@ private:
     Nadelkopf kopf_;
     std::vector<Papierweg> papier_;
     std::vector<std::unique_ptr<Blattmodell>> blatt_;
+    Textprotokoll text_;
 };

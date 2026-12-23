@@ -203,3 +203,15 @@ Die Zahlen aus `[H]` stammen aus einem OCR-Lauf; sie müssen vor jeder Modellier
 | Sensoren | Lichtschranken FSO/FSU (Vorsteckbeleg), PE, Haube MHA | PE, PEX, TDS, PE1 (Kassettenkennung); kein Vorsteckbeleg |
 | LEDs | H1…H5 | ON LINE, POW, ERR, PE |
 | Takt | 9830,4 kHz / 4 = 2,4576 MHz | gleich |
+
+## 9  K6314-Unterschiede (WP11, 2026-11-22; Belege `firmware_diff.md` §9, `doc/EPROMS/K6314/README.md`)
+
+* **Steuerplatine, E/A, Speicherplan, Tasten-/DIL-Matrix, Bit-Belegung: unverändert** `[E]` (12 Abzüge 4.35/4.B8/4.08 laufen auf der K6313-Karte).  DIL-Schalter und Tabellen des Abschnitts 5.1 gelten
+  (Manual Teil 1–3 behandeln K6313 und K6314 gemeinsam).
+* **Zeilenlänge** `[M, E]`: Pica 136, Elite 163, komprimiert 233 Zeichen (K6313: 80/96/132); Sperrschriften halb (68 / 81 / 116 gegen 40 / 48 / 66).
+* **Papier und Gehäuse** `[M]`: Traktor 75–410 mm, Rolle 85–375 mm, Gerät 520 mm breit, 9 kg.
+* **Wagenweg und Blatt** `[?]`: aus keiner Quelle belegt; das Modell setzt 2800 Halbschritte (17,5 Zoll) und ein Blatt von 16,25 Zoll (Papier max. 410 mm = 16,1 Zoll).  Reicht für 136 Pica-Zeichen
+  (13,6 Zoll) ab der Startlage (2,5 Zoll `[?]`); der K6313-Wert (1800 / 14 Zoll) ist ebenfalls eine Annahme.
+* **Neue Platine** (`6.xx`, Platine 05-260-6305-7 bzw. 1.92.606240.3): wie beim K6313 die umgekehrte Nadelfreigabe (/PC), die der Emulator nicht nachbildet (Merkposten Nr. 37 (d)).
+* **Nicht nachgebildet** `[?]`: verringerte Papieraustrittsgeschwindigkeit (ON/OFF LINE beim Netz-Ein, nur K6314), Centronics und IFSP (wie K6313).
+

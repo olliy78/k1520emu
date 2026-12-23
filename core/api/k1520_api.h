@@ -274,27 +274,31 @@ K1520_API K1520Handle k1520_create_mc80(int variante, const char* konfig);
  *        Bild: `k1520_fb_width/height` = 0, `k1520_screen_char` = 0, keine Laufwerke.  Zugriff auf Speicher/E/A ueber
  *        `k1520_mem_read`/`k1520_io_read` (CPU-Sicht des Druckers).
  *
- * @param typ     0 = SD 1157/264.  1 = K6316 (IFSS), 2 = K6316 (V.24): der Typ waehlt Schnittstellenmodul und
- *                Firmwaresatz.  3 = K6313 (V.24-Kassette, Speicherplan "kurz" ROM 0000H-27FFH, RAM 3800H, E/A 7CH-FBH; WP8c).
- *                4 = K6311 (V.24, WP8e/WP8f): dieselbe Karte mit ROM 12128062; **Hardware nur aus dem ROM erschlossen [?]**; druckt seit WP8f.
- *                Tasten 21..24 (ON LINE, D105 A4, A5, A6), Papier-Schalter, Lampen ON LINE/ERR/POW (PE = -1, keine DIL-Schalter), BCH/BDH = Schaltereingaenge.
- *                5 = K6313 (IFSS-Kassette, WP8g), 6 = K6311 (IFSS, WP8g): wie 3/4, aber der IFSS-Anschluss der SIO ist wirksam (ohne Steuerleitungen), V.24 ohne
- *                Funktion; das ROM waehlt `rom` (K6311-IFSS: 13325212, 8192 Bytes = vier Chips, die Karte fuellt mit FFH auf).
- *                Alles andere → NULL mit Grund.
+ *        Ein Drucker besteht aus DREI Teilen (Entwurf 49 §14): Grundgeraet + Interface-Kassette + Speicherkassette.  Es gibt keine
+ *        "Typnummer" mehr: die Anlage nimmt Grundgeraet und Interface als Text, die Speicherkassette (EPROM-Satz) ist `rom=` in der
+ *        Konfiguration.  Was es gibt, steht im ROM-Katalog (`k1520_printer_rom_*`).
+ * @param geraet  Grundgeraet: `sd1157` (SD 1157/264) | `k6316` | `k6313` | `k6314` (Breitversion des K6313: 136 statt 80 Zeichen je
+ *                Zeile in Pica, dieselbe Platine) | `k6311` (**Hardware nur aus dem ROM erschlossen [?]**).  NULL/"" = `sd1157`.
+ *                K6312 gibt es nicht (kein Abzug).  Alles andere → NULL mit Grund.
+ * @param interface Interface-Kassette: `v24` | `ifss` (NULL/"" = `v24`).  Am SD 1157 ist das der Schalterblock (PIO 3 A.0), am K6316 das
+ *                Schnittstellenmodul (und damit der Firmwaresatz), sonst die Kassette in der Steckbucht; bei IFSS ist nur der IFSS-Anschluss
+ *                der SIO wirksam (ohne Steuerleitungen).  Centronics/Commodore/Atari sind nicht nachgebildet.
+ *                K6313-Familie: Speicherplan "kurz" ROM 0000H-27FFH, RAM 3800H, E/A 7CH-FBH (16-KiB-Fassung "lang": RAM F000H).
+ *                K6311: Tasten 21..24, Lampen ON LINE/ERR/POW, BCH/BDH = Schaltereingaenge.
  * @param konfig  Schluessel=Wert-Liste, durch Komma getrennt (NULL/"" = Vorgabe); Schluessel
- *                Alle Typen: `rom` = Schluessel oder Alias eines Eintrags des ROM-Katalogs `data/drucker_roms.yaml` fuer genau diesen Typ
- *                (SD 1157: `sd1157-repariert` = Alias `repariert`, Vorgabe; `sd1157-original` = `original`); ohne `rom` gilt die Vorgabe des Typs.
- *                Das ROM kommt NUR aus dem Katalog (kein eingebettetes Abbild, kein `romdatei`); fehlt er oder ist er fehlerhaft → NULL mit
+ *                Alle Geraete: `rom` = Schluessel eines Eintrags des ROM-Katalogs `data/drucker_roms.yaml`, der in diesem Grundgeraet UND an diesem
+ *                Interface laeuft (SD 1157: `sd1157-repariert`, Vorgabe, oder `sd1157-original`); ohne `rom` gilt die Vorgabe der Kombination.
+ *                Das ROM kommt NUR aus dem Katalog (kein eingebettetes Abbild, kein `romdatei`, keine Aliase); fehlt er oder ist er fehlerhaft → NULL mit
  *                der Meldung des Lesers (Datei, Zeile, Eintrag).  Katalog abfragen: `k1520_printer_rom_*`.
- *                SD 1157: `schnittstelle` (`ifss` | `v24`: Wahl am Schalterblock PIO 3 A.0).
  *                K6316: `betriebsart` (`aufwickeln` | `schneiden` | `endlos`), `dil` (Maske der geschlossenen
  *                DIL-Schalter, Bit 0 = S11 ... Bit 15 = S26).
- *                K6313: `dil` (Maske, Bit 0 = 5-1, Bit 1 = 5-2, ... Bit 27 = 18-2).
- *                K6311: `schalter_baud`, `schalter_format` (Bytes an BCH/BDH, 0..255).
+ *                K6313/K6314: `dil` (Maske, Bit 0 = 5-1, Bit 1 = 5-2, ... Bit 27 = 18-2).
+ *                K6311: `dil` (Maske der EIN-Schalter: Bit 0..3 = S1.1..S1.4, Bit 4..11 = S2.1..S2.8; Vorgabe = Werkseinstellung DTR,
+ *                9600 Bd 8N1) oder roh `schalter_baud`, `schalter_format` (Bytes an BCH/BDH, 0..255, EIN = Bit 0).
  *                Unbekannte Schluessel/Werte → NULL, Grund in k1520_last_init_error.
- * k1520_machine_type() = 7.  `k1520_create(K1520_MACHINE_PRINTER)` = SD 1157/264.
+ * k1520_machine_type() = 7.  `k1520_create(K1520_MACHINE_PRINTER)` = SD 1157/264 mit IFSS.
  */
-K1520_API K1520Handle k1520_create_printer(int typ, const char* konfig);
+K1520_API K1520Handle k1520_create_printer(const char* geraet, const char* interface, const char* konfig);
 
 /* ─── Drucker: Blatt, Kopf, Bedienfeld (Entwurf 49, WP3; additiv) ─────────────────────────────
  * Nur an einer Maschine vom Typ K1520_MACHINE_PRINTER; sonst liefern die Funktionen 0 bzw. -1.
@@ -332,6 +336,7 @@ K1520_API K1520Handle k1520_create_printer(int typ, const char* konfig);
 #define K1520_PRINTER_SW_BELEG_UNTEN  7   /* 1 = Papier vor der unteren Lichtschranke (FSU) */
 #define K1520_PRINTER_SW_DIL_BASIS    16  /* K6316: DIL-Schalter S11..S26 = 16..31, 1 = Ein (geschlossen) */
 /* nur K6313: DIL-Schalter 5-1, 5-2, 6-1 ... 18-2 = 32..59 (Index (paar-5)*2 + (n-1)), 1 = ON; ausserdem SW_PAPIER */
+/* nur K6311 (V.24-Kassette): S1.1..S1.4 = 32..35, S2.1..S2.8 = 36..43, 1 = EIN (Manual K6311/K6312 Abschn. 7.3) */
 #define K1520_PRINTER_SW_K6313_DIL_BASIS 32
 /* nur SD 1157 (Schalter am Geraet, die die Firmware liest): */
 #define K1520_PRINTER_SW_FORMULAR1    8   /* Formularlaenge Bahn 1 (BCH.5..4): 0 = 4", 1 = 6", 2 = 8", 3 = 12" */
@@ -361,11 +366,32 @@ K1520_API int      k1520_printer_sheet_rows(K1520Handle h, int bahn, int y0, int
 K1520_API int      k1520_printer_sheet_cuts(K1520Handle h, int bahn, int* y, int cap);
 /** Blatt leeren (Bahn bleibt, Papierlage bleibt). */
 K1520_API int      k1520_printer_sheet_clear(K1520Handle h);
+/** Gedruckter Text (Entwurf 49 §16): je Stueck eine Zeile `x0 TAB y0 TAB x1 TAB y1 TAB text LF` (Blattpixel, x1/y1 ausschliesslich,
+ *  text UTF-8 in Leserichtung; aus den Zugriffen der Firmware auf den Zeichengenerator, nicht aus dem Raster).  Schreibt hoechstens
+ *  @p cap Bytes nach @p buf (darf NULL sein) und liefert die noetige Laenge ohne abschliessende Null (0 = kein Text/kein Drucker).
+ *  Bahn 0; andere Bahnen liefern 0. */
+K1520_API int      k1520_printer_text(K1520Handle h, int bahn, char* buf, int cap);
 /** Kopf: x in Blattpixeln (Wagenposition), y = Zeile der Nadel 1 bei der Papierlage von Bahn 0,
  *  *lauf = 1 solange der Wagen laeuft.  Zeiger duerfen NULL sein. */
 K1520_API int      k1520_printer_head(K1520Handle h, int* x_pixel, int* y_zeile, int* lauf);
 /** Raster: Pixel je Zoll in x und y, Zahl der Bahnen.  Zeiger duerfen NULL sein. */
 K1520_API int      k1520_printer_geometry(K1520Handle h, int* x_je_zoll, int* y_je_zoll, int* bahnen);
+/** Nadelanschlag: ein Anschlag setzt ein Rechteck von @p breite Pixeln x @p hoehe Zeilen (links oben = Anschlag),
+ *  die Nadeln stehen @p teilung Zeilen auseinander.  Fuer die Darstellung (ein runder Punkt je Anschlag).
+ *  Zeiger duerfen NULL sein; 0 = kein Drucker. */
+K1520_API int      k1520_printer_dot(K1520Handle h, int* breite, int* hoehe, int* teilung);
+/** Rasterer (ohne Handle, ohne Kernsperre; arbeitet auf einer KOPIE der Blattbits, Format wie k1520_printer_sheet_rows mit
+ *  @p stride Bytes je Zeile): je Nadelanschlag ein runder, geglaetteter Punkt als Deckung 0..255 (255 = schwarz) in @p aus
+ *  (@p aus_breite x @p aus_hoehe, @p aus_stride Bytes je Zeile; dunklere vorhandene Werte bleiben).  Lage: Blattkoordinate
+ *  (@p ox, @p oy) = linke obere Rasterecke, @p sx/@p sy Rasterpixel je Blattpixel/-zeile, @p durchmesser in Rasterpixeln,
+ *  Stempel @p punkt_breite x @p punkt_hoehe wie k1520_printer_dot.  Rueckgabe = Zahl der Punkte. */
+K1520_API uint64_t k1520_printer_raster(const uint8_t* bits, int stride, int breite, int hoehe, int punkt_breite,
+                                        int punkt_hoehe, double ox, double oy, double sx, double sy, double durchmesser,
+                                        uint8_t* aus, int aus_stride, int aus_breite, int aus_hoehe);
+/** Deckung (wie k1520_printer_raster) -> 1 Bit je Pixel: Bit 7 = linkes Pixel, 1 = Deckung >= @p schwelle; @p bit_stride
+ *  Bytes je Zeile in @p bits.  Ohne Handle, ohne Kernsperre. */
+K1520_API void     k1520_printer_raster_bits(const uint8_t* deckung, int stride, int breite, int hoehe, int schwelle,
+                                             uint8_t* bits, int bit_stride);
 K1520_API int      k1520_printer_key(K1520Handle h, int taste, int gedrueckt);
 K1520_API int      k1520_printer_switch(K1520Handle h, int schalter, int wert);
 /** Schalterstand: 0/1, -1 = kein Drucker/unbekannt. */
@@ -406,17 +432,19 @@ K1520_API const char* k1520_printer_rom_error(void);
 /** Felder fuer k1520_printer_rom_info. */
 enum {
     K1520_PROM_SCHLUESSEL = 0,    /**< technischer Name, eindeutig */
-    K1520_PROM_TYP = 1,           /**< sd1157 | k6316-ifss | k6316-v24 | k6313 | k6311 | k6313-ifss | k6311-ifss */
+    K1520_PROM_GRUNDGERAET = 1,   /**< sd1157 | k6316 | k6313 | k6314 | k6311 */
     K1520_PROM_TITEL = 2,
     K1520_PROM_PGM = 3,           /**< Etikett/Programmstand */
-    K1520_PROM_SCHNITTSTELLEN = 4,/**< "ifss,v24" (kommagetrennt) */
+    K1520_PROM_INTERFACES = 4,    /**< Interface-Kassetten, an denen der Abzug laeuft: "v24,ifss" (kommagetrennt) */
     K1520_PROM_ZEICHENSATZ = 5,
     K1520_PROM_GUETE = 6,         /**< ok | unvollstaendig | defekt | unbekannt */
     K1520_PROM_HINWEIS = 7,
-    K1520_PROM_VORGABE = 8,       /**< "1" = Vorgabe des Typs, sonst "0" */
-    K1520_PROM_ALIASES = 9,       /**< kommagetrennt */
+    K1520_PROM_VORGABE = 8,       /**< Interfaces, fuer die der Eintrag die Vorgabe des Grundgeraets ist ("v24,ifss", "" = keine) */
+    K1520_PROM_SPEICHERKASSETTE = 9,  /**< Bezeichnung der Speicherkassette (EPROM-Satz + Zusatz-RAM) */
     K1520_PROM_HERKUNFT = 10,     /**< Beleg (Abzug unter doc/EPROMS), nur Anzeige */
-    K1520_PROM_GROESSE = 11       /**< Bytes der Daten als Dezimaltext */
+    K1520_PROM_GROESSE = 11,      /**< Bytes der Daten als Dezimaltext */
+    K1520_PROM_PLATINE = 12,      /**< Platine der Speicherkassette ("" = nicht belegt) */
+    K1520_PROM_RAM = 13           /**< Zusatz-RAM der Speicherkassette ("" = nicht belegt) */
 };
 /** Feld @p feld des Eintrags @p index als Text; "" bei ungueltigem Index/Feld.  Zeiger gilt bis zum naechsten Aufruf im selben Faden. */
 K1520_API const char* k1520_printer_rom_info(int index, int feld);
@@ -738,6 +766,32 @@ K1520_API void k1520_serial_stop(K1520Handle h, int i);
 K1520_API bool k1520_serial_status(K1520Handle h, int i, K1520SerStatus* out);
 /** @brief Host-Feld klassifizieren (K1520HostArt). */
 K1520_API int  k1520_serial_classify_host(const char* host);
+
+/* Monitor (Fehlersuche): was an der Schnittstelle geschah, in Maschinenzeit.  Der Kern zeichnet
+ * immer auf (Ring zu 8192 Eintraegen je Schnittstelle); abgefragt wird ab einer laufenden Nummer.
+ * Eine Luecke in `nr` heisst: vom Ring ueberschrieben. */
+typedef enum { K1520_MON_GESENDET = 0,    /* wert = Byte, Rechner/Drucker -> Leitung */
+               K1520_MON_EMPFANGEN = 1,   /* wert = Byte, Leitung -> Gast (zugestellt) */
+               K1520_MON_VERFALLEN = 2,   /* wert = Byte, gesendet ohne Verbindung */
+               K1520_MON_LEITUNGEN = 3,   /* wert = K1520_SER_L_* (RTS DTR CTS DSR DCD) | K1520_MON_L_BRK */
+               K1520_MON_VERBINDUNG = 4,  /* wert 1 verbunden, 0 getrennt, 2 Loop an, 3 Loop aus */
+               K1520_MON_HALT = 5,        /* Empfang zum Gast: 0 frei, 1 XOFF des Gastes, 2 RTS des Gastes weg */
+               K1520_MON_FORMAT = 6       /* wert = (daten-5) | paritaet<<2 | (stopp_halbe-2)<<4 | gueltig<<7,
+                                             zusatz = Baud */
+} K1520MonArt;
+#define K1520_MON_L_BRK 0x80
+
+typedef struct {
+    uint64_t nr;          /* laufende Nummer ab 0 */
+    uint64_t mikros;      /* Maschinenzeit in Mikrosekunden (nach dem Nenntakt der Schnittstelle) */
+    uint32_t zusatz;
+    uint8_t  art;         /* K1520MonArt */
+    uint8_t  wert;
+} K1520SerEreignis;
+
+/** @brief Monitor-Eintraege der Schnittstelle @p i mit Nummer >= @p ab (aelteste zuerst), hoechstens
+ *         @p max.  Rueckgabe = Anzahl (0 bei ungueltigem Index).  Jeder Faden. */
+K1520_API int  k1520_serial_monitor(K1520Handle h, int i, uint64_t ab, K1520SerEreignis* out, int max);
 
 /* ─── A5120.16: Erweiterungsmodul EM064/EM256 mit U8001 ─────────────────────
  * doc/design/17_a5120_16.md (S4/S5).  Ohne EM (k1520_create/_configured) liefern

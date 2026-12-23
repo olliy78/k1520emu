@@ -80,7 +80,10 @@ struct Treiber {
         if (seg7 == 0x1b) return 9;
         return 0xff;
     }
-    int rdvalue(unsigned addr) { return invalue(addr, 0) + invalue(addr + 2, 0) * 10; }
+    // Einer VOR Zehner, ausdruecklich: in `a() + b() * 10` ist die Reihenfolge in C++ offen (MSVC liest den Zehner
+    // zuerst - dann greift die Stellenpaar-Haltung [U10] nicht; Windows-CI 2026-12-21).  Der C-Compiler der WEGA liest links zuerst.
+    int paar(int einer, int zehner) { return einer + zehner * 10; }
+    int rdvalue(unsigned addr) { const int e = invalue(addr, 0); return paar(e, invalue(addr + 2, 0)); }
 
     static long timegm_(int tm_year, int tm_mon, int tm_mday, int tm_hour, int tm_min, int tm_sec) {
         static const int dmsize[] = {0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334, 365};
@@ -139,7 +142,7 @@ struct Treiber {
         outvalue(0x02);        /* Datum einstellen */
         outvalue(0x03);        /* Korrektur Monat */
         outvalue(0x00);
-        while ((invalue(U130MMx1, 1) + invalue(U130MM1x, 1) * 10) != tm_mon)
+        while ([&] { const int e = invalue(U130MMx1, 1); return paar(e, invalue(U130MM1x, 1)); }() != tm_mon)
             ;
         outvalue(0x01);        /* Korrektur Zehnerstelle Tag */
         outvalue(0x00);
@@ -168,7 +171,7 @@ struct Treiber {
         outvalue(0x00);
         outvalue(0x01);        /* Korrektur Stunden */
         outvalue(0x00);
-        while ((invalue(U130HHx1, 1) + invalue(U130HH1x, 1) * 10) != tm_hour)
+        while ([&] { const int e = invalue(U130HHx1, 1); return paar(e, invalue(U130HH1x, 1)); }() != tm_hour)
             ;
         outvalue(0x01);        /* Korrektur Zehner-Minuten */
         outvalue(0x00);
@@ -214,7 +217,7 @@ struct Kern {
         if (seg7 == 0x1b) return 9;
         return -1;
     }
-    int rdvalue(unsigned addr) { return invalue(addr) + invalue(addr + 2) * 10; }
+    int rdvalue(unsigned addr) { const int e = invalue(addr); return e + invalue(addr + 2) * 10; }   // Einer zuerst (s. o.)
 
     long gettime() {
         static const int dmsize[] = {0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334, 365};

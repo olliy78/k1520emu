@@ -36,14 +36,18 @@ constexpr int D(int paar, int n) { return K6313Ccb::dilIndex(paar, n); }
 // Aus dem Muster (je Spalte zwei Paare, zuerst -2, dann -1) und dem Ausschluss belegt, aber ohne eigenen Beleg [?]:
 //   5-1/5-2 (Spalte 3, Zeile 3/2; die Normalstellung 018CH liest Zeile 2 = 1, Zeile 3 = 0), 6-2 (Spalte 6 Zeile 0, Summer 055CH),
 //   7-1/7-2 (Spalte 6 Zeile 3/2), 10-1/10-2 (Spalte 0 Zeile 1/0), 13-2 (Spalte 2 Zeile 2).
-// Spalte 1: Tasten.  Zeile 0..2 liest die Firmware beim Einschalten als Einschalttasten (00D5H-00E6H); Zeile 3 = ON/OFF LINE
-// (02AFH-02B6H loescht LON).  Welche der Zeilen 0/1/2 LF zurueck / LF vor / FF ist, folgt aus dem Verhalten (0300H: Zeile 0 ruft
+// Spalte 1: Tasten.  Zeile 0..2 liest die Firmware beim Einschalten als Einschalttasten (00D5H-00E6H).
+// ON/OFF LINE liegt NICHT in Spalte 1, sondern in Spalte 3 Zeile 3, parallel zu DIL 5-1 (berichtigt 2026-12-21, Anwenderbefund "kommt nicht
+// wieder online") [F]: online prueft die Hauptschleife 018CH Spalte 3 auf Zeile 2 = 1 / Zeile 3 = 0 (sonst Offline-Folge 025AH), 02AFH wartet auf
+// Zeile 3 = 0 (Taste los), offline waehlt 0331H Spalte 3 (60H) und geht bei Zeile 2 UND 3 = 1 wieder online (033AH-034AH, 035CH: Taste los).
+// Spalte 1 Zeile 3 fragt die Firmware nie ab - dort lag die Taste bis dahin und war wirkungslos.  Ein geschlossener 5-1 ist damit eine
+// dauernd gedrueckte ON/OFF-LINE-Taste ("darf nicht betaetigt werden").  Welche der Zeilen 0/1/2 LF zurueck / LF vor / FF ist, folgt aus dem Verhalten (0300H: Zeile 0 ruft
 // 0B09H = Zeilenvorschub rueckwaerts, 02D0H: Zeile 1 = dauernder Vorschub, 0318H: Zeile 2 -> 09F5H = Formularvorschub) [?].
 constexpr int8_t MX_LEER = 0x7F;
 struct MatrixZeile { int8_t z[4]; };
 constexpr MatrixZeile MATRIX[8] = {
     /* 0 */ {{(int8_t)D(10, 2), (int8_t)D(10, 1), (int8_t)D(11, 2), (int8_t)D(11, 1)}},
-    /* 1 */ {{-3 /* LF zurueck */, -2 /* LF vor */, -4 /* FF */, -1 /* ON/OFF LINE */}},
+    /* 1 */ {{-3 /* LF zurueck */, -2 /* LF vor */, -4 /* FF */, MX_LEER}},
     /* 2 */ {{(int8_t)D(12, 2), (int8_t)D(12, 1), (int8_t)D(13, 2), (int8_t)D(13, 1)}},
     /* 3 */ {{(int8_t)D(18, 2), (int8_t)D(18, 1), (int8_t)D(5, 2), (int8_t)D(5, 1)}},
     /* 4 */ {{(int8_t)D(16, 2), (int8_t)D(16, 1), (int8_t)D(17, 2), (int8_t)D(17, 1)}},
@@ -102,13 +106,30 @@ public:
         k_.ketteNeu();
         k_.seriell_geaendert_ = true;
     }
-    bool rts() const override { return v24_ && aktiv() && k_.sio_.channelB().rts(); }
-    bool dtr() const override { return v24_ && aktiv() && k_.sio_.channelB().dtr(); }
-    void setzeEingaenge(bool cts, bool /*dsr*/, bool dcd) override
+    // Flusssteuerung (Befund am ROM 33538013 [F], Kassettenplan fehlt [?]):
+    //   DTR-Protokoll (17-1 OFF): DTR an KANAL A (WR5 D7) = "Puffer frei" - der Empfang (07B5H) nimmt es bei vollem Puffer zurueck
+    //   (07E8H), 0755H setzt es wieder, sobald der Puffer leer ist.  DTR an KANAL B = "Papier da" (1EDDH-1F0EH: 88H/08H).
+    //   Nach aussen geht EINE DTR-Leitung: beide muessen aktiv sein (Verknuepfung auf der Kassette [?]).  Bis 2026-11-15 ging
+    //   nur Kanal B hinaus - der Host sah "Puffer voll" nie, ganze Zeilen gingen verloren (Ausdruck aus TP brach ab).
+    //   RTS = Kanal A WR5 D1 (17-2, Halbduplex-Umschaltung 0777H).
+    bool rts() const override { return v24_ && aktiv() && k_.sio_.channelA().rts(); }
+    //   K6311 (WP10): nur Kanal A - DTR an (04CDH, Leerlauf 01C1H) / aus bei < 10 freien Plaetzen im 160-B-Ring (05A1H -> 05C7H) [F]; Kanal B
+    //   beschreibt das ROM 12128062 nie mit DTR, die UND-Verknuepfung des K6313 hielt die Leitung dort dauernd aus.
+    bool dtr() const override
     {
-        if (!v24_ || !aktiv()) return;   // IFSS: keine Steuerleitungen, /CTS und /DCD liegen fest aktiv (reset())
+        return v24_ && aktiv() && k_.sio_.channelA().dtr() && (k_.cfg_.k6311 || k_.sio_.channelB().dtr());
+    }
+    bool rtsHaeltEmpfang() const override { return false; }   // Empfangsbereitschaft = DTR bzw. DC1/DC3 (s. o.), RTS = Halbduplex
+    bool dtrHaeltEmpfang() const override { return true; }    // DTR = belegt (DTR-Protokoll), Merkposten Nr. 48
+    bool xoffHaeltEmpfang() const override { return true; }   // DC3 = belegt (XON/XOFF), Merkposten Nr. 48
+    void setzeEingaenge(bool cts, bool dsr, bool dcd) override
+    {
+        if (!v24_ || !aktiv()) return;   // IFSS: keine Steuerleitungen, /CTS, /DCD und /SYNC liegen fest aktiv (reset())
         k_.sio_.channelA().setzeCTS(cts);
         k_.sio_.channelA().setzeDCD(dcd);
+        // XON/XOFF (17-1 ON): DC1/DC3 gehen nur bei aktivem /SYNC an Kanal A hinaus (RR0 D4, 0761H/0807H) [F]; angeschlossen
+        // ist dort nach dem Muster der Firmware DSR (der Host ist bereit) [?].
+        k_.sio_.channelA().setzeSYNC(dsr);
         k_.ketteNeu();
         k_.seriell_geaendert_ = true;
     }
@@ -163,7 +184,7 @@ NadeldruckParameter druckParameter(const K6313Ccb::Config& c)
 }  // namespace
 
 K6313Ccb::K6313Ccb(K1520Bus& bus, const Config& cfg)
-    : bus_(bus), cfg_(cfg), pe_(!cfg.papier_da), dil_(cfg.dil),
+    : bus_(bus), cfg_(cfg), pe_(!cfg.papier_da), dil_(cfg.dil), schalter_baud_(cfg.schalter_baud), schalter_format_(cfg.schalter_format),
       druck_(druckParameter(cfg), std::make_unique<SchrittWagen>(cfg.wagen), cfg.papier)
 {
     if (!cfg_.k6311 && cfg_.rom_extern.size() == ROM_ENDE_LANG) cfg_.lang = true;   // 16-KiB-Abzug: Speicherplan "lang"
@@ -189,7 +210,7 @@ K6313Ccb::K6313Ccb(K1520Bus& bus, const Config& cfg)
         if (ch == 0) { ctc101_.clkTrg(1, lvl); ctc101_.clkTrg(2, lvl); eingang_neu_ = true; }   // eingang_neu_: Interruptkette neu bewerten
     }, 0x01);
 
-    cpu_.readByte     = [this](uint16_t a)            { return bus_.memRead(a); };
+    cpu_.readByte     = [this](uint16_t a)            { druck_.text().gelesen(a); return bus_.memRead(a); };   // Textprotokoll: nur CPU-Lesen
     cpu_.writeByte    = [this](uint16_t a, uint8_t d) { bus_.memWrite(a, d); };
     cpu_.readPort     = [this](uint16_t p)            { return bus_.ioRead(p); };
     cpu_.writePort    = [this](uint16_t p, uint8_t d) { bus_.ioWrite(p, d); };
@@ -231,6 +252,7 @@ void K6313Ccb::reset()
     // IFSS (WP8g): keine Steuerleitungen, /CTS und /DCD fest aktiv (auch am Kanal A des K6313: dort liegen die Daten).
     sio_.channelA().setzeDCD(cfg_.ifss);
     sio_.channelA().setzeCTS(cfg_.ifss);
+    sio_.channelA().setzeSYNC(cfg_.ifss);
     sio_.channelB().setzeDCD(true);
     sio_.channelB().setzeCTS(true);
     druck_.halt();
@@ -259,6 +281,7 @@ uint8_t K6313Ccb::zeilen() const
         bool zu = false;
         if (e >= 0) zu = (dil_ >> e) & 1;
         else if (e >= -4) zu = taste_[-e - 1];
+        if (sp == 3 && z == 3 && taste_[0]) zu = true;   // ON/OFF LINE parallel zu DIL 5-1 (siehe MATRIX)
         if (zu) r |= static_cast<uint8_t>(1u << z);
     }
     return r;
@@ -347,6 +370,21 @@ void K6313Ccb::setDil(int paar, int n, bool ein)
     eingaengeSetzen();
 }
 
+void K6313Ccb::setDil6311(int i, bool ein)
+{
+    if (i < 0 || i >= DIL6311_ANZAHL) return;
+    uint8_t& b = i < 4 ? schalter_baud_ : schalter_format_;
+    const uint8_t m = static_cast<uint8_t>(1u << dil6311Bit(i));
+    b = ein ? static_cast<uint8_t>(b & ~m) : static_cast<uint8_t>(b | m);   // EIN = 0 [F: ROM 00AFH/00FAH]
+}
+
+bool K6313Ccb::dil6311(int i) const
+{
+    if (i < 0 || i >= DIL6311_ANZAHL) return false;
+    const uint8_t b = i < 4 ? schalter_baud_ : schalter_format_;
+    return !((b >> dil6311Bit(i)) & 1);
+}
+
 bool K6313Ccb::lampe(int nr) const
 {
     // K6311: Belegung von LON/ERR/Papierende unbekannt [?] -> nur Netz wird gemeldet
@@ -389,8 +427,8 @@ uint8_t K6313Ccb::ioRead(uint8_t port)
     else if (imBereich(port, P_PIO104)) r = pio104_.ioRead(chipPort(port - P_PIO104));
     // BCH-BFH: Centronics-PIO nicht bestueckt -> FFH (offener Bus).  K6311 (WP8e): BCH/BDH sind Schaltereingaenge [E: ROM 00AFH, 00FAH]; die
     // Firmware schreibt vorher Modus 3 / Maske FFH (alle Eingang) nach BEH/BFH [E: 009BH-00A1H], die Ausgabe ist damit ohne Wirkung.
-    else if (cfg_.k6311 && port == P_CENTRO)     r = cfg_.schalter_baud;
-    else if (cfg_.k6311 && port == P_CENTRO + 1) r = cfg_.schalter_format;
+    else if (cfg_.k6311 && port == P_CENTRO)     r = schalter_baud_;
+    else if (cfg_.k6311 && port == P_CENTRO + 1) r = schalter_format_;
     ketteNeu();
     return r;
 }

@@ -96,17 +96,20 @@ void pruefeBestueckung(Neu neu, uint8_t basis) {
         EXPECT_FALSE(m->soundFehler().empty());
         EXPECT_EQ(m->soundK1520(), nullptr);
     }
-    {   // Ohne Karte: Ausgabe-Aufrufe sind definiert, kein Absturz
+    {   // Ohne Karte: Ausgabe-Aufrufe sind definiert, kein Absturz.  Seit 2026-12-21 gibt es die Tonstrecke auch ohne
+        // Karte (Klingel im Kern, K1520Machine::klingelNachRun): ob audioStart gelingt, haengt am Wirt (Geraet, wine).
         auto m = neu();
-        EXPECT_FALSE(m->audioStart());
-        EXPECT_FALSE(m->audioFehler().empty());
-        EXPECT_FALSE(m->audioWavStart(k1520test::tempPath("sound_ohne_karte.wav")));
+        (void)m->audioStart();
+        const std::string wav = k1520test::tempPath("sound_ohne_karte.wav");
+        EXPECT_TRUE(m->audioWavStart(wav)) << m->audioFehler();
         m->audioStop();
         m->audioWavStop();
         m->audioLautstaerke(0.5f);
         m->audioStumm(true);
         m->audioEchtzeit(false);
-        EXPECT_EQ(m->audioStatus(), k1520::audio::TonAusgabe::Status::Aus);
+        EXPECT_EQ(m->soundK1520(), nullptr);
+        std::error_code fehler;
+        std::filesystem::remove(std::filesystem::u8path(wav), fehler);
     }
 }
 

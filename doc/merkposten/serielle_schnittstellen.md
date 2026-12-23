@@ -124,6 +124,17 @@ Konfigurationen sind über den NAMEN verschlüsselt; alte Namen bildet
   bis AP-T1b vertauscht). Wächter `py_serial_api::test_old_callback_and_send_go_through_the_guest_and_come_back`
   (Echo-Gast, Kontextzeiger, Belegung durch einen Transport, Abmelden),
   `…test_k8915_old_callback_pulls_the_loop_of_its_own_channel`.
+- **Monitor (2026-11-19, Fehlersuche Rechner ↔ Drucker):** der `Wandler` zeichnet IMMER auf
+  (`Wandler::monitor`, Ring 8192 `MonitorEintrag` auf dem Heap, unter dem ohnehin gehaltenen
+  Mutex, nur im Emulationsfaden): gesendet / zugestellt / verfallen je Byte, Leitungen (V.24;
+  IFSS nur BRK), Verbindung/Loop, Empfangshalt mit Grund (XOFF/RTS), Gastformat **10 ms
+  entprellt** (SIO/CTC werden in Zwischenschritten programmiert).  C-ABI
+  `k1520_serial_monitor(h, i, ab, out, max)` ab laufender Nummer (Lücke = überschrieben),
+  Zeit als Mikrosekunden nach `phiNenn`.  Oberfläche `app/ui/serial_monitor.py`
+  (Aufklapp-Kästchen im Block, holt nur solange sichtbar).  Wächter `SerialWandlerMonitor.*`,
+  `py_serial_monitor`.
+- **SIO-Datenregister überlebt den Kanalreset (2026-11-20):** `last_rx` bleibt bei WR0 = 18H stehen (nach Einschalten 00H).
+  Beleg: LIST-Treiber SCPX 1.7 am A5120 wartet nach dem Reset auf das DC1 im Datenregister (Merkposten drucker Nr. 41).
 
 ## SERTEST — Prüfprogramm für Gerät und Emulator (Entwurf 19 §14)
 

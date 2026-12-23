@@ -443,6 +443,8 @@ public:
      */
     bool installAup(AUP::Alpha alpha = AUP::Alpha::NachLed, bool sonder = false);
     AUP*       aup()       { return aup_.get(); }
+    /// Klingel = Hupe der AUP/K7633 (k1520_aup_hupe); ohne AUP keine.
+    uint32_t bellCount() const override { return aup_ ? aup_->hupe() : 0; }
     const AUP* aup() const { return aup_.get(); }
     const std::string& aupFehler() const { return aup_fehler_; }
 

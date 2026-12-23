@@ -26,6 +26,8 @@
 #include "core/peripherals/floppy_drive/disk_image.h"
 #include "core/peripherals/floppy_drive/format_catalog.h"
 #include "core/serial/hub.h"
+#include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <exception>
@@ -33,6 +35,30 @@
 #include <memory>
 #include <string>
 #include <vector>
+
+namespace k1520::klingel_detail {
+/**
+ * @brief Steckt eine SOUND-Karte, schreibt sie durch diesen Mischer: ein angestossener Klingelton wird auf die
+ *        naechsten Abtastwerte der Karte addiert (zwei Schreiber in derselben Strecke ergaeben sonst Salat).  Beide
+ *        laufen im Emulationsfaden, keine Sperre noetig.
+ */
+class Mischer final : public k1520::audio::TonSenke {
+public:
+    k1520::audio::TonSenke* ziel = nullptr;
+    void anstossen(const std::vector<float>* ton) { ton_ = ton; pos_ = 0; }
+    void schreibe(const float* lr, std::size_t frames) override {
+        if (!ziel) return;
+        if (!ton_ || pos_ >= ton_->size()) { ziel->schreibe(lr, frames); return; }
+        puffer_.assign(lr, lr + 2 * frames);
+        for (std::size_t i = 0; i < puffer_.size() && pos_ < ton_->size(); ++i) puffer_[i] += (*ton_)[pos_++];
+        ziel->schreibe(puffer_.data(), frames);
+    }
+private:
+    const std::vector<float>* ton_ = nullptr;
+    std::size_t pos_ = 0;
+    std::vector<float> puffer_;
+};
+}  // namespace k1520::klingel_detail
 
 class K1520Machine {
 public:
@@ -91,6 +117,15 @@ public:
     virtual uint8_t panelLamps() const { return 0; }
     /** @brief Fortlaufender Zaehler der Summertoene (die Oberflaeche bildet die Differenz). */
     virtual uint32_t bellCount() const { return 0; }
+
+    /**
+     * @brief Klingel im Kern (Anwenderentscheid 2026-12-21: ohne QtMultimedia, leise): nach jeder run()-Scheibe gerufen
+     *        (k1520_run).  Waechst @ref bellCount, schreibt die Maschine EINEN kurzen Piezo-Ton (2 kHz, 120 ms, Spitze 25 %)
+     *        in ihre Tonstrecke, sobald jemand zuhoert (audioStart, Echtzeit, nicht stumm, oder WAV-Mitschrift).  Mit
+     *        SOUND-Karte wird der Ton deren Abtastwerten beigemischt (klingel_detail::Mischer), sonst direkt geschrieben.
+     *        Mehrere Toene innerhalb von 120 ms Maschinenzeit verschmelzen zu einem.
+     */
+    void klingelNachRun(int takte);
 
     // ─── Disketten ─────────────────────────────────────────────────────────────
     virtual bool mountDisk(int drive, const std::string& path,
@@ -525,7 +560,7 @@ public:
         }
         karte->attachToBus(bus);
         karte->powerOn();
-        ton_ = std::make_unique<k1520::audio::TonAusgabe>();
+        if (!ton_) ton_ = std::make_unique<k1520::audio::TonAusgabe>();
         sound_ = std::move(karte);
         soundEinketten(*sound_);
         soundSenkeNachfuehren();
@@ -556,7 +591,7 @@ public:
     // Die Karte erzeugt nur dann Abtastwerte, wenn jemand sie braucht (Wirtsausgabe hoerbar oder WAV laeuft).
     /** @brief Wirtsausgabe starten (Geraet oeffnen, Ausgabefaden).  false + @ref audioFehler bei Misserfolg. */
     bool audioStart() {
-        if (!ton_) { audio_fehler_ = "Keine SOUND-Karte gesteckt"; return false; }
+        if (!ton_) ton_ = std::make_unique<k1520::audio::TonAusgabe>();   // auch ohne Karte: Klingel/Summer (Entwurf 49 §17)
         const bool ok = ton_->start();
         audio_an_ = ok;
         soundSenkeNachfuehren();
@@ -576,6 +611,7 @@ public:
      *        Wirtsausgabe stumm und der Puffer verwirft, der AY rechnet in Maschinenzeit (wie Faktor 1).
      */
     void audioTempo(double f) {
+        ton_tempo_ = f > 0.0 ? f : 1.0;
         if (sound_) sound_->setzeTempo(f > 0.0 ? f : 1.0);
         if (ton_) { ton_->echtzeit(f > 0.0); soundSenkeNachfuehren(); }
     }
@@ -586,7 +622,7 @@ public:
     std::string audioFehler() const { return ton_ ? ton_->fehler() : audio_fehler_; }
     /** @brief WAV-Mitschrift (48 kHz Stereo, Maschinenzeit, jedes Tempo).  false + @ref audioFehler bei Misserfolg. */
     bool audioWavStart(const std::string& pfad) {
-        if (!ton_) { audio_fehler_ = "Keine SOUND-Karte gesteckt"; return false; }
+        if (!ton_) ton_ = std::make_unique<k1520::audio::TonAusgabe>();
         std::string f;
         const bool ok = ton_->wavStart(pfad, &f);
         if (!ok) audio_fehler_ = f;
@@ -602,6 +638,17 @@ public:
     }
 
 protected:
+    /** @brief Maschinen mit EIGENEM Tongeber (Drucker-Summer, Entwurf 49 §17): Tonstrecke ohne SOUND-Karte anlegen; danach
+     *         wirken die audio*-Aufrufe wie mit Karte. */
+    void tonAusgabeAnlegen() {
+        if (!ton_) ton_ = std::make_unique<k1520::audio::TonAusgabe>();
+        soundSenkeNachfuehren();
+    }
+    /** @brief Wohin der eigene Tongeber schreibt; nullptr = niemand hoert zu (dann keine Abtastwerte rechnen). */
+    k1520::audio::TonSenke* tonSenke() const { return ton_senke_; }
+    /** @brief Tempo-Faktor der Oberflaeche (1.0 = Echtzeit; "unbegrenzt" zaehlt als 1.0 - dann ist ohnehin nichts hoerbar). */
+    double tonTempo() const { return ton_tempo_; }
+
     /** @brief Der Systembus, auf dem Zusatzkarten (RAF) ihre E/A-Tore anmelden. */
     virtual K1520Bus& systemBus() = 0;
     /** @brief Aus run() und reset(): ab hier ist die Bestueckung fest. */
@@ -682,10 +729,12 @@ protected:
     void soundPowerOn() { if (sound_) sound_->powerOn(); }
     /** @brief Senke der Karte nur setzen, solange Abtastwerte gebraucht werden (spart die Mischerrechnung). */
     void soundSenkeNachfuehren() {
-        if (!sound_ || !ton_) return;
+        if (!ton_) { ton_senke_ = nullptr; return; }
         using S = k1520::audio::TonAusgabe::Status;
         const bool hoerbar = audio_an_ && ton_->echtzeit() && !ton_->stumm() && ton_->status() == S::Hoerbar;
-        sound_->setzeSenke((hoerbar || ton_->wavLaeuft()) ? static_cast<k1520::audio::TonSenke*>(ton_.get()) : nullptr);
+        ton_senke_ = (hoerbar || ton_->wavLaeuft()) ? static_cast<k1520::audio::TonSenke*>(ton_.get()) : nullptr;
+        klingel_mischer_.ziel = ton_senke_;
+        if (sound_) sound_->setzeSenke(ton_senke_ ? &klingel_mischer_ : nullptr);   // Klingel wird beigemischt
     }
 
     /// Erst NACH Bus und Karten der abgeleiteten Klasse zerstoert — unschaedlich, die
@@ -707,6 +756,12 @@ protected:
     /// Tonausgabe mit eigenem Ausgabefaden: ZULETZT deklariert, damit sie als ERSTES zerstoert wird (Destruktor
     /// beendet den Faden synchron, bevor Karte/Bus fort sind; wie beim W5100-Faden von gun_net_).
     std::unique_ptr<k1520::audio::TonAusgabe> ton_;
+    k1520::audio::TonSenke* ton_senke_ = nullptr;   ///< soundSenkeNachfuehren: ton_ oder nullptr
+    double ton_tempo_ = 1.0;
+    uint32_t klingel_stand_ = 0;      ///< bellCount beim letzten Blick
+    bool     klingel_gesehen_ = false;
+    int64_t  klingel_sperre_ = 0;     ///< Maschinentakte, bis ein neuer Ton beginnen darf
+    k1520::klingel_detail::Mischer klingel_mischer_;   ///< nur mit SOUND-Karte (soundSenkeNachfuehren)
 
 private:
     bool        bestueckbar_ = true;
@@ -720,3 +775,55 @@ private:
     std::string audio_fehler_;
     bool        audio_an_ = false;   ///< audioStart() gelang und kein audioStop() seither
 };
+
+// ─── Klingel im Kern (siehe K1520Machine::klingelNachRun) ─────────────────────────────────────────────────────────
+
+namespace k1520::klingel_detail {
+/// Ein Piezo-Ton, einmal berechnet: 2-kHz-Rechteck durch Hochpass ~1 kHz und Bandpass 3 kHz (Q 4) - dieselbe Klangformung
+/// wie der Drucker-Summer -, auf 25 % Spitze normiert (Anwenderwahl nach Hoerprobe 2026-12-21), 5 ms Ein-/Ausblenden.
+/// Stereo L,R.  48 kHz Wirtszeit (die Tonstrecke spielt in Echtzeit ab).
+inline const std::vector<float>& ton()
+{
+    static const std::vector<float> t = [] {
+        constexpr int R = 48000, N = R * 120 / 1000, NACH = 200;
+        constexpr double PI = 3.14159265358979323846;
+        const double w = 2 * PI * 3000 / R, al = std::sin(w) / 8, a0 = 1 + al;
+        const double b0 = al / a0, a1 = -2 * std::cos(w) / a0, a2 = (1 - al) / a0;
+        std::vector<double> m;
+        double xv = 0, yv = 0, x1 = 0, x2 = 0, y1 = 0, y2 = 0;
+        for (int i = 0; i < N + NACH; ++i) {
+            const double x = i < N ? (((i * 2000 * 2) / R) % 2 ? 1.0 : -1.0) : xv;
+            const double hp = x - xv + 0.88 * yv;
+            xv = x; yv = hp;
+            const double bp = b0 * (hp - x2) - a1 * y1 - a2 * y2;
+            x2 = x1; x1 = hp; y2 = y1; y1 = bp;
+            m.push_back(0.35 * hp + 1.6 * bp);
+        }
+        double spitze = 1e-9;
+        for (double v : m) spitze = std::max(spitze, std::abs(v));
+        const int rampe = R * 5 / 1000, n = static_cast<int>(m.size());
+        std::vector<float> lr;
+        for (int i = 0; i < n; ++i) {
+            const double h = std::min({1.0, double(i) / rampe, double(n - 1 - i) / rampe});
+            const float v = static_cast<float>(0.25 * m[i] / spitze * h);
+            lr.push_back(v); lr.push_back(v);
+        }
+        return lr;
+    }();
+    return t;
+}
+}  // namespace k1520::klingel_detail
+
+inline void K1520Machine::klingelNachRun(int takte)
+{
+    const uint32_t z = bellCount();
+    const bool neu = klingel_gesehen_ && z > klingel_stand_;
+    klingel_stand_ = z;
+    klingel_gesehen_ = true;
+    if (klingel_sperre_ > 0) klingel_sperre_ -= takte;
+    if (!neu || klingel_sperre_ > 0 || !ton_senke_) return;
+    const auto& t = k1520::klingel_detail::ton();
+    if (sound_) klingel_mischer_.anstossen(&t);
+    else        ton_senke_->schreibe(t.data(), t.size() / 2);
+    klingel_sperre_ = static_cast<int64_t>(nenntaktHz() * 0.12);
+}

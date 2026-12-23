@@ -14,13 +14,13 @@
 
 namespace k1520test {
 
-/// Bytes des Katalogeintrags (Schluessel oder Alias) des Typs; ohne Schluessel die Vorgabe des Typs.
-inline std::vector<uint8_t> druckerRom(const std::string& typ, const std::string& schluessel = "")
+/// Bytes des Katalogeintrags `schluessel` fuer (Grundgeraet, Interface); ohne Schluessel die Vorgabe der Kombination.
+inline std::vector<uint8_t> druckerRom(const std::string& geraet, const std::string& schluessel = "", const std::string& interface = "v24")
 {
     const auto kat = DruckerRomKatalog::gemeinsam();
     if (!kat->ok()) throw std::runtime_error(kat->fehler());
-    const DruckerRomEintrag* e = schluessel.empty() ? kat->vorgabe(typ) : kat->finde(typ, schluessel);
-    if (!e || !e->daten) throw std::runtime_error("Drucker-ROM-Katalog: kein Eintrag " + typ + "/" + schluessel);
+    const DruckerRomEintrag* e = schluessel.empty() ? kat->vorgabe(geraet, interface) : kat->finde(geraet, interface, schluessel);
+    if (!e || !e->daten) throw std::runtime_error("Drucker-ROM-Katalog: kein Eintrag " + geraet + "/" + interface + "/" + schluessel);
     return *e->daten;
 }
 

@@ -119,8 +119,14 @@ public:
         Z80SIO::Channel& a = z_.sio_.channelA();
         Z80SIO::Channel& b = z_.sio_.channelB();
         if (k_ == Drucker) {
+            // X4 hat nur 106: das Druckerkabel legt das Belegt-Signal des Druckers (seine DTR, 108)
+            // auf 106.  Die Nullmodem-Kreuzung des Wandlers liefert die DTR der Gegenstelle als
+            // DSR, ihre RTS als CTS - beide wirken daher auf 106 (wie /CTSA = 106 UND 107 an der
+            // K8025).  Ohne das sah das BIOS den vollen Puffer eines K6313 nie und druckte weiter
+            // in den Ueberlauf (Befund 2026-11-19, Monitor; XON/XOFF geht an X4 grundsaetzlich
+            // nicht: der Empfaenger von Kanal A haengt an der Tastatur).  Telnet: beide aktiv.
             a.setzeCTS(stecker_ ? a.breakSenden()                     // 330-042: 103 → 106
-                                : (cts_ || (!belegt_ && abnehmer_)));
+                                : ((cts_ && dsr_) || (!belegt_ && abnehmer_)));
         } else if (stecker_) {                                         // 320-032
             b.setzeCTS(b.rts());                                       // 105 → 106
             a.setzeDCD(b.dtr());                                       // 108 → 107 (/DCDA)

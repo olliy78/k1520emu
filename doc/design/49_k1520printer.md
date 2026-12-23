@@ -1,6 +1,7 @@
 # Entwurf 49 — Druckeremulator `k1520printer` (Ticket #28)
 
-Stand 2026-11-14, **WP0–WP7 erledigt (§5a–§5f), WP8a–h (K6311/K6313, §11) und WP9 (ROM-Katalog als eine YAML, §12) erledigt**; Kurzhandbuch `app/printertool/help/handbuch.md`; die zweite Bahn (267) entfällt (§10).  Zweig `feature/issue-28-k1520printer`.
+Stand 2026-12-20, **WP0–WP12 erledigt**: WP0–WP7 (§5a–§5f), WP8a–h (K6311/K6313, §11), WP9 (ROM-Katalog als eine YAML, §12), WP10/WP11 (K6311-Flusssteuerung, K6314, §13),
+WP12 (Grundgerät + Interface- + Speicherkassette, §14), danach Blattansicht und Punktbild (§15).  Offen sind nur Abnahme/Merge und die `[?]` der einzelnen Abschnitte; Kurzhandbuch `app/printertool/help/handbuch.md`; die zweite Bahn (267) entfällt (§10).  Zweig `feature/issue-28-k1520printer`.
 Nummer 49, weil 48 für BS600 vorgemerkt ist (noch in keinem Zweig).
 
 ## 1  Auftrag (Ticket #28) und Festlegung des Anwenders
@@ -242,7 +243,7 @@ vorhandene Schnittstellen-Reiter, nicht nachgebaut), `PanelLamp` (Statuszeile), 
 `bedienfeld.py`, `typen.py` (Typbeschreibung als DATEN), `ausgabe.py`, `aktionen.py`, `konfig.py`, `help/handbuch.md`; Starter `run_k1520printer.sh`,
 Vorgabe `data/default_config_printer.yaml` (IFSS lauscht als Telnet-Server auf 5000), Konfiguration `k1520printer.yaml`.
 
-**Gebaut.**
+**Gebaut.**  [Blattansicht und Punktdarstellung überholt durch §15, Typauswahl durch §14.]
 * `BlattWidget` (QWidget, kein OpenGL): weißes Blatt, Punkte aus `printer_sheet_rows` in `QImage.Format_Mono`; hält eine eigene Kopie und liest nur ab
   `min(Kopfzeile vorher, jetzt) − 48` nach (der Kern kennt nur einen Versionszähler); Blatt folgen (Kopfzeile bei 80 % der Höhe, das Blatt schiebt nach oben),
   Zoll/Einpassen/Strg+Mausrad, Rollbalken, Perforation an der Seitenlänge, Kopfband über den neun Nadeln + Dreieck auf der Schiene (x aus `printer_head`).
@@ -482,3 +483,99 @@ Reihenfolge: nach dem laufenden `test-merge` (gemeinsames `build/`); danach erne
 **Stand WP9 (2026-11-14): fertig** — `data/drucker_roms.yaml` trägt die ROM-Daten als Intel-HEX (496 184 B, 19 Einträge, 5 per `daten_von`), erzeugt mit `tools/drucker_roms_bauen.py`; Kernleser `DruckerRomKatalog` (`core/machines/printer/`, Suchpfad Umgebung → `share/k1520emu` → `K1520_PRINTER_ROMS_DEFAULT` → `data/`), `rom=<Schlüssel|Alias>`,
 `romdatei=`/`rom_*.h` (außer ZG1)/`k6316_*.rom`/`rom_katalog.py`/ROM-Pfade in `app/paths.py`/Paketkopie der `.bin` entfallen, C-ABI `k1520_printer_rom_*`, Feld „EPROM“ aus der C-ABI, `yaml_lite` mit Blockskalar `|` (Ladezeit 3,1 ms), Wächter `DruckerRomKatalog.*` (unit), `py_drucker_rom_katalog`
 (u. a. Herkunft byteweise gegen die `.bin`, Kennung gegen den Namen, manipulierte Prüfsumme meldet Zeile und Eintrag), `YamlLite.Blockskalar_Literal`; alle Druckbild-Wächter unverändert grün.  Merkposten Nr. 38.
+
+## 13  K6311-Flusssteuerung und K6314 (Festlegung des Anwenders 2026-11-22, WP10/WP11)
+
+### 13.1  Befund
+
+* **K6311:** Das Handbuch liegt doch vor (`~/projects/robotron/Drucker/K6311_K6312_Manual.pdf`, Manual 69-260-0125, Oktober 1984; Texterkennung holprig).
+  Abschnitt 7.3 (V.24): Datenpuffer 160 B (K6312: 400 B), Protokolle **DTR / XON-XOFF / ETX-ACK** über DIL-Schalter (Block 2.x), ab Werk DTR (108 EIN nach dem
+  Einschalten, AUS bei fast vollem Puffer, EIN nach dem Leeren).  Der Emulator kennt am K6311 bisher keine DIL-Schalter und keine Flusssteuerung (Merkposten Nr. 34-37, 40:
+  „sendet nie DC1“ = Werksvorgabe DTR).  Weitere Quellen: PC-1715-Treiber `k6311.mac` (`~/projects/CPA/cpa_disk/cpa1715src/`, `~/projects/CPA_Workbench/src/pc_1715/`),
+  `V24K6311.COM` (KC-Club-Sammlung DISK121).  `doc/printer/README.md` („kein Handbuch“) ist zu berichtigen.
+* **K6314** (Breitversion des K6313, 136 Spalten, Programmnummern 4.xx/6.xx statt 3.xx/5.xx): ROM-Abzüge auf `https://robotron.webhop.net/docs/drucker/` (Hinweis des
+  Anwenders); Manual K6313/K6314 Teil 1-3 und Servicehandbuch liegen vor.  Unser K6313-Abzug `39246510` ist laut Kennung (4.65-3-92/10) bereits ein K6314-Programm [?].
+* **K6312** (Breitversion des K6311): kein Abzug vorhanden - nicht im Umfang, bis einer auftaucht.
+
+### 13.2  Arbeitspakete
+
+| AP | Inhalt | Agent |
+|---|---|---|
+| **WP10** | K6311: Abschnitt 7 des Handbuchs (V.24, IFSS, Schalter, Protokolle) aus dem PDF auswerten, gegen das ROM `12128062`/`13325212` prüfen (wo und wie liest die Firmware die Schalter, DTR/XON/ETX-ACK, Pufferschwellen), DIL-Schalter im Kern + Reiter *DIL-Schalter* (Werksvorgabe DTR), Wächter; danach Versuch an allen Rechner-Emulatoren und Handbuch-Tabelle wie beim K6313 | selbst (Opus), Teilstücke `cpp-coder` |
+| **WP11** | K6314: Abzüge von robotron.webhop.net holen (Herkunft + MD5 in `doc/EPROMS/K6314/README.md`, wie K6313/K6311), Kennungen/Programmzweige gegen die K6313-Abzüge vergleichen (`firmware_diff.md`), Unterschiede der Hardware aus Manual/Servicehandbuch (Wagenbreite, Spaltenzahl, Zeilenpuffer, DIL-Belegung) und aus dem ROM (Wagenendlage, Spaltengrenze) belegen; Umsetzung als Variante der Karte `K6313Ccb` (`Config::k6314`, breites Blatt im `Blattmodell`, eigener Typ in `typen.py`/C-ABI additiv, Katalogeinträge in `data/drucker_roms.yaml` über `tools/drucker_roms_bauen.py`), Orakel-Wächter (Selbsttest, 136-Spalten-Zeile, Zeilenumbruch), Handbuch/Merkposten.  Auch `39246510` einordnen. | **Sonnet 5.5**, eigenes Worktree |
+
+Reihenfolge: **WP10 vor WP11** - beide ändern die Karte `K6313Ccb` und `typen.py`; WP11 startet auf dem Stand nach WP10.  Regeln wie §7: Messung vor
+Behauptung, `[F]`/`[?]` kennzeichnen, keine Belegung ohne Beleg (Merkposten Nr. 35), je AP Doku + Test + Commit, `test-merge` am Ende.
+
+**Stand WP10 (2026-11-22): fertig.**  K6311 V.24: DIL-Schalter S1/S2 nach dem Manual (BCH/BDH, EIN = 0, ROM 00AFH/00FAH), Werkseinstellung DTR; DTR der Karte am K6311 nur
+Kanal A (die K6313-UND-Verknuepfung mit Kanal B hielt es dauernd aus).  K6311 IFSS (13325212): Papierschritt 1/96" (sonst doppelte Zeilenschaltung); DC4 bei Zeilen > 80
+ist Gastverhalten (Operationsfehler 3/4, `ESC [ 5 n` quittiert).  Rechnerversuche an allen Maschinen, Handbuch „Den K6311 anschliessen“; Merkposten Nr. 43 (a-d).
+Zum Pruefstand mit zwei Emulatoren in einem Prozess (Nr. 43c/d): exakte Taktfuehrung je Emulator, die offene Monitorzeile mit ausgeben.  Danach WP11 (K6314).
+
+**Stand WP11 (2026-11-22): fertig.**  K6314 = **dieselbe Steuerplatine** wie das K6313 (E/A, Speicherplan, Bit-Belegung unveraendert, 12 Abzuege laufen auf `K6313Ccb`); der Unterschied ist die
+Zeilenlaenge 136/163/233 statt 80/96/132 Zeichen (Tabelle im ROM, `firmware_diff.md` §9) und die Mechanik.  21 Abzuege geholt (`doc/EPROMS/K6314/`), 10 im Katalog (V.24 `k6314` + IFSS
+`k6314-ifss`, Vorgabe `43538009` = EPSON-Gegenstueck zu `33538013`); Variante `K6313Ccb::Config::k6314`/`alsK6314()` (Wagenweg 2800 Halbschritte, Blatt 16,25 Zoll, beides `[?]`), C-ABI Typ 7/8,
+Typ `k6314`/`k6314-ifss` in `typen.py`.  Wächter `K6314.*` (Orakel: Selbsttest 136 Zeichen je Zeile, Text 136 ohne Umbruch, 137. Zeichen = neue Zeile, Hexdump acht Zoll), `DruckerRomKatalog.*`,
+`py_drucker_rom_katalog`, `py_k1520printer_gui`, `py_c_api`.  **Einordnung `39246510`:** die Datei `36539211` (K6313-Satz) ist das K6314-Programm 4.65-3-92/10, `46539210` (K6314-Satz) das K6313-Programm
+3.65-3-92/11 - **vertauscht**.  Offen `[?]`: Wagenweg/Blattrand, verringerte Papieraustrittsgeschwindigkeit, die 16-KiB-Abzuege 4.46/4.65/6.15 (anderes Programmgeschlecht), 32-KiB-Abzuege, neue-Platine-/PC-Polaritaet.  Merkposten Nr. 44.
+
+## 14  Drucker = Grundgerät + Interface-Kassette + Speicherkassette (Festlegung des Anwenders 2026-11-22, WP12)
+
+Ein Drucker besteht aus **drei Teilen**: dem **Grundgerät** (SD 1157/264, K6316, K6313, K6314, K6311, K6312, …), der **Interface-Kassette**
+(V.24, IFSS; Centronics, Commodore, Atari u. a. gab es auch, sind aber **nicht im Umfang**) und der **Speicherkassette** (EPROM-Satz + Zusatz-RAM,
+z. B. 10-KiB-Platine BIMAR 6312 oder 16-KiB-Modul SDM 80-5).  Der K6314 ist ein **eigenes Grundgerät**, nicht eine Variante des K6313 – auch wenn
+im Kern dieselbe Karte mit anderem ROM läuft.
+
+**Oberfläche:** drei Auswahlfelder statt des einen Typfelds: *Grundgerät* → *Interface-Kassette* (nur die, die es für das Grundgerät gibt) →
+*Speicherkassette* (nur Abzüge, die zu Grundgerät UND Interface passen und im Emulator laufen; die Vorgabe je Kombination aus dem Katalog).
+**Keine Rückwärtskompatibilität** (Anwender 2026-11-22: Entwicklungszweig, der Druckeremulator wurde nie ausgeliefert): die bisherigen
+Typschlüssel (`k6313`, `k6313-ifss`, `sd1157`, …), Konfigurationstext und Kern-Typnummern dürfen ersatzlos umgebaut werden; keine Aliase,
+kein Umzug alter `k1520printer.yaml` (unbekannter Inhalt → Vorgabe).
+
+| AP | Inhalt | Agent |
+|---|---|---|
+| **WP12** | Katalog `data/drucker_roms.yaml`: je Eintrag `grundgeraet`, `interface` (Liste), Speicherkassette (Platine/Größe/RAM) statt `typ`; Kern: Grundgerät + Interface als getrennte Konfiguration (`k1520_create_printer` frei umzubauen bzw. Konfigurationstext `geraet=`/`interface=`/`rom=`); `typen.py` nach Grundgerät gegliedert, Interface als Teil der Auswahl; GUI drei abhängige Auswahlfelder; Wächter (Katalogschema, Filterregel, GUI); Handbuch.  Alte Schlüssel/Typnummern ersatzlos. | nach WP11; Sonnet 5.5 |
+
+Reihenfolge: WP11 (K6314) zuerst, dann WP12 auf dessen Stand.  Offen [?]: SD 1157 (Schalterblock statt Kassette) und K6316 (Schnittstellenmodul
+mit eigenem ROM) passen in das Schema, sind aber anders gebaut – in WP12 so abbilden, dass die Oberfläche für sie dieselben drei Felder zeigt.
+
+**Stand WP12 (2026-11-23): fertig.**  Ein Drucker = Grundgerät (`sd1157|k6316|k6313|k6314|k6311`) + Interface-Kassette (`v24|ifss`) + Speicherkassette (`rom=<Schlüssel>`); die Typnummern 0..8, `typ:` im Katalog, Aliase, `schnittstelle=` und `general.model` sind ersatzlos entfallen.
+Entscheidungen:
+* **C-ABI** `k1520_create_printer(const char* geraet, const char* interface, const char* konfig)` (Texte statt Nummern; NULL/"" = `sd1157`/`v24`); Katalog-ABI `k1520_printer_rom_*` liefert `grundgeraet`, `interfaces`, `vorgabe` (Liste der Interfaces), `speicherkassette`, `platine`, `ram`.  Intern bleibt `PrinterMachine::Config::Typ` (`typAus()`, `katalogGeraet()`, `katalogInterface()`).
+* **Katalog `version: 2`:** `grundgeraet`, `interfaces`, `speicherkassette: { bezeichnung, platine, ram }`, `vorgabe: [Interfaces]`; genau eine Vorgabe je (Grundgerät, Interface); ein Abzug steht einmal.  Die 15 `daten_von`-Duplikate der IFSS-Fassungen sind aufgegangen (24 statt 39 Einträge).  Erzeugung: `tools/drucker_roms_bauen.py --alt <Katalog vor WP12>`.
+* **Oberfläche:** drei abhängige Felder (*Grundgerät* -> *Interface-Kassette* -> *Speicherkassette*, immer alle sichtbar); `typen.py` nach Grundgerät gegliedert; Konfiguration `general.geraet/.interface/.rom`.  SD 1157 (Schalterblock) und K6316 (Schnittstellenmodul) zeigen dieselben drei Felder.
+* **Wächter:** Katalogschema + Filterregel + jede Kombination läuft an (`py_drucker_rom_katalog`, `DruckerRomKatalog.*`), GUI je Kombination (`py_k1520printer_gui`), C-ABI (`py_c_api`), `py_drucker_druckprobe` (`--geraet/--interface`).  Druckbild-Wächter unverändert grün.
+`boot_trace`/`k1520dbg` nehmen seit 2026-11-23 ebenfalls `--machine <Grundgerät> --interface v24|ifss` (Merkposten Nr. 46).  Offen: Platine/RAM der Speicherkassette je Abzug nur aus READMEs abgeleitet; K6312 (kein Abzug).  Merkposten Nr. 45.
+
+## 15  Blattansicht und Punktbild (2026-11-25)
+
+Nach WP12, nur Oberfläche und eine zusätzliche C-ABI-Abfrage; ersetzt die Beschreibung in §5d.  Einzelheiten: Merkposten Nr. 19.
+
+* **Ansicht wie am Gerät:** *Blatt folgen* (Vorgabe) setzt die entstehende Zeile an den unteren Rand, das Papier läuft nach oben.  Der Druckkopf ist ein undurchsichtiges
+  Gehäuse von sieben Zeichen Breite und verdeckt die Zeile, an der er druckt.  Hochrollen beendet das Folgen (der Kopf bleibt als Dreieck auf der Schiene), Rollen bis ans Ende
+  schaltet es wieder ein.  Über der Oberkante des Endlospapiers liegt die Tischplatte.
+* **Ein runder Punkt je Nadelanschlag** in PDF, Druck und Ansicht: `k1520_printer_dot` liefert den Stempel des Kerns, `ausgabe.anschlaege` findet die Anschläge darin wieder;
+  Durchmesser = Nadelteilung × 1,36 (seit 2026-12-20, vorher 1,7; `NADEL_FAKTOR`, Darstellung, kein Mechanikmaß `[?]`).
+* **PDF-Dialog** startet im Arbeitsordner und merkt sich den zuletzt benutzten Ordner (`printer.pdf_ordner`).
+* **Papier (2026-12-20):** das eingelegte Format ist wählbar (je Grundgerät nur, was es aufnimmt: K6313/K6311 A4 hoch, K6314 A4 hoch/quer, A3 hoch, B3 hoch, SD 1157 zusätzlich
+  A3 quer, A2 hoch); Bild, PDF und Druck folgen ihm (Breite, Seitenhöhe), PDF in Originalgröße, der Drucker bekommt das Format vor dem Dialog.  *Ansicht ▸ Endlospapier*
+  (Führungslochband, nur Bild) und *Ansicht ▸ Leselinien* (grüne Streifen 1/6″, auch PDF/Druck).  Punkte 20 % kleiner (`NADEL_FAKTOR` 1,36).  **Raster** (Merkposten Nr. 49): Ansicht aus Kacheln, PDF/Druck als 300-dpi-Bild, gerastert im Kern (`k1520_printer_raster`, ohne Kernsperre/GIL); DTR-Halt des Wandlers gegen Verluste bei langsamer Oberfläche (Nr. 48).  Eigene Symbole für *PDF* und
+  *Drucken*.  Merkposten Nr. 19 e2.
+
+## 16  Textschicht im PDF (2026-12-21, Anwenderwunsch)
+
+Das PDF soll den gedruckten Text enthalten - markier-, kopier- und durchsuchbar, vorlesbar.  **Festlegung:** der Text wird beim Drucken an der Quelle
+abgegriffen, nicht aus dem Bild erkannt (Vorschlag des Anwenders: „abzweigen, bevor die Punktraster generiert werden - dann funktioniert es auch mit den
+verschiedenen Schriften").  Die Firmware holt jedes Zeichen aus ihrem Zeichengenerator; der Kern merkt sich die gelesenen Zellen und ordnet sie den
+folgenden Nadelanschlaegen zu (`Textprotokoll`), C-ABI `k1520_printer_text` (Zeilen `x0 TAB y0 TAB x1 TAB y1 TAB text`), Python `printer_text()`.  Die
+Oberflaeche fuegt die Stuecke zu Zeilen (`ausgabe.textzeilen`) und legt sie unsichtbar ueber das Bild (`pdf_raster`), das PDF ist getaggt.
+Einzelheiten, Messungen und Grenzen: Merkposten drucker.md Nr. 52.  Offen: Zuordnung der Zellen jenseits von 7FH (Kyrillisch, Grafik), nationale Zellen
+des K6311; der Systemdruck (`QPrinter`) bleibt ein Bild.
+
+## 17  V.24-Vorgabe, Schnittstellenwerte in der Statuszeile, Summer (2026-12-21, Anwenderwunsch)
+
+V.24-Kassetten stehen ab Werk und nach *Standard zurücksetzen* auf 9600 8N1 DTR; *Standard zurücksetzen* stellt dazu die DIL-Schalter
+zurück (wirksam beim nächsten Netz-Ein, ohne Neuanlage).  Die Statuszeile zeigt neben dem Gerät Baudrate und Format, wie die Firmware die
+SIO eingestellt hat, und die Flusssteuerung nach den DIL-Schaltern.  Der Summer des K6313/K6314 ist über eine eigene Tonstrecke der
+Maschine zu hören (dieselbe wie bei der SOUND-Karte, Entwurf 51), abschaltbar über *Drucker ▸ Summer hörbar*.  Einzelheiten: Merkposten
+drucker.md Nr. 53.

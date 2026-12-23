@@ -224,7 +224,7 @@ int main(int argc, char** argv){
     // original writable (writes persist); `--read-only`/`--ro` mounts write-protected.
     enum { MOUNT_COW=0, MOUNT_RW=1, MOUNT_RO=2 } mount_mode = MOUNT_COW;
     bool start_console = false;   // --console: sofort in den Konsolenmodus (§9)
-    dbgm::Art art = dbgm::Art::A5120;   // --machine a5120|k8915|k8915-g2|prg710|prg710-1|pc1715|pc1715w|p8000|p8000-16|mc80[-30|-31|-21|-22]|sd1157|k6316|k6316-v24|k6313|k6311 (Vorgabe a5120)
+    dbgm::Art art = dbgm::Art::A5120;   // --machine a5120|k8915|k8915-g2|prg710|prg710-1|pc1715|pc1715w|p8000|p8000-16|mc80[-30|-31|-21|-22]|sd1157|k6316|k6313|k6314|k6311 (Drucker, dazu --interface v24|ifss; Vorgabe a5120)
     int mc80_spe = 1;             // --spe 1|2: Zahl der SPE 2 am MC80 (AP M8)
     bool skip_selftest = false;   // --skip-selftest: K8915 ohne ROM-Selbsttest (wie ein Warmstart)
     const char* em_opt = nullptr; // --em none|em064|em256: A5120.16 mit Erweiterungsmodul
@@ -264,9 +264,12 @@ int main(int argc, char** argv){
     std::string z8_fassung;        // --z8-fassung ub8840|ub8820|z8681
     bool terminal_hw = false;      // --terminal: Originalterminal P8000 Typ 2 (P20a)
     for (int i=1;i<argc;++i){
-        if (!strcmp(argv[i],"--machine") && i+1<argc){
+        if (!strcmp(argv[i],"--interface") && i+1<argc){   // Drucker: Interface-Kassette (Entwurf 49 §14, WP12)
+            dbgm::druckerInterface() = argv[++i];
+            if (dbgm::druckerInterface() != "v24" && dbgm::druckerInterface() != "ifss"){ fprintf(stderr,"--interface: v24 oder ifss\n"); return 2; } }
+        else if (!strcmp(argv[i],"--machine") && i+1<argc){
             if (!dbgm::parseMachine(argv[++i], art)){
-                fprintf(stderr,"unbekannte Maschine '%s' (a5120 | k8915 | k8915-g2 | prg710 | prg710-1 | pc1715 | pc1715w | p8000 | p8000-16 | mc80 | mc80-30 | mc80-21 | mc80-22 | sd1157 | k6316 | k6316-v24 | k6313 | k6311 | k6313-ifss | k6311-ifss)\n",argv[i]); return 2; } }
+                fprintf(stderr,"unbekannte Maschine '%s' (a5120 | k8915 | k8915-g2 | prg710 | prg710-1 | pc1715 | pc1715w | p8000 | p8000-16 | mc80 | mc80-30 | mc80-21 | mc80-22 | sd1157 | k6316 | k6313 | k6314 | k6311; Drucker mit --interface v24|ifss)\n",argv[i]); return 2; } }
         else if (!strcmp(argv[i],"--spe") && i+1<argc){ mc80_spe=atoi(argv[++i]);
             if (mc80_spe<1 || mc80_spe>2){ fprintf(stderr,"--spe: 1 oder 2\n"); return 2; } }
         else if (!strcmp(argv[i],"--skip-selftest")) skip_selftest=true;
@@ -3348,6 +3351,10 @@ int main(int argc, char** argv){
         }
 
         // ── session ──
+        // Die Befehlskette ist in ZWEI Ketten geteilt (zweite_kette): MSVC zaehlt jedes `else if` als weitere
+        // Verschachtelung und bricht ab 128 mit C1061 ab ("blocks nested too deeply"; Release v0.4.0, 2026-12-21).
+        // Neue Befehle in die zweite Kette haengen.
+        bool zweite_kette = false;
         if (cmd=="q"||cmd=="quit") break;
         // §0.4 topic help: `help floppy` / `help dualcpu` — the two recipes that were
         // the least discoverable (this session cost 8+ runs for want of them).
@@ -4049,8 +4056,10 @@ int main(int argc, char** argv){
                                                                   displays16[i]?"  (U8001)":""); } }
         else if (cmd=="undisp" && t.size()>1){ size_t i=(size_t)parseNum(t[1]);
             if(i<displays.size()){ displays.erase(displays.begin()+i); displays16.erase(displays16.begin()+i); } }
+        else zweite_kette = true;
+        if (zweite_kette) {
         // ══ WATCH: memory watchpoints (range + value-cond) and I/O-port watches ══
-        else if ((cmd=="wp"||cmd=="wpr"||cmd=="wb"||cmd=="wpa"||cmd=="wbr"||cmd=="wba") && t.size()>1){
+        if ((cmd=="wp"||cmd=="wpr"||cmd=="wb"||cmd=="wpa"||cmd=="wbr"||cmd=="wba") && t.size()>1){
             MemWatch w; parseRange(t[1], w.lo, w.hi);
             // wp/wpr/wpa = drucken bei Schreiben/Lesen/beidem, wb/wbr/wba = anhalten.
             w.rd = (cmd=="wpr"||cmd=="wbr"||cmd=="wpa"||cmd=="wba");
@@ -5079,6 +5088,7 @@ int main(int argc, char** argv){
             fprintf(stderr,"  keywait %s (keys: naechstes Zeichen erst, wenn der Gast das vorige aus dem Tastatur-SIO geholt hat; nur A5120/K7637)\n",
                     key_wait?"ON":"off"); }
         else fprintf(stderr,"  ? unknown command '%s' (try help)\n",cmd.c_str());
+        }   // zweite_kette
     }
     if (trace_fp){ fclose(trace_fp); fprintf(stderr,"trace closed (%ld line(s))\n",trace_lines); }
     if (emlog_fp && emlog_file) fclose(emlog_fp);

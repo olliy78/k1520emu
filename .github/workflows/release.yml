@@ -57,7 +57,7 @@ jobs:
     runs-on: ubuntu-22.04
     timeout-minutes: 30
     permissions:
-      contents: write        # nur fuer das Anhaengen ans Release noetig
+      contents: read         # das Release legt der Job "release" an
 
     steps:
       - uses: actions/checkout@v4
@@ -217,50 +217,12 @@ jobs:
           path: |
             dist/*.tar.gz
           retention-days: 30
-
-      - name: An das Release haengen (nur bei Tag)
-        if: startsWith(github.ref, 'refs/tags/v')
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.ref_name }}
-        run: |
-          set -eu
-          # Beide Jobs laufen GLEICHZEITIG und wollen dasselbe Release anlegen.
-          # Ein blosses `view || create` ist deshalb ein Wettlauf: finden beide
-          # nichts, legen beide an, und der zweite scheitert mit „already
-          # exists".  Also anlegen DUERFEN beide, scheitern darf keiner — und
-          # danach wird gewartet, bis es wirklich da ist.
-          # Der Beschreibungstext kommt aus packaging/release_notes.md.in — sonst
-          # steht am Release nur „Full Changelog", und ein Anwender sieht drei
-          # Dateien ohne einen Hinweis, welche er braucht.  Die Vorlage liegt im
-          # Repository und wird mit dem Code gepflegt.
-          TAG_OHNE_V="${TAG#v}"
-          sed -e "s/@TAG@/$TAG/g" -e "s/@VERSION@/$TAG_OHNE_V/g" \
-              packaging/release_notes.md.in > "$RUNNER_TEMP/notes.md"
-          grep -q '@' "$RUNNER_TEMP/notes.md" \
-            && { echo "unersetzte Platzhalter in den Release-Notizen:" >&2;
-                 grep -n '@[A-Z]' "$RUNNER_TEMP/notes.md" >&2; exit 1; } || true
-          # Vorabversion → sofort sichtbares Pre-release, Endfassung → Entwurf (§7.6).
-          if python3 tools/version.py --vorab; then art="--prerelease"; else art="--draft"; fi
-          gh release create "$TAG" $art --title "K1520emu $TAG" \
-              --notes-file "$RUNNER_TEMP/notes.md" 2>/dev/null || true
-          for versuch in 1 2 3 4 5; do
-              if gh release view "$TAG" >/dev/null 2>&1; then break; fi
-              echo "warte auf das Release (Versuch $versuch)…"; sleep 3
-          done
-          gh release view "$TAG" >/dev/null 2>&1 \
-            || { echo "Release $TAG existiert nicht und liess sich nicht anlegen" >&2; exit 1; }
-          # Ohne .sha256-Datei (2026-10-11): GitHub zeigt die SHA-256 jedes Release-Assets
-          # selbst an; eine Pruefsumme neben der Datei schuetzt vor keinem Austausch.
-          gh release upload "$TAG" dist/*.tar.gz --clobber
-          echo "Linux-Paket liegt am Release **$TAG** (Pre-release bei Vorabversion, sonst Entwurf)." >> "$GITHUB_STEP_SUMMARY"
-
   windows:
     name: Windows x64 — Paket
     runs-on: windows-latest
     timeout-minutes: 30
     permissions:
-      contents: write
+      contents: read
       actions: read      # SignPath holt das hochgeladene Artefakt ueber die GitHub-API
 
     steps:
@@ -523,40 +485,68 @@ jobs:
             dist/*setup.exe
           retention-days: 30
 
-      - name: An das Release haengen (nur bei Tag)
-        if: startsWith(github.ref, 'refs/tags/v')
-        shell: bash
+  # EIN Job legt das Release an (2026-12-22).  Vorher taten es beide Paket-Jobs
+  # gleichzeitig mit `create || true`.  Bei einer Vorabversion geht das gut (ein
+  # Pre-release legt das Tag an, der zweite Versuch scheitert harmlos), bei einer
+  # Endfassung NICHT: ein Entwurf belegt den Tag noch nicht, also entstanden zwei
+  # Entwuerfe zu v0.4.0, einer davon leer.  Laeuft auch, wenn nur EIN Paket gebaut
+  # wurde - dann haengt eben nur dieses dran (wie frueher).
+  release:
+    name: Release anlegen und Pakete anhaengen
+    needs: [linux, windows]
+    if: >-
+      always() && startsWith(github.ref, 'refs/tags/v')
+      && (needs.linux.result == 'success' || needs.windows.result == 'success')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Pakete holen
+        uses: actions/download-artifact@v4
+        with:
+          pattern: k1520emu-*
+          path: pakete
+          merge-multiple: true
+
+      - name: Release anlegen und Pakete anhaengen
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
+          LINUX: ${{ needs.linux.result }}
+          WINDOWS: ${{ needs.windows.result }}
         run: |
           set -eu
-          # Siehe Linux-Job: beide laufen gleichzeitig, anlegen darf jeder,
-          # scheitern keiner.
-          # Der Beschreibungstext kommt aus packaging/release_notes.md.in — sonst
-          # steht am Release nur „Full Changelog", und ein Anwender sieht drei
-          # Dateien ohne einen Hinweis, welche er braucht.  Die Vorlage liegt im
-          # Repository und wird mit dem Code gepflegt.
+          # Der Beschreibungstext kommt aus packaging/release_notes.md.in - sonst
+          # steht am Release nur "Full Changelog", und ein Anwender sieht Dateien
+          # ohne einen Hinweis, welche er braucht.
           TAG_OHNE_V="${TAG#v}"
           sed -e "s/@TAG@/$TAG/g" -e "s/@VERSION@/$TAG_OHNE_V/g" \
               packaging/release_notes.md.in > "$RUNNER_TEMP/notes.md"
           grep -q '@' "$RUNNER_TEMP/notes.md" \
             && { echo "unersetzte Platzhalter in den Release-Notizen:" >&2;
                  grep -n '@[A-Z]' "$RUNNER_TEMP/notes.md" >&2; exit 1; } || true
-          # Vorabversion → sofort sichtbares Pre-release, Endfassung → Entwurf (§7.6).
-          if python tools/version.py --vorab; then art="--prerelease"; else art="--draft"; fi
-          gh release create "$TAG" $art --title "K1520emu $TAG" \
-              --notes-file "$RUNNER_TEMP/notes.md" 2>/dev/null || true
-          for versuch in 1 2 3 4 5; do
-              if gh release view "$TAG" >/dev/null 2>&1; then break; fi
-              echo "warte auf das Release (Versuch $versuch)…"; sleep 3
-          done
-          gh release view "$TAG" >/dev/null 2>&1 \
-            || { echo "Release $TAG existiert nicht und liess sich nicht anlegen" >&2; exit 1; }
-          # NUR das Setup.  Das .zip enthaelt seit 2026-08-14 kein
-          # Installationsskript mehr — unter Windows installiert der Assistent
-          # selbst (packaging/k1520emu.iss).  Ein Anwender koennte mit dem
-          # Archiv also nichts anfangen; es bleibt Artefakt dieses Laufs, damit
-          # der Rauchtest oben hineinsehen kann.
-          gh release upload "$TAG" dist/*setup.exe --clobber
-          echo "Windows-Setup liegt am Release **$TAG** (Pre-release bei Vorabversion, sonst Entwurf)." >> "$GITHUB_STEP_SUMMARY"
+          # Nur was ein Anwender braucht: Linux-Archiv und Windows-Setup (kein
+          # Payload-.zip, keine unsignierte Zwischenfassung).  Ohne .sha256: GitHub
+          # zeigt die SHA-256 jedes Assets selbst an.
+          shopt -s nullglob
+          dateien=(pakete/*.tar.gz pakete/*setup.exe)
+          [ ${#dateien[@]} -gt 0 ] || { echo "keine Pakete gefunden" >&2; ls -lR pakete >&2; exit 1; }
+          # Gibt es zu dem Tag schon ein Release (Wiederholung des Laufs), werden
+          # die Dateien nur ersetzt - kein zweites anlegen.
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "${dateien[@]}" --clobber
+          else
+            # Vorabversion -> sofort sichtbares Pre-release, Endfassung -> Entwurf (§7.6).
+            if python3 tools/version.py --vorab; then art="--prerelease"; else art="--draft"; fi
+            gh release create "$TAG" $art --title "K1520emu $TAG" \
+                --notes-file "$RUNNER_TEMP/notes.md" "${dateien[@]}"
+          fi
+          {
+            echo "Release **$TAG** (Pre-release bei Vorabversion, sonst Entwurf):"
+            for d in "${dateien[@]}"; do echo "- ${d##*/}"; done
+            [ "$LINUX" = success ]   || echo "- **Linux-Paket fehlt** (Job: $LINUX)"
+            [ "$WINDOWS" = success ] || echo "- **Windows-Setup fehlt** (Job: $WINDOWS)"
+          } >> "$GITHUB_STEP_SUMMARY"

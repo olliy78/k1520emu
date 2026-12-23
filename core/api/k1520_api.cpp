@@ -10,6 +10,7 @@
 #include "core/machines/mc80/mc80.h"
 #include "core/machines/mc80/mc80_2x.h"
 #include "core/machines/printer/printer_machine.h"
+#include "core/peripherals/druckwerk/blatt_raster.h"
 #include "core/machines/machine.h"
 #include "core/peripherals/k7637/k7637.h"
 #include "core/logger.h"
@@ -98,7 +99,7 @@ K1520Handle k1520_create_configured(K1520MachineType type,
     }
     if (type == K1520_MACHINE_P8000_TERMINAL) return k1520_create_p8000_terminal(nullptr);
     if (type == K1520_MACHINE_MC80) return k1520_create_mc80(0, nullptr);
-    if (type == K1520_MACHINE_PRINTER) return k1520_create_printer(0, nullptr);
+    if (type == K1520_MACHINE_PRINTER) return k1520_create_printer("sd1157", "ifss", nullptr);
     g_init_error.clear();
     if (type != K1520_MACHINE_A5120 && type != K1520_MACHINE_K8915) {
         // Kein stilles NULL: die Oberflaeche soll sagen koennen, warum.
@@ -387,27 +388,21 @@ K1520Handle k1520_create_mc80(int variante, const char* konfig) {
     }
 }
 
-K1520Handle k1520_create_printer(int typ, const char* konfig) {
+K1520Handle k1520_create_printer(const char* geraet, const char* interface, const char* konfig) {
     g_init_error.clear();
     PrinterMachine::Config cfg;
-    switch (typ) {
-        case 0: cfg.typ = PrinterMachine::Config::Typ::Sd1157_264; break;
-        case 1: cfg.typ = PrinterMachine::Config::Typ::K6316_Ifss; break;
-        case 2: cfg.typ = PrinterMachine::Config::Typ::K6316_V24; break;
-        case 3: cfg.typ = PrinterMachine::Config::Typ::K6313_V24; break;
-        case 4: cfg.typ = PrinterMachine::Config::Typ::K6311_V24; break;
-        case 5: cfg.typ = PrinterMachine::Config::Typ::K6313_Ifss; break;
-        case 6: cfg.typ = PrinterMachine::Config::Typ::K6311_Ifss; break;
-        default:
-            g_init_error = "Unbekannter Druckertyp " + std::to_string(typ) +
-                           " (0 = SD 1157/264, 1 = K6316 IFSS, 2 = K6316 V.24, 3 = K6313 V.24, 4 = K6311 V.24, 5 = K6313 IFSS, 6 = K6311 IFSS)";
-            return nullptr;
-    }
-    // Schluessel=Wert-Liste wie beim MC80.  SD 1157: `schnittstelle`, `rom`.  K6316: `betriebsart`, `dil`
-    // (das Schnittstellenmodul folgt dem Typ).  `rom=<Schluessel|Alias>` fuer alle Typen aus dem ROM-Katalog.
-    const bool k6311 = typ == 4 || typ == 6;          // K6311 (WP8e, Hardware nur aus dem ROM erschlossen [?]): `schalter_baud`, `schalter_format`, `rom`
-    const bool k6313 = typ == 3 || typ == 5 || k6311;  // K6313 (WP8c): Schluessel `dil` (28 Schalter), `rom`; der K6311 nutzt dieselbe Karte
-    const bool k6316 = typ == 1 || typ == 2;
+    const std::string geraetName = geraet && *geraet ? geraet : "sd1157";
+    const std::string interfaceName = interface && *interface ? interface : "v24";
+    if (!PrinterMachine::typAus(geraetName, interfaceName, cfg.typ, g_init_error)) return nullptr;
+    if (cfg.typ == PrinterMachine::Config::Typ::Sd1157_264)   // dort ist das Interface der Schalterblock PIO 3 A.0
+        cfg.sd1157.schnittstelle = interfaceName == "v24" ? Sd1157Steuerung::Config::Schnittstelle::V24
+                                                          : Sd1157Steuerung::Config::Schnittstelle::Ifss;
+    using Typ = PrinterMachine::Config::Typ;
+    // Schluessel=Wert-Liste wie beim MC80.  `rom=<Schluessel>` fuer alle Geraete aus dem ROM-Katalog; K6316: `betriebsart`, `dil`
+    // (das Schnittstellenmodul folgt dem Interface); K6313/K6314: `dil`; K6311: `dil` oder `schalter_baud`/`schalter_format`.
+    const bool k6311 = cfg.typ == Typ::K6311_V24 || cfg.typ == Typ::K6311_Ifss;    // Hardware nur aus dem ROM erschlossen [?]
+    const bool k6313 = k6311 || cfg.typ == Typ::K6313_V24 || cfg.typ == Typ::K6313_Ifss || cfg.typ == Typ::K6314_V24 || cfg.typ == Typ::K6314_Ifss;  // gleiche Karte (K6313Ccb)
+    const bool k6316 = cfg.typ == Typ::K6316_Ifss || cfg.typ == Typ::K6316_V24;
     const std::string text = konfig ? konfig : "";
     std::string romWahl;
     bool romGesetzt = false;
@@ -421,18 +416,11 @@ K1520Handle k1520_create_printer(int typ, const char* konfig) {
         const size_t gl = teil.find('=');
         const std::string key = teil.substr(0, gl);
         const std::string val = gl == std::string::npos ? "" : teil.substr(gl + 1);
-        const bool sd1157 = !k6316 && !k6313;
-        if (sd1157 && key == "schnittstelle" && (val == "ifss" || val == "v24")) {
-            cfg.sd1157.schnittstelle = val == "v24" ? Sd1157Steuerung::Config::Schnittstelle::V24
-                                                    : Sd1157Steuerung::Config::Schnittstelle::Ifss;
-        } else if (key == "rom") {
+        if (key == "rom") {
             // ROM-Satz aus dem Katalog data/drucker_roms.yaml (WP9, Entwurf 49 §12): Schluessel oder Alias des Typs.
             // Ohne `rom=` nimmt PrinterMachine die Vorgabe des Typs.  Laengen/Aufteilung je Typ prueft schon der Leser des Katalogs.
             romWahl = val;
             romGesetzt = true;
-        } else if (sd1157 && key == "schnittstelle") {
-            g_init_error = "Drucker: schnittstelle = " + val + " unbekannt (ifss | v24)";
-            return nullptr;
         } else if (k6316 && key == "betriebsart") {
             if (val == "aufwickeln") cfg.k6316.betriebsart = K6316Steuerung::Betriebsart::Aufwickeln;
             else if (val == "schneiden") cfg.k6316.betriebsart = K6316Steuerung::Betriebsart::Schneiden;
@@ -449,6 +437,21 @@ K1520Handle k1520_create_printer(int typ, const char* konfig) {
                 (key == "schalter_baud" ? cfg.k6313.schalter_baud : cfg.k6313.schalter_format) = static_cast<uint8_t>(v);
             } catch (const std::exception&) {
                 g_init_error = "Drucker: " + key + " = " + val + " ist keine Zahl 0..255";
+                return nullptr;
+            }
+        } else if (k6311 && key == "dil") {
+            // K6311: Maske der EIN-Schalter, Bit 0..3 = S1.1..S1.4, Bit 4..11 = S2.1..S2.8 (K6313Ccb::setDil6311); legt die zwoelf
+            // Schalterbits in BCH/BDH fest, die uebrigen Bits behalten ihren Wert
+            try {
+                const unsigned long m = std::stoul(val, nullptr, 0);
+                for (int i = 0; i < K6313Ccb::DIL6311_ANZAHL; ++i) {
+                    const int bit = K6313Ccb::dil6311Bit(i);
+                    uint8_t& b = i < 4 ? cfg.k6313.schalter_baud : cfg.k6313.schalter_format;
+                    const uint8_t mb = static_cast<uint8_t>(1u << bit);
+                    b = ((m >> i) & 1) ? static_cast<uint8_t>(b & ~mb) : static_cast<uint8_t>(b | mb);
+                }
+            } catch (const std::exception&) {
+                g_init_error = "Drucker: dil = " + val + " ist keine Zahl";
                 return nullptr;
             }
         } else if (k6313 && !k6311 && key == "dil") {
@@ -471,7 +474,7 @@ K1520Handle k1520_create_printer(int typ, const char* konfig) {
             g_init_error = "Drucker: unbekannter Schluessel '" + key + "'" +
                            (k6311 ? " fuer den K6311 (schalter_baud | schalter_format | rom)"
                             : k6313 ? " fuer den K6313 (dil | rom)"
-                            : k6316 ? " fuer den K6316 (betriebsart | dil | rom)" : " fuer den SD 1157 (schnittstelle | rom)") +
+                            : k6316 ? " fuer den K6316 (betriebsart | dil | rom)" : " fuer den SD 1157 (rom)") +
                            (key == "romdatei" ? "; romdatei= entfaellt, rom=<Schluessel> aus data/drucker_roms.yaml waehlen" : "");
             return nullptr;
         }
@@ -479,12 +482,12 @@ K1520Handle k1520_create_printer(int typ, const char* konfig) {
     if (romGesetzt) {
         const auto kat = DruckerRomKatalog::gemeinsam();
         if (!kat->ok()) { g_init_error = kat->fehler(); return nullptr; }
-        const std::string ktyp = PrinterMachine::katalogTyp(cfg.typ);
-        const DruckerRomEintrag* e = kat->finde(ktyp, romWahl);
+        const std::string kgeraet = PrinterMachine::katalogGeraet(cfg.typ), kinterface = PrinterMachine::katalogInterface(cfg);
+        const DruckerRomEintrag* e = kat->finde(kgeraet, kinterface, romWahl);
         if (!e || !e->daten) {
             std::string erlaubt;
-            for (const auto* x : kat->fuerTyp(ktyp)) erlaubt += (erlaubt.empty() ? "" : " | ") + x->schluessel;
-            g_init_error = "Drucker: rom = " + romWahl + " unbekannt fuer Typ " + ktyp + " (" + erlaubt + ")";
+            for (const auto* x : kat->fuerKombination(kgeraet, kinterface)) erlaubt += (erlaubt.empty() ? "" : " | ") + x->schluessel;
+            g_init_error = "Drucker: rom = " + romWahl + " unbekannt fuer " + kgeraet + " mit Interface " + kinterface + " (" + erlaubt + ")";
             return nullptr;
         }
         (k6313 ? cfg.k6313.rom_extern : k6316 ? cfg.k6316.rom_extern : cfg.sd1157.rom_extern) = *e->daten;
@@ -525,17 +528,19 @@ const char* k1520_printer_rom_info(int index, int feld) {
     };
     switch (feld) {
         case K1520_PROM_SCHLUESSEL: puffer = e.schluessel; break;
-        case K1520_PROM_TYP: puffer = e.typ; break;
+        case K1520_PROM_GRUNDGERAET: puffer = e.grundgeraet; break;
         case K1520_PROM_TITEL: puffer = e.titel; break;
         case K1520_PROM_PGM: puffer = e.pgm; break;
-        case K1520_PROM_SCHNITTSTELLEN: puffer = komma(e.schnittstellen); break;
+        case K1520_PROM_INTERFACES: puffer = komma(e.interfaces); break;
         case K1520_PROM_ZEICHENSATZ: puffer = e.zeichensatz; break;
         case K1520_PROM_GUETE: puffer = e.guete; break;
         case K1520_PROM_HINWEIS: puffer = e.hinweis; break;
-        case K1520_PROM_VORGABE: puffer = e.vorgabe ? "1" : "0"; break;
-        case K1520_PROM_ALIASES: puffer = komma(e.aliases); break;
+        case K1520_PROM_VORGABE: puffer = komma(e.vorgabe); break;
+        case K1520_PROM_SPEICHERKASSETTE: puffer = e.speicherkassette.bezeichnung; break;
         case K1520_PROM_HERKUNFT: puffer = e.herkunft; break;
         case K1520_PROM_GROESSE: puffer = std::to_string(e.daten ? e.daten->size() : 0); break;
+        case K1520_PROM_PLATINE: puffer = e.speicherkassette.platine; break;
+        case K1520_PROM_RAM: puffer = e.speicherkassette.ram; break;
         default: break;
     }
     return puffer.c_str();
@@ -584,6 +589,16 @@ int k1520_printer_sheet_cuts(K1520Handle h, int bahn, int* y, int cap) {
     return static_cast<int>(s.size());
 }
 
+int k1520_printer_text(K1520Handle h, int bahn, char* buf, int cap) {
+    auto* p = printerOf(h);
+    if (!p || bahn != 0) return 0;
+    std::string s;
+    for (const auto& t : p->druck().text().stuecke())
+        s += std::to_string(t.x0) + '\t' + std::to_string(t.y0) + '\t' + std::to_string(t.x1) + '\t' + std::to_string(t.y1) + '\t' + t.text + '\n';
+    if (buf && cap > 0) std::memcpy(buf, s.data(), std::min(s.size(), static_cast<size_t>(cap)));
+    return static_cast<int>(s.size());
+}
+
 int k1520_printer_sheet_clear(K1520Handle h) {
     auto* p = printerOf(h);
     if (!p) return 0;
@@ -609,6 +624,34 @@ int k1520_printer_geometry(K1520Handle h, int* x_je_zoll, int* y_je_zoll, int* b
     if (y_je_zoll) *y_je_zoll = d.parameter().y_je_zoll;
     if (bahnen) *bahnen = d.bahnen();
     return 1;
+}
+
+int k1520_printer_dot(K1520Handle h, int* breite, int* hoehe, int* teilung) {
+    auto* p = printerOf(h);
+    if (!p) return 0;
+    const NadeldruckParameter& q = p->druck().parameter();
+    if (breite) *breite = q.punkt_breite;
+    if (hoehe) *hoehe = q.punkt_hoehe;
+    if (teilung) *teilung = q.nadel_teilung_y;
+    return 1;
+}
+
+uint64_t k1520_printer_raster(const uint8_t* bits, int stride, int breite, int hoehe, int punkt_breite, int punkt_hoehe,
+                              double ox, double oy, double sx, double sy, double durchmesser, uint8_t* aus, int aus_stride,
+                              int aus_breite, int aus_hoehe) {
+    if (stride <= 0 || aus_stride <= 0) return 0;
+    RasterAusschnitt a;
+    a.ox = ox; a.oy = oy; a.sx = sx; a.sy = sy; a.durchmesser = durchmesser;
+    a.breite = aus_breite; a.hoehe = aus_hoehe;
+    return rastereBlatt(bits, static_cast<size_t>(stride), breite, hoehe, punkt_breite, punkt_hoehe, a, aus,
+                        static_cast<size_t>(aus_stride));
+}
+
+void k1520_printer_raster_bits(const uint8_t* deckung, int stride, int breite, int hoehe, int schwelle, uint8_t* bits,
+                               int bit_stride) {
+    if (stride <= 0 || bit_stride <= 0 || schwelle < 0 || schwelle > 255) return;
+    deckungZuBits(deckung, static_cast<size_t>(stride), breite, hoehe, static_cast<uint8_t>(schwelle), bits,
+                  static_cast<size_t>(bit_stride));
 }
 
 int k1520_printer_key(K1520Handle h, int taste, int gedrueckt) {
@@ -642,6 +685,10 @@ int k1520_printer_switch(K1520Handle h, int schalter, int wert) {
         if (!p->istK6311() && schalter >= K1520_PRINTER_SW_K6313_DIL_BASIS && schalter < K1520_PRINTER_SW_K6313_DIL_BASIS + K6313Ccb::DIL_ANZAHL) {
             const int i = schalter - K1520_PRINTER_SW_K6313_DIL_BASIS;
             st.setDil(5 + i / 2, 1 + i % 2, wert != 0);
+            return 1;
+        }
+        if (p->istK6311() && schalter >= K1520_PRINTER_SW_K6313_DIL_BASIS && schalter < K1520_PRINTER_SW_K6313_DIL_BASIS + K6313Ccb::DIL6311_ANZAHL) {
+            st.setDil6311(schalter - K1520_PRINTER_SW_K6313_DIL_BASIS, wert != 0);
             return 1;
         }
         if (schalter == K1520_PRINTER_SW_PAPIER) { st.setPapierDa(wert != 0); return 1; }   // K6311: D104 A6 [?]
@@ -691,6 +738,8 @@ int k1520_printer_switch_get(K1520Handle h, int schalter) {
             const int i = schalter - K1520_PRINTER_SW_K6313_DIL_BASIS;
             return st.dil(5 + i / 2, 1 + i % 2) ? 1 : 0;
         }
+        if (p->istK6311() && schalter >= K1520_PRINTER_SW_K6313_DIL_BASIS && schalter < K1520_PRINTER_SW_K6313_DIL_BASIS + K6313Ccb::DIL6311_ANZAHL)
+            return st.dil6311(schalter - K1520_PRINTER_SW_K6313_DIL_BASIS) ? 1 : 0;
         return schalter == K1520_PRINTER_SW_PAPIER ? (st.papierDa() ? 1 : 0) : -1;
     }
     if (p->istK6316()) {
@@ -1081,7 +1130,10 @@ void k1520_reset(K1520Handle h)     { toMachine(h)->reset(); }
 void k1520_power_on(K1520Handle h)  { toMachine(h)->powerOn(); }
 
 int  k1520_run(K1520Handle h, int max_cycles) {
-    return toMachine(h)->run(max_cycles);
+    K1520Machine* m = toMachine(h);
+    const int n = m->run(max_cycles);
+    m->klingelNachRun(n);   // Klingel im Kern (P8000-Terminal, K8915, MC80, AUP-Hupe)
+    return n;
 }
 
 void k1520_stop(K1520Handle h) { toMachine(h)->stop(); }
@@ -1505,6 +1557,28 @@ bool k1520_serial_status(K1520Handle h, int i, K1520SerStatus* out) {
     r.leitungen_gegenseite = s.leitungen_gegenseite;
     r.leitungen_gegenseite_bekannt = s.leitungen_gegenseite_bekannt;
     return deliver(out, r);
+}
+
+int k1520_serial_monitor(K1520Handle h, int i, uint64_t ab, K1520SerEreignis* out, int max) {
+    SerialHub* hub = hubFor(h, i);
+    if (!hub || !out || max <= 0) return 0;
+    std::vector<k1520::serial::MonitorEintrag> v(static_cast<size_t>(max));
+    const auto& w = hub->wandler(i);
+    const size_t n = w.monitor(ab, v.data(), v.size());
+    const uint64_t phi = w.phiNenn() ? w.phiNenn() : 1;
+    for (size_t k = 0; k < n; ++k) {
+        const auto& e = v[k];
+        K1520SerEreignis r;
+        std::memset(&r, 0, sizeof r);
+        r.nr = e.nr;
+        // Ohne Ueberlauf: ganze Sekunden und Rest getrennt.
+        r.mikros = (e.zyklus / phi) * 1000000u + (e.zyklus % phi) * 1000000u / phi;
+        r.zusatz = e.zusatz;
+        r.art = static_cast<uint8_t>(e.art);
+        r.wert = e.wert;
+        out[k] = r;
+    }
+    return static_cast<int>(n);
 }
 
 int k1520_serial_classify_host(const char* host) {

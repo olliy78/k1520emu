@@ -78,7 +78,8 @@ TEST(KermitFreigabe, PfadfallenWerdenAbgewiesen) {
         EXPECT_FALSE(fe.empty());
     }
     EXPECT_TRUE(f.aufloesen("a/./b/../c", p, fe));
-    EXPECT_EQ(p, t.p / "a" / "c");
+    // kanonisch vergleichen: unter Windows ist der Temp-Ordner oft ein Kurzname (RUNNER~1), die Freigabe kanonisch
+    EXPECT_EQ(p, fs::weakly_canonical(t.p) / "a" / "c");
     EXPECT_TRUE(f.aufloesen("com10", p, fe));   // nur COM1–9 sind reserviert
 }
 
@@ -114,7 +115,7 @@ TEST(KermitFreigabe, AusbrechenderSymlink) {
     fs::create_symlink(draussen.p / "geheim", t.p / "link", ec);
     fs::create_symlink(draussen.p / "fehlt", t.p / "haengt", ec);   // Ziel fehlt
     fs::create_directory(t.p / "drin");
-    fs::create_symlink(t.p / "drin", t.p / "gut", ec);
+    fs::create_directory_symlink(t.p / "drin", t.p / "gut", ec);   // Windows: ein Datei-Verweis fuehrt nicht in ein Verzeichnis
     Freigabe f(t.p);
     fs::path p;
     std::string fe;

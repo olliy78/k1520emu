@@ -662,3 +662,132 @@ TEST(SerialWandler, NachWechselAufSchnellesFormatKeinVerspaeteterBlick) {
         EXPECT_LE(z - ab, Z9600 / 16 + 16) << angebunden;
     }
 }
+
+// ─── Monitor (Fehlersuche: was ging hinaus, was kam an, wer hielt an) ───────
+
+namespace {
+std::vector<MonitorEintrag> monitorLesen(const Wandler& w, uint64_t ab = 0) {
+    std::vector<MonitorEintrag> v(Wandler::MONITOR);
+    v.resize(w.monitor(ab, v.data(), v.size()));
+    return v;
+}
+std::string monitorBytes(const std::vector<MonitorEintrag>& v, MonitorArt art) {
+    std::string s;
+    for (const auto& e : v)
+        if (e.art == art) s += static_cast<char>(e.wert);
+    return s;
+}
+}  // namespace
+
+TEST(SerialWandlerMonitor, ZeichnetGesendetesEmpfangenesUndVerbindungAuf) {
+    AttrappeAnschluss a;
+    Wandler w(a);
+    uint64_t z = 0;
+    a.sende("x");                       // ohne Kabel: verfaellt
+    laufe(w, a, z, 2 * Z9600);
+    w.anbinden();
+    a.sende("AB");
+    const auto d = bytes("cd");
+    w.fernGib(d.data(), d.size());
+    laufe(w, a, z, 10 * Z9600);
+    const auto m = monitorLesen(w);
+    EXPECT_EQ(monitorBytes(m, MonitorArt::Verfallen), "x");
+    EXPECT_EQ(monitorBytes(m, MonitorArt::Gesendet), "AB");
+    EXPECT_EQ(monitorBytes(m, MonitorArt::Empfangen), "cd");
+    bool verbunden = false, format = false;
+    for (size_t i = 0; i < m.size(); ++i) {
+        EXPECT_EQ(m[i].nr, i);
+        if (i) EXPECT_GE(m[i].zyklus, m[i - 1].zyklus);
+        if (m[i].art == MonitorArt::Verbindung && m[i].wert == 1) verbunden = true;
+        if (m[i].art == MonitorArt::Format) {
+            format = true;
+            EXPECT_EQ(m[i].wert & 0x80, 0x80);   // gueltig
+            EXPECT_EQ(m[i].wert & 3, 3);         // 8 Datenbits
+            EXPECT_EQ(m[i].zusatz, 9600u);
+        }
+    }
+    EXPECT_TRUE(verbunden);
+    EXPECT_TRUE(format);
+    // Ab einer Nummer: nur das Neuere.
+    const auto rest = monitorLesen(w, m.size() - 1);
+    ASSERT_EQ(rest.size(), 1u);
+    EXPECT_EQ(rest[0].nr, m.size() - 1);
+}
+
+TEST(SerialWandlerMonitor, ZeigtLeitungenUndDenGrundDesHalts) {
+    AttrappeAnschluss a;
+    a.rtsAus = true;
+    Wandler w(a);
+    w.anbinden();
+    uint64_t z = 0;
+    laufe(w, a, z, Z9600);
+    a.rtsAus = false;                    // Gast nimmt RTS weg -> Empfang haelt (RTS)
+    laufe(w, a, z, Z9600);
+    auto m = monitorLesen(w);
+    int letzteLeitungen = -1, halt = -1;
+    for (const auto& e : m) {
+        if (e.art == MonitorArt::Leitungen) letzteLeitungen = e.wert;
+        if (e.art == MonitorArt::Halt) halt = e.wert;
+    }
+    EXPECT_EQ(letzteLeitungen & MON_L_RTS, 0);
+    EXPECT_NE(letzteLeitungen & MON_L_CTS, 0);   // Telnet: Eingaenge „verbunden"
+    EXPECT_EQ(halt, 2);
+    a.rtsAus = true;
+    laufe(w, a, z, Z9600);
+    m = monitorLesen(w);
+    for (const auto& e : m)
+        if (e.art == MonitorArt::Halt) halt = e.wert;
+    EXPECT_EQ(halt, 0);
+}
+
+TEST(SerialWandlerMonitor, DerRingBehaeltDieJuengstenEintraege) {
+    AttrappeAnschluss a;
+    Wandler w(a);
+    WandlerEinstellung e;
+    e.loop = true;
+    w.einstellen(e);
+    uint64_t z = 0;
+    const size_t n = Wandler::MONITOR;   // n Zeichen = 2n Eintraege (gesendet + zurueck)
+    for (size_t i = 0; i < n; ++i) {
+        a.sende(std::vector<uint8_t>{static_cast<uint8_t>(i)});
+        laufe(w, a, z, 2 * Z9600);
+    }
+    const auto m = monitorLesen(w);
+    ASSERT_EQ(m.size(), Wandler::MONITOR);
+    EXPECT_GT(m.front().nr, 0u);
+    EXPECT_EQ(m.back().art, MonitorArt::Empfangen);
+    EXPECT_EQ(m.back().wert, static_cast<uint8_t>(n - 1));
+    for (size_t i = 1; i < m.size(); ++i) EXPECT_EQ(m[i].nr, m[i - 1].nr + 1);
+}
+
+/// Drucker-Anschluss: XOFF-Halt nach dem Geraeteprotokoll (Merkposten drucker.md Nr. 50).
+struct DruckerAttrappe : AttrappeAnschluss {
+    bool xoffHaeltEmpfang() const override { return true; }
+};
+
+TEST(SerialWandler, GeraeteXoffHaeltOhneHakenDc1UndDc4GebenFrei) {
+    DruckerAttrappe a;
+    Wandler w(a);
+    w.anbinden();                          // ohne "XON/XOFF beachten"
+    uint64_t z = 0;
+    const auto d = bytes("abc");
+    a.sende(std::vector<uint8_t>{0x13});   // DC3 des Druckers
+    laufe(w, a, z, Z9600);
+    w.fernGib(d.data(), d.size());
+    laufe(w, a, z, 20 * Z9600);
+    EXPECT_TRUE(a.gelesen.empty()) << "DC3 des Druckers haelt an";
+    a.sende(std::vector<uint8_t>{0x14});   // DC4 = Fehler, frag mich: die Abfrage muss durch
+    laufe(w, a, z, 20 * Z9600);
+    EXPECT_EQ(a.gelesenText(), "abc");
+
+    // abgeschaltet (Test mit Rechner, der DC3 ueberhoert): laeuft durch
+    WandlerEinstellung e;
+    e.geraete_xoff = false;
+    w.einstellen(e);
+    a.gelesen.clear();
+    a.sende(std::vector<uint8_t>{0x13});
+    laufe(w, a, z, Z9600);
+    w.fernGib(d.data(), d.size());
+    laufe(w, a, z, 20 * Z9600);
+    EXPECT_EQ(a.gelesenText(), "abc");
+}

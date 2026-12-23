@@ -306,6 +306,21 @@ TEST(Z80SIO, RX_Interrupt_KanalResetLoeschtDieFreigabe) {
 }
 
 /**
+ * @test Z80SIO/KanalResetBehaeltDasZuletztEmpfangeneByte
+ * @brief Das Datenregister ueberlebt den Kanalreset: der LIST-Treiber des SCPX 1.7 am A5120 setzt
+ *        den Druckerkanal beim ersten Zeichen zurueck und liest dann Port 5EH ohne RR0-Pruefung,
+ *        bis das DC1 vom Einschalten des Druckers dort steht (Befund 2026-11-19).
+ */
+TEST(Z80SIO, KanalResetBehaeltDasZuletztEmpfangeneByte) {
+    Z80SIO sio;
+    sio.channelA().rxByte(0x11);
+    EXPECT_EQ(sio.ioRead(0), 0x11);
+    sio.ioWrite(1, 0x18);              // Channel Reset
+    EXPECT_EQ(sio.ioRead(1) & 0x01, 0x00) << "FIFO leer";
+    EXPECT_EQ(sio.ioRead(0), 0x11) << "Datenregister zeigt weiter das letzte Byte";
+}
+
+/**
  * @test Z80SIO/KanalResetMitZeigerbitsLaesstDenZeigerBeiNull
  * @brief WR0 = 1CH (Channel Reset + Zeigerbits 4, so im Urlader S502 des PC 1715): der Zeiger
  *        ist danach 0 — die Folge 04H,49H,03H,C1H,01H,00H,05H,68H programmiert WR4/WR3/WR1/WR5

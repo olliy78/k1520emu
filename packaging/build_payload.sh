@@ -305,7 +305,11 @@ gw_wheel_bauen() {
     }
 
     _tmp=$(mktemp -d) || die "kein temporaeres Verzeichnis anlegbar"
-    ( cd "$_tmp" && unzip -q "$_archiv" ) || { rm -rf "$_tmp"; die "$GW_DATEI nicht entpackbar (unzip fehlt?)"; }
+    # Mit Python statt unzip: das Windows-Abbild der CI hat kein unzip mehr (Release v0.4.0, 2026-12-22).  Relative
+    # Pfade, weil ein Windows-Python die Pfade der Git-Bash (/d/a/...) nicht versteht.
+    cp "$_archiv" "$_tmp/gw.zip" \
+        && ( cd "$_tmp" && "$_py" -m zipfile -e gw.zip . && rm -f gw.zip ) \
+        || { rm -rf "$_tmp"; die "$GW_DATEI nicht entpackbar"; }
     _baum="$_tmp/greaseweazle-$GW_VERSION"
     [ -d "$_baum" ] || { rm -rf "$_tmp"; die "$GW_DATEI hat nicht die erwartete Form"; }
 

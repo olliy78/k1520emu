@@ -21,8 +21,8 @@ dem Kern gelesen (``k1520_aup_schluessel_stand``).
 
 **Lampen** (``k1520_aup_lampen``): SEL, ALPHA, GET und Fehler.  Die Fehlerlampe BLINKT -
 das ist Sache der Oberflaeche (Kommandobit 5 sagt nur ein/aus).  **Hupe**: steigt der Zaehler
-``k1520_aup_hupe``, blitzt die Anzeige kurz und ein Ton kommt ueber ``QApplication.beep()``
-(keine neue Abhaengigkeit; faellt der Ton aus, bleibt die optische Anzeige).
+``k1520_aup_hupe``, blitzt die Anzeige kurz; den Ton spielt der Kern (leise, ueber die Tonstrecke der Maschine)
+(faellt der Ton aus, bleibt die optische Anzeige).
 """
 
 from __future__ import annotations
@@ -32,7 +32,7 @@ from typing import Dict, Tuple
 
 from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtWidgets import (
-    QApplication, QCheckBox, QGridLayout, QGroupBox, QHBoxLayout, QLabel, QPushButton,
+    QCheckBox, QGridLayout, QGroupBox, QHBoxLayout, QLabel, QPushButton,
     QVBoxLayout, QWidget,
 )
 
@@ -264,8 +264,5 @@ class AupWidget(QWidget):
         self._lampen_zeigen()
 
     def _ton(self):
-        """Kurzer Ton; ohne Tonausgabe nur die optische Anzeige (Tests ersetzen die Methode)."""
-        try:
-            QApplication.beep()
-        except Exception:
-            pass
+        """Der Ton selbst kommt aus dem Kern (Hupe = bellCount der A5120, K1520Machine::klingelNachRun); hier nur die
+        optische Anzeige.  Bleibt als Haken fuer Tests."""

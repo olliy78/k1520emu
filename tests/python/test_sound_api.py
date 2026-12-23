@@ -25,8 +25,10 @@ def test_ohne_karte():
     assert not emu.sound_present()
     assert emu.sound_regs() is None and emu.sound_latch() is None
     assert emu.audio_status() == "aus"
-    assert emu.audio_start() is False
-    assert "SOUND" in emu.audio_fehler()
+    # Seit 2026-12-21 gibt es die Tonstrecke auch ohne Karte (Klingel im Kern): audio_start ist definiert, ob es gelingt,
+    # haengt am Wirt.  Ein unbrauchbarer WAV-Pfad wird weiter abgewiesen.
+    assert isinstance(emu.audio_start(), bool)
+    emu.audio_stop()
     assert emu.audio_wav_start("/nicht/da.wav") is False
 
 

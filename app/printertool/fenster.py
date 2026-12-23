@@ -13,8 +13,8 @@ unberuehrt.
 **Der Kern rechnet im EIGENEN Faden** (`app/emulationstakt.py`); alle Kernaufrufe laufen ueber
 die Kernsperre der Bindung.  Die Oberflaeche zieht Blatt, Kopf und Lampen im Bildtakt nach.
 
-**Neuanlage.**  Druckertyp, ROM-Fassung und Schnittstellenwahl sind Eigenschaften der Maschine, die
-beim Anlegen feststehen (`k1520_create_printer`-Konfigurationstext): ihr Wechsel legt den
+**Neuanlage.**  Grundgeraet, Interface-Kassette und Speicherkassette (ROM) sind Eigenschaften der Maschine, die
+beim Anlegen feststehen (`k1520_create_printer(geraet, interface, konfig)`): ihr Wechsel legt den
 Drucker neu an, nach Rueckfrage.  Das Blatt liegt im Kern; es geht dabei verloren (die Rueckfrage
 sagt es und bietet vorher PDF an).  Ein "Blatt bleibt" waere nur mit einer C-ABI-Funktion zum
 Einspielen von Zeilen moeglich - Abweichung von Entwurf 49 §4.5, dort nachgezogen.
@@ -23,23 +23,29 @@ Einspielen von Zeilen moeglich - Abweichung von Entwurf 49 §4.5, dort nachgezog
 from __future__ import annotations
 
 import base64
+import math
 from pathlib import Path
 from typing import Optional
 
-from PySide6.QtCore import QByteArray, QSize, Qt, QTimer
+import shiboken6
+from PySide6.QtCore import QByteArray, QObject, QSize, Qt, QTimer
 from PySide6.QtGui import QStandardItem, QStandardItemModel
 from PySide6.QtPrintSupport import QPrintDialog, QPrinter
 from PySide6.QtWidgets import (
-    QComboBox, QDockWidget, QFileDialog, QFormLayout, QFrame, QGridLayout, QHBoxLayout, QLabel, QMainWindow, QMessageBox,
-    QPushButton, QScrollArea, QScrollBar, QSizePolicy, QSpinBox, QTabWidget, QToolBar, QVBoxLayout, QWidget,
+    QApplication,
+    QComboBox, QDockWidget, QFileDialog, QFormLayout, QGridLayout, QHBoxLayout, QLabel, QMainWindow, QMessageBox,
+    QPushButton, QScrollBar, QSpinBox, QTabWidget, QToolBar, QVBoxLayout, QWidget,
 )
 
+from app import paths
 from app import version as _version
 from app.core_binding import k1520 as K
 from app.emulationstakt import Emulationstakt
 from app.printertool import aktionen, ausgabe, konfig, typen
 from app.printertool.bedienfeld import Bedienfeld
 from app.printertool.blatt_widget import BlattWidget
+from app.printertool.dil import DilEinstellungen
+from app.printertool.rollbereich import MausradSperre, Rollbereich, schmal
 from app.ui.serial_widget import SerialWidget
 from app.ui.status_bar import SeriellFeld
 from app.ui_help import HelpWindow
@@ -48,7 +54,6 @@ from app.ui_help import HelpWindow
 HANDBUCH = Path(__file__).resolve().parent / "help" / "handbuch.md"
 
 #: Wie lange ein "getippter" Tastendruck (PV1/PV2/TEST aus dem Menue) gehalten wird.
-TIPP_MS = {K.DRUCKER_TASTE_PV1: 120, K.DRUCKER_TASTE_PV2: 120, K.DRUCKER_TASTE_TEST: 600}
 
 
 class BlattAnsicht(QWidget):
@@ -75,18 +80,19 @@ class BlattAnsicht(QWidget):
         if self._sync:
             return
         ox, oy = self.hbar.value(), self.vbar.value()      # vor dem Signal merken: es zieht die Balken nach
-        if self.blatt.folgen():
-            self.blatt.folgen_beendet.emit()
-        self.blatt.rollen_nach(ox, oy)
+        if oy >= self.vbar.maximum():                      # ganz unten = Ausschnitt des Folgens (ganze Zahl gerundet)
+            oy = self.blatt.ende_oy()
+        self.blatt.rollen_nach(ox, oy)                     # schaltet "Blatt folgen" aus bzw. am Ende wieder ein
 
     def _nachziehen(self):
         b = self.blatt
         sb, sh = b.ansicht_masse()
         ox, oy = b.ansicht_ursprung()
         self._sync = True
-        self.vbar.setRange(0, max(0, int(b.blatt_hoehe() + 20 - sh * 0.2)))
+        lo, hi = b.roll_bereich()
+        self.vbar.setRange(math.floor(lo), math.ceil(hi))
         self.vbar.setPageStep(max(1, int(sh)))
-        self.vbar.setValue(int(oy))
+        self.vbar.setValue(self.vbar.maximum() if b.folgen() else round(oy))
         self.hbar.setRange(0, max(0, int(b.blatt_breite() - sb)))
         self.hbar.setPageStep(max(1, int(sb)))
         self.hbar.setValue(int(ox))
@@ -167,7 +173,10 @@ class BelegKasten(QWidget):
 
 
 class DruckerEinstellungen(QWidget):
-    """Reiter *Drucker*: Typ, ROM, Schnittstelle (Neuanlage), Tempo, Seitenlaenge."""
+    """Reiter *Drucker*: Grundgeraet, Interface-Kassette, Speicherkassette (Neuanlage), Tempo, Papier, Formularlaenge (SD 1157).
+
+    Die drei Auswahlfelder haengen voneinander ab (Entwurf 49 §14): *Grundgeraet* -> *Interface-Kassette* (nur die, die es dafuer
+    gibt) -> *Speicherkassette* (nur EPROM-Saetze, die zu Geraet UND Interface passen)."""
 
     def __init__(self, fenster: "PrinterWindow"):
         super().__init__(fenster)
@@ -177,34 +186,29 @@ class DruckerEinstellungen(QWidget):
         self.form = form
         lay.addLayout(form)
 
-        self.typ = QComboBox()
-        modell = QStandardItemModel(self.typ)
-        for t in typen.TYPEN:
-            modell.appendRow(self._eintrag(t.titel, t.schluessel, None))
+        self.geraet = QComboBox()
+        modell = QStandardItemModel(self.geraet)
+        for g in typen.GERAETE:
+            modell.appendRow(self._eintrag(g.titel, g.schluessel, None))
         for schluessel, titel, grund in typen.GESPERRT:
             modell.appendRow(self._eintrag(f"{titel} - nicht waehlbar", schluessel, grund))
-        self.typ.setModel(modell)
-        self.typ.setToolTip("Druckertyp.  Der Wechsel legt den Drucker neu an (das Blatt wird dabei geleert).")
-        form.addRow("Druckertyp:", self.typ)
+        self.geraet.setModel(modell)
+        self.geraet.setToolTip("Grundgeraet.  Der Wechsel legt den Drucker neu an (das Blatt wird dabei geleert).")
+        form.addRow("Grundgerät:", self.geraet)
 
-        # EPROM-Auswahl: nur bei Typen mit mehr als einem Katalogeintrag sichtbar (rom_anbieten).
+        self.interface = QComboBox()
+        self.interface.setToolTip("Interface-Kassette: nur die, die es für das Grundgerät gibt.  Beim SD 1157 ist das der "
+                                  "Schalterblock (PIO 3 A.0), beim K6316 das Schnittstellenmodul.  Der Wechsel startet "
+                                  "den Drucker neu.")
+        form.addRow("Interface-Kassette:", self.interface)
+
+        # Speicherkassette (EPROM-Satz + Zusatz-RAM): nur die Saetze, die zu Grundgeraet UND Interface passen; immer sichtbar.
         self.rom = QComboBox()
         self._rom_eintraege: dict = {}
-        form.addRow("EPROM:", self.rom)
-        self.rom_text = QLabel()
-        self.rom_text.setWordWrap(True)
+        self.rom.setToolTip("Speicherkassette (EPROM-Satz): nur Abzüge, die in diesem Grundgerät an dieser Interface-Kassette laufen.")
+        form.addRow("Speicherkassette:", self.rom)
+        self.rom_text = QLabel("Hinweise siehe Handbuch")       # Beschreibung der Saetze: Handbuch, nicht hier
         form.addRow(self.rom_text)
-
-        self.schnittstelle = QComboBox()
-        for schluessel, anzeige in typen.SCHNITTSTELLEN:
-            self.schnittstelle.addItem(anzeige, schluessel)
-        self.schnittstelle.setToolTip("Schalterblock des SD 1157 (PIO 3 A.0): welche der beiden Schnittstellen die "
-                                      "Firmware benutzt.  Der Wechsel startet den Drucker neu.")
-        form.addRow("Schnittstelle:", self.schnittstelle)
-        self.schnittstelle_text = QLabel("Schalter am Drucker: IFSS (Stromschleife/20 mA) oder V.24.  "
-                                         "Der Wechsel startet den Drucker neu und leert das Blatt.")
-        self.schnittstelle_text.setWordWrap(True)
-        form.addRow(self.schnittstelle_text)
 
         self.tempo = QComboBox()
         for f in konfig.TEMPO_STUFEN:
@@ -212,26 +216,26 @@ class DruckerEinstellungen(QWidget):
         self.tempo.setToolTip("Rechengeschwindigkeit gegenüber dem Drucker (1 x = Nenntakt 2,4576 MHz).")
         form.addRow("Tempo:", self.tempo)
 
+        self.papier = QComboBox()
+        self.papier.setToolTip("Eingelegtes Papier: nur die Formate, die das Grundgerät aufnimmt.  Bestimmt Breite und "
+                               "Seitenhöhe im Bild, das Format von PDF und Ausdruck.")
+        form.addRow("Papier:", self.papier)
         self.seite = QComboBox()
         for z in konfig.FORMULARLAENGEN_ZOLL:
             self.seite.addItem(f"{z} Zoll", z)
-        self.seite.setToolTip("Seitenlänge für PDF und Druck (und die Perforation im Bild).")
-        form.addRow("Seitenlänge:", self.seite)
-        self.seite_text = QLabel("Wie das Blatt für PDF und Druck in Seiten geteilt wird.  Der Formularvorschub "
-                                 "(FF) der Firmware fährt im Kern 12 Zoll (Vorgabe, nicht einstellbar).")
-        self.seite_text.setWordWrap(True)
-        form.addRow(self.seite_text)
+        self.seite.setToolTip("Schalter BCH.5..4 des SD 1157: wie weit der Formularvorschub (FF) der Firmware fährt.  Die "
+                              "Seitenhöhe im Bild, im PDF und im Ausdruck ist die des Papiers.")
+        self.seite_label = QLabel("Formularlänge:")
+        form.addRow(self.seite_label, self.seite)
 
-        self.info = QLabel()
-        self.info.setWordWrap(True)
-        form.addRow("Blatt:", self.info)
-        lay.addStretch()
-
-        for text in (self.rom_text, self.schnittstelle_text, self.seite_text, self.info):
-            text.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.MinimumExpanding)
-            text.setStyleSheet("color: gray;")
-        self.rom.currentIndexChanged.connect(self._rom_text)
-        self._rom_text()
+        # Kompakt (2026-12-21): Zeilen dicht untereinander, der Rest des Kastens bleibt unten frei.  Die Hinweiszeile darf
+        # NICHT dehnbar sein (vorher MinimumExpanding: sie schluckte die freie Hoehe und zog die Felder auseinander).
+        form.setVerticalSpacing(4)
+        form.setFieldGrowthPolicy(QFormLayout.AllNonFixedFieldsGrow)
+        lay.addStretch(1)
+        self.rom_text.setStyleSheet("color: gray;")
+        for feld in (self.geraet, self.interface, self.rom, self.tempo, self.papier, self.seite):
+            schmal(feld)
 
     @staticmethod
     def _eintrag(text: str, schluessel: str, sperrgrund: Optional[str]) -> QStandardItem:
@@ -242,30 +246,24 @@ class DruckerEinstellungen(QWidget):
             item.setToolTip(sperrgrund)
         return item
 
-    def _rom_text(self, _=None):
-        e = self._rom_eintraege.get(self.rom.currentData())
-        if e is None:
-            self.rom_text.setText("")
-            return
-        zeilen = [e.hinweis] if e.hinweis else []
-        zeilen.append(f"Güte: {e.guete}" + (f" · {e.pgm}" if e.pgm else "")
-                      + (f" · Zeichensatz: {e.zeichensatz}" if e.zeichensatz else ""))
-        self.rom_text.setText("\n".join(zeilen))
+    def interface_anbieten(self, interfaces, gewaehlt: str, sd1157: bool) -> None:
+        """Die Interface-Kassetten des Grundgeraets (Liste (Schluessel, Anzeige)) ins Auswahlfeld."""
+        self.interface.blockSignals(True)
+        self.interface.clear()
+        for k, a in interfaces:
+            self.interface.addItem(a, k)
+        self.interface.setCurrentIndex(max(0, self.interface.findData(gewaehlt)))
+        self.interface.blockSignals(False)
 
-    def rom_anbieten(self, eintraege, gewaehlt: str) -> None:
-        """Die Eintraege des Katalogs zum Typ ins Auswahlfeld; bei weniger als zwei bleibt das Feld verborgen."""
+    def rom_anbieten(self, eintraege, gewaehlt: str, interface: str) -> None:
+        """Die Speicherkassetten, die zu Grundgeraet UND Interface passen; die Vorgabe der Kombination ist markiert."""
         self.rom.blockSignals(True)
         self.rom.clear()
         self._rom_eintraege = {e.schluessel: e for e in eintraege}
         for e in eintraege:
-            self.rom.addItem(e.titel + (" (Vorgabe)" if e.vorgabe else ""), e.schluessel)
+            self.rom.addItem(e.titel + (" (Vorgabe)" if e.ist_vorgabe(interface) else ""), e.schluessel)
         self.rom.setCurrentIndex(max(0, self.rom.findData(gewaehlt)))
         self.rom.blockSignals(False)
-        sichtbar = len(eintraege) > 1
-        for w in (self.rom, self.form.labelForField(self.rom), self.rom_text):
-            if w is not None:
-                w.setVisible(sichtbar)
-        self._rom_text()
 
     def sperrgrund(self, schluessel: str) -> str:
         return next((g for s, _t, g in typen.GESPERRT if s == schluessel), "")
@@ -274,29 +272,37 @@ class DruckerEinstellungen(QWidget):
 class PrinterWindow(QMainWindow):
     DEFAULT_WIDTH = 1280
     DEFAULT_HEIGHT = 760
+    #: Fassung der gespeicherten Kastenaufteilung (``saveState``).  Erhoeht 2026-12-21 (Bedienfeld war in der Auslieferung so
+    #: hoch wie die Einstellungen): eine aeltere Aufteilung gilt nicht mehr, es gilt die Vorgabe.
+    KAESTEN_STAND = 2
+    #: Breite der Kaesten rechts in der Auslieferung und kleinste Breite.
+    KASTEN_BREITE = 460
+    KASTEN_MIN_BREITE = 300
 
     def __init__(self, konfig_daten: Optional[dict] = None, konfig_pfad: Optional[str] = None,
                  autostart: bool = True):
         super().__init__()
-        self.setWindowTitle("K1520 Printer")
+        self._selbsttest_schritte: list = []      # laufender Selbsttest-Ablauf (_selbsttest_starten)
         self._konfig_pfad = konfig_pfad
         daten = konfig.laden(konfig_pfad) if konfig_daten is None else konfig_daten
         allg, dr = daten.get("general", {}) or {}, daten.get("printer", {}) or {}
 
-        self.beschreibung = typen.typ(str(allg.get("model", "")))
-        # EPROM-Wahl je Typ (printer.rom.<typ>, Schluessel oder Alias des Katalogs).  Alt: `rom: repariert` (ein Text) = SD 1157.
+        # Grundgeraet + Interface-Kassette + Speicherkassette (general.geraet/.interface/.rom); Unbekanntes -> Vorgabe.
         self._roms = K.drucker_roms()          # vom Kern gelesen (k1520_printer_rom_*), nicht von der Oberflaeche
-        wahl = dr.get("rom")
-        self._rom_je_typ = {str(k): str(v) for k, v in wahl.items()} if isinstance(wahl, dict) else (
-            {"sd1157": str(wahl)} if isinstance(wahl, str) else {})
-        self._schnittstelle = dr.get("schnittstelle") if dr.get("schnittstelle") in ("ifss", "v24") else "ifss"
+        self._geraet = typen.geraet(str(allg.get("geraet", ""))).schluessel
+        self._interface = self._interface_waehlbar(self._geraet, allg.get("interface"))
+        self._rom_wahl = str(allg.get("rom", "") or "")
+        self.beschreibung = typen.beschreibung(self._geraet, self._interface)
         self._betriebsart = dr.get("betriebsart") if dr.get("betriebsart") in ("aufwickeln", "schneiden", "endlos") else "endlos"
         try:
             self._dil = int(dr.get("dil", self.beschreibung.dil_vorgabe)) & ((1 << self.beschreibung.dil_anzahl) - 1)
         except (TypeError, ValueError):
             self._dil = self.beschreibung.dil_vorgabe
         self._tempo = konfig.tempo_waehlbar(allg.get("speed", 1.0))
+        self._ton = bool(dr.get("ton", True))
         self._formular_zoll = konfig.zoll_waehlbar(dr.get("formular_zoll", 12))
+        self._papier_wahl = str(dr.get("papier", "") or "")      # eingelegtes Format (Unbekanntes -> Vorgabe des Geraets)
+        self._pdf_ordner = str(dr.get("pdf_ordner", "") or "")   # zuletzt benutzter Ordner fuer PDF (leer = Vorgabe)
         self._netz = True
         self._hilfe: Optional[HelpWindow] = None
         self._laden = True
@@ -316,10 +322,15 @@ class PrinterWindow(QMainWindow):
         # ── Mitte: das Blatt ────────────────────────────────────────────────
         self.ansicht = BlattAnsicht()
         self.blatt = self.ansicht.blatt
+        # Rechtsklick auf das Blatt: dieselbe Aktion wie im Menue (Datei ▸ Text kopieren).
+        self.blatt.setContextMenuPolicy(Qt.ActionsContextMenu)
+        self.blatt.addAction(self.act_text_kopieren)
         self.setCentralWidget(self.ansicht)
         self.blatt.folgen_beendet.connect(lambda: self.act_folgen.setChecked(False))
-        self.blatt.kopf_geaendert.connect(self._kopf_anzeigen)
-        self.blatt.set_formular_zeilen(self._formular_zeilen())
+        self.blatt.folgen_begonnen.connect(lambda: self.act_folgen.setChecked(True))
+        self._papier_an_blatt()
+        self.blatt.set_endlos(bool(dr.get("endlos", True)))
+        self.blatt.set_leselinien(bool(dr.get("leselinien", False)))
 
         # ── Rechts: Bedienfeld und Einstellungen ────────────────────────────
         self.bedienfeld = Bedienfeld(self.beschreibung)
@@ -330,57 +341,71 @@ class PrinterWindow(QMainWindow):
         self.dock_bedienfeld = self._dock("Bedienfeld", self.bedienfeld, "dock_bedienfeld")
 
         self.einst_drucker = DruckerEinstellungen(self)
-        self.seriell = SerialWidget(self.emu, ports=(("IFSS", 5000), ("V.24", 5001)),
-                                    hinweis="Der Drucker benutzt die Schnittstelle, die im Reiter <i>Drucker</i> "
-                                            "gewählt ist (IFSS oder V.24).  Ein Rechner-Emulator verbindet sich "
-                                            "als Telnet-/RFC-2217-Client mit dem Port dieses Servers.")
+        self.seriell = SerialWidget(self.emu, nur={self._schnittstelle_name()},
+                                    hinweis="Der Drucker hat eine serielle Schnittstelle: die der gewählten Interface-Kassette "
+                                            "(IFSS oder V.24, Reiter <i>Drucker</i>).  Ein Rechner-Emulator "
+                                            "verbindet sich als Telnet-/RFC-2217-Client mit dem Port dieses Servers.")
         self.seriell.statuszeile.connect(self._seriell_status)
         self.reiter = QTabWidget()
         self.reiter.addTab(self.einst_drucker, "Drucker")
+        self.einst_dil = DilEinstellungen(self.beschreibung)
+        self.einst_dil.schalter.connect(self._schalter)
+        self.reiter.addTab(self.einst_dil, "DIL-Schalter")
         self.reiter.addTab(self.seriell, "Schnittstellen")
         self.dock_einstellungen = self._dock("Einstellungen", self.reiter, "dock_einstellungen")
-        self.splitDockWidget(self.dock_bedienfeld, self.dock_einstellungen, Qt.Vertical)
         self.beleg = BelegKasten(self)
         self.dock_beleg = self._dock("Vorsteckbeleg", self.beleg, "dock_beleg")
-        self.splitDockWidget(self.dock_bedienfeld, self.dock_beleg, Qt.Vertical)
+        # Auslieferung: rechts von oben nach unten Einstellungen, Vorsteckbeleg (nur K6316), Bedienfeld (unten rechts)
+        self.splitDockWidget(self.dock_einstellungen, self.dock_beleg, Qt.Vertical)
+        self.splitDockWidget(self.dock_beleg, self.dock_bedienfeld, Qt.Vertical)
+        # Breite: die Auswahlfelder passen sich dem Kasten an (rollbereich.schmal) und fordern keine Breite mehr; der Kasten
+        # bekommt sie hier.  Das Bedienfeld so hoch wie sein Inhalt, den Rest bekommen die Einstellungen (DIL, Monitor).
+        for d in (self.dock_einstellungen, self.dock_beleg, self.dock_bedienfeld):
+            d.setMinimumWidth(self.KASTEN_MIN_BREITE)
+        self._kaesten_vorgabe()
+        self._kaesten_nachziehen = True     # nach dem ersten Anzeigen genau (showEvent)
+        # Mausrad ueber einem Auswahlfeld rollt den Kasten, statt den Wert zu aendern (rollbereich.py).
+        self._radsperre = MausradSperre(self)
+        QApplication.instance().installEventFilter(self._radsperre)
 
         # ── Statuszeile ─────────────────────────────────────────────────────
         sb = self.statusBar()
-        self.st_typ = QLabel()
-        self.st_zustand = QLabel()
-        self.st_schnittstelle = QLabel()
-        self.st_server = SeriellFeld()
+        # Wie bei den Rechner-Emulatoren: Zustand rechtsbuendig als dauerhafte Felder; links stehen nur kurze Meldungen
+        # (showMessage).  addWidget-Felder blendet Qt bei jeder Meldung aus - das sah aus, als ueberschreibe sich die Zeile.
+        self.st_typ = SeriellFeld()
+        self.st_komm = SeriellFeld()                     # Baud/Format (vom Gast programmiert) und Protokoll (DIL)
+        self.st_zustand = SeriellFeld()
+        self.st_blatt = SeriellFeld()                    # Groesse des bedruckten Blatts (frueher Reiter *Drucker*)
         self.st_verbindung = SeriellFeld()
-        self.st_kopf = QLabel()
-        for w in (self.st_typ, self.st_zustand, self.st_schnittstelle, self.st_kopf):
-            w.setMargin(2)
-        sb.addWidget(self.st_typ)
-        sb.addWidget(self.st_zustand)
-        sb.addWidget(self.st_schnittstelle)
-        sb.addWidget(self.st_server)
-        sb.addWidget(self.st_verbindung)
-        sb.addPermanentWidget(self.st_kopf)
+        for w in (self.st_typ, self.st_komm, self.st_zustand, self.st_blatt, self.st_verbindung):
+            sb.addPermanentWidget(w)
 
         # ── Zustand aus der Konfiguration ───────────────────────────────────
+        self._standard_kaesten = self.saveState(self.KAESTEN_STAND)       # Kastenaufteilung der Auslieferung (Standard zuruecksetzen)
         self._einstellungen_anzeigen()
         w = daten.get("window", {}) or {}
         self.resize(int(w.get("width", self.DEFAULT_WIDTH)), int(w.get("height", self.DEFAULT_HEIGHT)))
         if isinstance(w.get("dock_state"), str):
             try:
-                self.restoreState(QByteArray(base64.b64decode(w["dock_state"])))
+                if self.restoreState(QByteArray(base64.b64decode(w["dock_state"])), self.KAESTEN_STAND):
+                    self._kaesten_nachziehen = False   # die Aufteilung des Anwenders gilt
             except Exception:                                     # noqa: BLE001 - kaputter Zustand: Vorgabe
                 pass
         self.act_einpassen.setChecked(bool(dr.get("einpassen", True)))
         self.act_folgen.setChecked(bool(dr.get("folgen", True)))
+        self.act_endlos.setChecked(self.blatt.endlos())
+        self.act_leselinien.setChecked(self.blatt.leselinien())
         self.dock_beleg.setVisible(self.beschreibung.hat_vorsteck)   # restoreState kennt den Typ nicht
         if not dr.get("einpassen", True) and dr.get("zoom"):
             self.blatt.set_zoom(float(dr["zoom"]))
-        self.seriell.zustand_anwenden(daten.get("schnittstellen", {}) or {})
+        self.seriell.zustand_anwenden(self._seriell_einstellung(daten.get("schnittstellen", {}) or {}))
         self._laden = False
 
         # ── Takt ────────────────────────────────────────────────────────────
         self.takt = Emulationstakt(lambda: self.emu, self.beschreibung.nenntakt_hz, bild_ms=30)
         self.takt.set_tempo(self.beschreibung.nenntakt_hz, self._tempo)
+        self.act_ton.setChecked(self._ton)
+        self._ton_anwenden()
         self.takt.bild.connect(self._bild)
         self.takt.fehler.connect(self._lauffehler)
         self.aktualisieren()
@@ -392,9 +417,7 @@ class PrinterWindow(QMainWindow):
     def _dock(self, titel: str, widget: QWidget, name: str) -> QDockWidget:
         d = QDockWidget(titel, self)
         d.setObjectName(name)
-        rolle = QScrollArea()                       # zu wenig Hoehe: rollen statt Knoepfe zusammenquetschen
-        rolle.setWidgetResizable(True)
-        rolle.setFrameShape(QFrame.NoFrame)
+        rolle = Rollbereich()                       # zu wenig Hoehe: rollen statt Knoepfe zusammenquetschen
         rolle.setWidget(widget)
         d.setWidget(rolle)
         d.setFeatures(QDockWidget.DockWidgetMovable | QDockWidget.DockWidgetFloatable)
@@ -402,17 +425,36 @@ class PrinterWindow(QMainWindow):
         self.addDockWidget(Qt.RightDockWidgetArea, d)
         return d
 
+    def _kaesten_vorgabe(self) -> None:
+        """Aufteilung der Auslieferung: Kaesten rechts ``KASTEN_BREITE`` breit; Bedienfeld so hoch wie sein Inhalt, der
+        Vorsteckbeleg (K6316) hoechstens 140 Punkte (er rollt), den Rest bekommen die Einstellungen (DIL, Monitor)."""
+        self.resizeDocks([self.dock_einstellungen], [self.KASTEN_BREITE], Qt.Horizontal)
+        bedien = self.bedienfeld.minimumSizeHint().height() + 30          # + Titelzeile des Kastens
+        beleg = min(140, self.beleg.minimumSizeHint().height() + 30) if self.beschreibung.hat_vorsteck else 0
+        rest = max(200, max(self.height(), self.DEFAULT_HEIGHT) - 140 - bedien - beleg)
+        if beleg:
+            self.resizeDocks([self.dock_einstellungen, self.dock_beleg, self.dock_bedienfeld], [rest, beleg, bedien],
+                             Qt.Vertical)
+        else:
+            self.resizeDocks([self.dock_einstellungen, self.dock_bedienfeld], [rest, bedien], Qt.Vertical)
+
+    def showEvent(self, ev) -> None:                # noqa: N802 - Qt-Name
+        super().showEvent(ev)
+        if self._kaesten_nachziehen:                # resizeDocks vor dem ersten Anzeigen trifft die Hoehen nicht genau
+            self._kaesten_nachziehen = False
+            QTimer.singleShot(0, self._kaesten_vorgabe)
+
     def _menues_bauen(self) -> None:
         mb = self.menuBar()
         m = mb.addMenu("&Datei")
-        for n in ("pdf", "drucken", None, "beenden"):
+        for n in ("pdf", "drucken", "text_kopieren", None, "standard", None, "beenden"):
             m.addSeparator() if n is None else m.addAction(getattr(self, f"act_{n}"))
         m = mb.addMenu("D&rucker")
-        for n in ("power", "reset", None, "online", "pv1", "pv2", "test", None, "blatt_leeren"):
+        for n in ("power", "reset", None, "selbsttest", "ton", None, "blatt_leeren"):
             m.addSeparator() if n is None else m.addAction(getattr(self, f"act_{n}"))
         self.menu_ansicht = mb.addMenu("&Ansicht")
-        for n in ("einpassen", "zoom_ein", "zoom_aus", "folgen"):
-            self.menu_ansicht.addAction(getattr(self, f"act_{n}"))
+        for n in ("einpassen", "zoom_ein", "zoom_aus", "folgen", None, "endlos", "leselinien"):
+            self.menu_ansicht.addSeparator() if n is None else self.menu_ansicht.addAction(getattr(self, f"act_{n}"))
         m = mb.addMenu("&Hilfe")
         m.addAction(self.act_hilfe)
         m.addAction(self.act_ueber)
@@ -431,69 +473,112 @@ class PrinterWindow(QMainWindow):
 
     @property
     def _rom(self) -> str:
-        """Schluessel des gewaehlten Katalogeintrags zum aktuellen Typ (Unbekanntes -> Vorgabe; ohne Katalog leer:
-        der Kern verweigert dann das Anlegen mit einer klaren Meldung, es gibt keinen Rueckfall)."""
-        typ = self.beschreibung.schluessel
-        eintrag = typen.rom_aufloesen(self._roms, self._rom_je_typ.get(typ), typ)
+        """Schluessel der gewaehlten Speicherkassette zu Grundgeraet UND Interface (Unbekanntes -> Vorgabe der Kombination;
+        ohne Katalog leer: der Kern verweigert dann das Anlegen mit einer klaren Meldung, es gibt keinen Rueckfall)."""
+        eintrag = typen.rom_aufloesen(self._roms, self._rom_wahl, self._geraet, self._interface)
         return eintrag.schluessel if eintrag is not None else ""
+
+    def _interfaces(self, geraet: str) -> list:
+        """Die Interface-Kassetten des Grundgeraets nach dem Katalog (ohne Katalog alle, damit das Feld nicht leer ist)."""
+        return typen.interfaces_fuer(self._roms, geraet) or list(typen.INTERFACES)
+
+    def _interface_waehlbar(self, geraet: str, wunsch) -> str:
+        """Gewuenschte Kassette, wenn es sie fuer das Geraet gibt; sonst die Vorgabe (IFSS), sonst die erste vorhandene."""
+        namen = [k for k, _a in self._interfaces(geraet)]
+        if wunsch in namen:
+            return wunsch
+        return typen.VORGABE_INTERFACE if typen.VORGABE_INTERFACE in namen else namen[0]
+
+    def _titel(self) -> str:
+        """Anzeige in Statuszeile und Fenstertitel: Grundgeraet mit Interface-Kassette."""
+        if self.beschreibung.interface is not None:
+            return self.beschreibung.titel
+        return f"{self.beschreibung.titel} ({dict(typen.INTERFACES)[self._interface]})"
 
     def _einstellungen_anzeigen(self) -> None:
         e = self.einst_drucker
-        e.rom_anbieten(typen.roms_fuer_typ(self._roms, self.beschreibung.schluessel), self._rom)
-        for combo, wert in ((e.typ, self.beschreibung.schluessel),
-                            (e.schnittstelle, self._schnittstelle), (e.tempo, self._tempo),
-                            (e.seite, self._formular_zoll)):
+        e.interface_anbieten(self._interfaces(self._geraet), self._interface, self._geraet == "sd1157")
+        e.rom_anbieten(typen.roms_fuer(self._roms, self._geraet, self._interface), self._rom, self._interface)
+        for combo, wert in ((e.geraet, self._geraet), (e.tempo, self._tempo), (e.seite, self._formular_zoll)):
             combo.blockSignals(True)
             i = combo.findData(wert)
             combo.setCurrentIndex(max(0, i))
             combo.blockSignals(False)
-        e.typ.currentIndexChanged.connect(self._typ_gewaehlt)
+        e.geraet.currentIndexChanged.connect(self._geraet_gewaehlt)
+        e.interface.currentIndexChanged.connect(self._interface_gewaehlt)
         e.rom.currentIndexChanged.connect(self._rom_gewaehlt)
-        e.schnittstelle.currentIndexChanged.connect(self._schnittstelle_gewaehlt)
         e.tempo.currentIndexChanged.connect(self._tempo_gewaehlt)
         e.seite.currentIndexChanged.connect(self._seite_gewaehlt)
-        self.st_typ.setText(self.beschreibung.titel)
-        self.st_schnittstelle.setText(f"Schnittstelle: {dict(typen.SCHNITTSTELLEN)[self._schnittstelle_aktiv()]}")
+        self._papier_anbieten()
+        e.papier.currentIndexChanged.connect(self._papier_gewaehlt)
+        self.st_typ.zeige(self._titel())
+        self.setWindowTitle(f"Drucker {self._titel().split(' - ')[0]}")
+        self._verbindung_anzeigen()
         self._bedienfeld_neu()
 
     # ── Maschine ─────────────────────────────────────────────────────────────
 
     def _emulator_anlegen(self) -> K.K1520Emulator:
-        return K.K1520Emulator(machine=self.beschreibung.kern_maschine,
-                               drucker=typen.konfig_text(self._schnittstelle, self._rom, self.beschreibung,
-                                                         self._betriebsart, self._dil))
+        return K.K1520Emulator(machine="printer", geraet=self._geraet, interface=self._interface,
+                               drucker=typen.konfig_text(self.beschreibung, self._rom, self._betriebsart, self._dil))
 
-    def _schnittstelle_aktiv(self) -> str:
-        """Die Schnittstelle des Geraets: beim K6316 legt der Typ das Modul fest, am SD 1157 der Schalter."""
-        return self.beschreibung.schnittstelle_fest or self._schnittstelle
+    def _schnittstelle_name(self) -> str:
+        """Name der Schnittstelle im Kern (``IFSS``/``V.24``) - die der gewaehlten Interface-Kassette, die einzige im Reiter."""
+        return dict(typen.INTERFACES)[self._interface]
+
+    def _seriell_einstellung(self, daten: dict) -> dict:
+        """Gespeicherte Einstellung fuer die EINE Schnittstelle: die unter ihrem Namen, sonst die einer anderen (die
+        Leitung bleibt beim Wechsel IFSS <-> V.24 auf demselben Port)."""
+        if not isinstance(daten, dict) or not daten:
+            return {}
+        name = self._schnittstelle_name()
+        return {name: daten[name] if name in daten else next(iter(daten.values()))}
 
     def _formular_an_kern(self) -> None:
         """Formularlaenge an den Schalter des SD 1157 (BCH.5..4): die Firmware liest ihn beim Formularvorschub."""
         code = {4: 0, 6: 1, 8: 2, 12: 3}.get(self._formular_zoll, 3)
         self.emu.printer_switch_value(K.DRUCKER_SW_FORMULAR1, code)
 
-    def _neu_anlegen(self, beschreibung=None, rom=None, schnittstelle=None) -> None:
+    def _neu_anlegen(self, geraet=None, interface=None, rom=None) -> None:
         """Drucker mit anderen Anlageparametern neu bauen; Takt, Schnittstellen und Blatt ziehen mit."""
+        self._selbsttest_schritte = []           # gehoerte zum alten Kern
         online = self.emu.printer_switch_get(K.DRUCKER_SW_ONLINE) == 1
-        zustand = self.seriell.zustand_lesen()
+        zustand = self.seriell.zustand_lesen()             # nur die eine Schnittstelle (unter ihrem alten Namen)
         self.takt.stop()
         self.seriell.alles_beenden()
-        if beschreibung is not None and beschreibung is not self.beschreibung:
-            self._dil = beschreibung.dil_vorgabe   # die Schalter eines anderen Typs haben eine andere Bedeutung
-        self.beschreibung = beschreibung or self.beschreibung
+        if geraet is not None and geraet != self._geraet:
+            self._geraet = geraet
+            self._rom_wahl = ""                    # die Speicherkassette eines anderen Geraets passt nicht
+            interface = self._interface_waehlbar(geraet, interface or self._interface)
+        if interface is not None and interface != self._interface:
+            self._interface = interface
+            if rom is None:
+                self._rom_wahl = self._rom         # der gewaehlte Satz bleibt, wenn er an der neuen Kassette laeuft, sonst Vorgabe
         if rom:
-            self._rom_je_typ[self.beschreibung.schluessel] = rom
-        self._schnittstelle = schnittstelle or self._schnittstelle
+            self._rom_wahl = rom
+        alt_beschreibung = self.beschreibung
+        self.beschreibung = typen.beschreibung(self._geraet, self._interface)
+        if (self.beschreibung.geraet != alt_beschreibung.geraet
+                or self.beschreibung.dil_belegung is not alt_beschreibung.dil_belegung):
+            # Die Schalter eines anderen Geraets (oder einer Kassette mit anderer Schaltertabelle, K6311 V.24 gegen IFSS) haben
+            # eine andere Bedeutung; K6313/K6316 behalten ihre Stellung beim Wechsel der Kassette (gleiche Tabelle).
+            self._dil = self.beschreibung.dil_vorgabe
         alt, self.emu = self.emu, self._emulator_anlegen()
+        alt.audio_stop()
         del alt
+        self._ton_anwenden()
         self.emu.printer_switch(K.DRUCKER_SW_ONLINE, online)
         self.blatt.leeren()
         self.beleg.ansicht.blatt.leeren()
+        self.seriell.nur = {self._schnittstelle_name()}
         self.seriell.set_emulator(self.emu)
-        self.seriell.zustand_anwenden(zustand)
-        self.st_typ.setText(self.beschreibung.titel)
-        self.st_schnittstelle.setText(f"Schnittstelle: {dict(typen.SCHNITTSTELLEN)[self._schnittstelle_aktiv()]}")
+        self.seriell.zustand_anwenden(self._seriell_einstellung(zustand))
+        self.st_typ.zeige(self._titel())
+        self.setWindowTitle(f"Drucker {self._titel().split(' - ')[0]}")
+        self._verbindung_anzeigen()
         self._formular_an_kern()
+        self._papier_anbieten()
+        self._papier_an_blatt()
         self._bedienfeld_neu()
         self._netz_setzen(True, neu_starten=False)
         self.aktualisieren()
@@ -508,18 +593,35 @@ class PrinterWindow(QMainWindow):
             self.bedienfeld.schalter.connect(self._schalter)
             self.bedienfeld.netz.connect(self._netz_aus_bedienfeld)
             self.bedienfeld.neustart.connect(self._neustart)
-            self.dock_bedienfeld.setWidget(self.bedienfeld)
+            # In den Rollbereich des Kastens, nicht an seine Stelle (sonst rollte das Bedienfeld nach einem Geraetewechsel
+            # nicht mehr).  takeWidget zuerst: setWidget loeschte das alte selbst, deleteLater dann ein zweites Mal.
+            rolle = self.dock_bedienfeld.widget()
+            rolle.takeWidget()
+            rolle.setWidget(self.bedienfeld)
             alt.deleteLater()
+            QTimer.singleShot(0, self._kaesten_vorgabe)   # anderes Geraet, anderes Bedienfeld: Hoehen neu verteilen
+        if hasattr(self, "einst_dil") and self.einst_dil.beschreibung is not self.beschreibung:
+            alt, self.einst_dil = self.einst_dil, DilEinstellungen(self.beschreibung)
+            self.einst_dil.schalter.connect(self._schalter)
+            i = self.reiter.indexOf(alt)
+            aktuell = self.reiter.currentIndex()
+            self.reiter.removeTab(i)
+            self.reiter.insertTab(i, self.einst_dil, "DIL-Schalter")
+            self.reiter.setCurrentIndex(aktuell)
+            alt.deleteLater()
+        if hasattr(self, "einst_dil"):
+            # Typen ohne DIL-Schalter (SD 1157, K6311) zeigen den Reiter nicht
+            self.reiter.setTabVisible(self.reiter.indexOf(self.einst_dil),
+                                      bool(self.beschreibung.dil_belegung or self.beschreibung.dil_hinweis))
+            self.einst_dil.aktualisieren(self.emu)
         e = self.einst_drucker
-        e.rom_anbieten(typen.roms_fuer_typ(self._roms, self.beschreibung.schluessel), self._rom)
-        for w in (e.schnittstelle, e.schnittstelle_text):
-            w.setEnabled(self.beschreibung.hat_rom_wahl)
+        e.geraet.blockSignals(True)
+        e.geraet.setCurrentIndex(max(0, e.geraet.findData(self._geraet)))
+        e.geraet.blockSignals(False)
+        e.interface_anbieten(self._interfaces(self._geraet), self._interface, self._geraet == "sd1157")
+        e.rom_anbieten(typen.roms_fuer(self._roms, self._geraet, self._interface), self._rom, self._interface)
         if hasattr(self, "dock_beleg"):
             self.dock_beleg.setVisible(self.beschreibung.hat_vorsteck)
-        for n in ("online", "pv1", "pv2", "test"):
-            a = getattr(self, f"act_{n}", None)
-            if a is not None:
-                a.setEnabled(self.beschreibung.hat_online_schalter)
 
     def _frage(self, titel: str, text: str) -> bool:
         return QMessageBox.question(self, titel, text, QMessageBox.Yes | QMessageBox.No,
@@ -528,58 +630,112 @@ class PrinterWindow(QMainWindow):
     _NEUANLAGE = ("Der Drucker wird dafür neu angelegt.  Das Blatt wird dabei geleert; "
                   "speichern Sie es vorher ggf. als PDF.\n\nFortfahren?")
 
-    def _typ_gewaehlt(self, index: int) -> None:
+    def _geraet_gewaehlt(self, index: int) -> None:
         e = self.einst_drucker
-        schluessel = e.typ.itemData(index)
+        schluessel = e.geraet.itemData(index)
         grund = e.sperrgrund(schluessel)
-        if grund or schluessel == self.beschreibung.schluessel:
-            e.typ.blockSignals(True)
-            e.typ.setCurrentIndex(max(0, e.typ.findData(self.beschreibung.schluessel)))
-            e.typ.blockSignals(False)
+        if grund or schluessel == self._geraet:
+            e.geraet.blockSignals(True)
+            e.geraet.setCurrentIndex(max(0, e.geraet.findData(self._geraet)))
+            e.geraet.blockSignals(False)
             return
-        if self._frage("Druckertyp wechseln", self._NEUANLAGE):
-            self._neu_anlegen(beschreibung=typen.typ(schluessel))
+        if self._frage("Grundgerät wechseln", self._NEUANLAGE):
+            self._neu_anlegen(geraet=schluessel)
         else:
-            e.typ.blockSignals(True)
-            e.typ.setCurrentIndex(max(0, e.typ.findData(self.beschreibung.schluessel)))
-            e.typ.blockSignals(False)
+            e.geraet.blockSignals(True)
+            e.geraet.setCurrentIndex(max(0, e.geraet.findData(self._geraet)))
+            e.geraet.blockSignals(False)
+
+    def _interface_gewaehlt(self, _=None) -> None:
+        e = self.einst_drucker
+        neu = e.interface.currentData()
+        if self._laden or neu == self._interface:
+            return
+        if self._frage("Interface-Kassette wechseln", self._NEUANLAGE):
+            self._neu_anlegen(interface=neu)
+        else:
+            e.interface.blockSignals(True)
+            e.interface.setCurrentIndex(max(0, e.interface.findData(self._interface)))
+            e.interface.blockSignals(False)
 
     def _rom_gewaehlt(self, _=None) -> None:
         e = self.einst_drucker
         neu = e.rom.currentData()
         if self._laden or neu == self._rom:
             return
-        if self._frage("ROM-Fassung wechseln", self._NEUANLAGE):
+        if self._frage("Speicherkassette wechseln", self._NEUANLAGE):
             self._neu_anlegen(rom=neu)
         else:
             e.rom.blockSignals(True)
             e.rom.setCurrentIndex(max(0, e.rom.findData(self._rom)))
             e.rom.blockSignals(False)
 
-    def _schnittstelle_gewaehlt(self, _=None) -> None:
-        e = self.einst_drucker
-        neu = e.schnittstelle.currentData()
-        if self._laden or neu == self._schnittstelle:
-            return
-        if self._frage("Schnittstelle wechseln", self._NEUANLAGE):
-            self._neu_anlegen(schnittstelle=neu)
-        else:
-            e.schnittstelle.blockSignals(True)
-            e.schnittstelle.setCurrentIndex(max(0, e.schnittstelle.findData(self._schnittstelle)))
-            e.schnittstelle.blockSignals(False)
-
     def _tempo_gewaehlt(self, _=None) -> None:
         self._tempo = float(self.einst_drucker.tempo.currentData())
         self.takt.set_tempo(self.beschreibung.nenntakt_hz, self._tempo)
+        self._ton_anwenden()
+
+    def _ton_aktion(self, an: bool) -> None:
+        self._ton = bool(an)
+        self._ton_anwenden()
+
+    def _ton_anwenden(self) -> None:
+        """Summer (Entwurf 49 §17): die Tonstrecke der Maschine hoerbar, wenn gewuenscht und ein Tempo gewaehlt ist (bei
+        'unbegrenzt' gibt es keine Wirtszeit, an der ein Ton haengen koennte).  Der Kern rechnet nur, solange jemand zuhoert."""
+        if self.emu is None or not hasattr(self, "act_ton"):
+            return
+        if self._ton and self._tempo > 0:
+            if self.emu.audio_status() == "aus" and not self.emu.audio_start():
+                self.statusBar().showMessage(f"Summer nicht hörbar: {self.emu.audio_fehler()}", 8000)
+            self.emu.audio_tempo(self._tempo)
+        else:
+            self.emu.audio_stop()
 
     def _seite_gewaehlt(self, _=None) -> None:
         self._formular_zoll = int(self.einst_drucker.seite.currentData())
-        self.blatt.set_formular_zeilen(self._formular_zeilen())
         self._formular_an_kern()
 
-    def _formular_zeilen(self) -> int:
-        ydpi = (self.emu.printer_geometry() or (200, 144, 1))[1]
-        return int(round(self._formular_zoll * ydpi))
+    # ── Papier ───────────────────────────────────────────────────────────────
+
+    @property
+    def papier(self) -> typen.Papier:
+        return typen.geraet(self._geraet).papier
+
+    def papierformat(self) -> typen.Papierformat:
+        """Das eingelegte Format (ein am Geraet nicht moegliches wird zur Vorgabe des Geraets)."""
+        return self.papier.format(self._papier_wahl)
+
+    def _papier_anbieten(self) -> None:
+        """Auswahl *Papier* (nur die Formate des Geraets) und *Formularlaenge* (nur SD 1157) zum aktuellen Grundgeraet."""
+        e = self.einst_drucker
+        e.papier.blockSignals(True)
+        e.papier.clear()
+        for s in self.papier.formate:
+            fmt = typen.PAPIERFORMATE[s]
+            e.papier.addItem(f"{fmt.text} ({fmt.breite_mm:g} × {fmt.hoehe_mm:g} mm)", s)
+        e.papier.setCurrentIndex(max(0, e.papier.findData(self.papierformat().schluessel)))
+        e.papier.setEnabled(len(self.papier.formate) > 1)
+        e.papier.blockSignals(False)
+        sd = self._geraet == "sd1157"
+        for w in (e.seite_label, e.seite):
+            w.setVisible(sd)
+
+    def _papier_gewaehlt(self, _=None) -> None:
+        self._papier_wahl = str(self.einst_drucker.papier.currentData())
+        self._papier_an_blatt()
+
+    def _papier_an_blatt(self) -> None:
+        """Breite, linke Kante und Seitenhoehe des Papiers an die Blattansicht (in Blattpixeln/-zeilen des Kerns)."""
+        xdpi, ydpi = (self.emu.printer_geometry() or (200, 144, 1))[:2]
+        fmt = self.papierformat()
+        self.blatt.set_papier(self.papier.x0_zoll * xdpi, fmt.breite_zoll * xdpi)
+        self.blatt.set_formular_zeilen(int(round(fmt.hoehe_zoll * ydpi)))
+
+    def _endlos_aktion(self, an: bool) -> None:
+        self.blatt.set_endlos(an)
+
+    def _leselinien_aktion(self, an: bool) -> None:
+        self.blatt.set_leselinien(an)
 
     # ── Netz, Neustart, Bedienung ────────────────────────────────────────────
 
@@ -591,6 +747,8 @@ class PrinterWindow(QMainWindow):
             a.setChecked(w)
             a.blockSignals(False)
         self.act_power.setText("&Netz aus" if an else "&Netz ein")
+        if not an:
+            self._selbsttest_abbrechen()
         self.bedienfeld.set_netz(an)
         if an:
             if neu_starten:
@@ -614,8 +772,18 @@ class PrinterWindow(QMainWindow):
         if self._netz:
             self.emu.printer_key(kern_id, gedrueckt)
 
+    def _dil_vorgabe_stellen(self) -> None:
+        """DIL-Schalter auf die Vorgabe der Beschreibung (je Schalter wie von Hand: Kern und ``_dil``)."""
+        b = self.beschreibung
+        for i in range(b.dil_anzahl):
+            self._schalter(b.dil_basis + i, bool(b.dil_vorgabe >> i & 1))
+        if hasattr(self, "einst_dil") and self.emu is not None:
+            self.einst_dil.aktualisieren(self.emu)
+
     def _schalter(self, kern_id: int, an) -> None:
-        if not self._netz:
+        b = self.beschreibung
+        ist_dil = b.dil_basis <= kern_id < b.dil_basis + b.dil_anzahl
+        if not self._netz and not ist_dil:      # DIL-Schalter stellt man am Geraet gerade bei ausgeschaltetem Netz um
             return
         if kern_id == K.DRUCKER_SW_BETRIEBSART:
             self.emu.printer_switch_value(kern_id, int(an))
@@ -623,41 +791,61 @@ class PrinterWindow(QMainWindow):
             return
         an = bool(an)
         self.emu.printer_switch(kern_id, an)
-        if self.beschreibung.dil_basis <= kern_id < self.beschreibung.dil_basis + self.beschreibung.dil_anzahl:
-            bit = 1 << (kern_id - self.beschreibung.dil_basis)
+        if ist_dil:
+            bit = 1 << (kern_id - b.dil_basis)
             self._dil = (self._dil | bit) if an else (self._dil & ~bit)
-        if kern_id == K.DRUCKER_SW_ONLINE:
-            self._online_spiegeln(an)
 
-    def _online_spiegeln(self, an: bool) -> None:
-        self.act_online.blockSignals(True)
-        self.act_online.setChecked(an)
-        self.act_online.blockSignals(False)
+    # ── Selbsttest: die Tastengriffe des Geraets als Ablauf in Maschinenzeit ─
 
-    def _online_aktion(self, an: bool) -> None:
-        if not self._netz:
-            return
-        self.emu.printer_switch(K.DRUCKER_SW_ONLINE, an)
-        self.bedienfeld.aktualisieren(self.emu)
+    def _selbsttest_starten(self) -> None:
+        """*Drucker ▸ Selbsttest*: loest den Selbsttest so aus, wie es am Geraet mit den Tasten geht.
 
-    def _tippen(self, taste: int) -> None:
-        if not self._netz:
-            return
-        self.emu.printer_key(taste, True)
+        Mit der Maus kann man keine Taste beim Einschalten halten; der Ablauf tut es.  Wartezeiten zaehlen in
+        Maschinentakten (``gelaufene_takte``), nicht in Wirtszeit - bei jedem Tempo und im Test (``lauf``) gleich.
+        Schritte: (frühestens nach Takten, spätestens nach Takten, Funktion, vorzeitig sobald gedruckt wird).
+        """
+        b, t = self.beschreibung, self.beschreibung.nenntakt_hz
+        taste = lambda k, an: (lambda: self.emu.printer_key(k, an))           # noqa: E731
+        self._selbsttest_abbrechen()
+        if b.selbsttest == "einschalten":
+            for k in b.selbsttest_tasten:
+                self.emu.printer_key(k, True)
+            self._netz_setzen(True)                                          # /RESET mit gehaltener Taste
+            self._selbsttest_schritte = [
+                (2 * t, 40 * t, lambda: [self.emu.printer_key(k, False) for k in b.selbsttest_tasten], True)]
+        elif b.selbsttest == "offline_taste":
+            aus, test = b.selbsttest_tasten
+            schritte = []
+            if self.emu.printer_lamp(K.DRUCKER_LAMPE_ONLINE) == 1:          # erst OFF LINE schalten
+                self.emu.printer_key(aus, True)
+                schritte += [(t // 4, t // 4, taste(aus, False), False)]
+            # nach dem Loslassen von ON/OFF LINE eine halbe Sekunde Ruhe: frueher gedrueckt nimmt die Firmware TEST nicht an
+            schritte += [(t // 2, t // 2, taste(test, True), False), (t // 2, t // 2, taste(test, False), False)]
+            self._selbsttest_schritte = schritte
+        else:                                                                # SD 1157: offline einschalten, dann TEST
+            self.emu.printer_switch(K.DRUCKER_SW_ONLINE, False)
+            self._netz_setzen(True)
+            self._selbsttest_schritte = [(2 * t, 2 * t, taste(K.DRUCKER_TASTE_TEST, True), False),
+                                         (t, 4 * t, taste(K.DRUCKER_TASTE_TEST, False), True)]
+        self._selbsttest_marke = (self.emu.gelaufene_takte(), self.emu.printer_sheet_version())
+        self.statusBar().showMessage("Selbsttest wird ausgelöst …", 5000)
 
-        def los():
-            if self.emu is not None:
-                self.emu.printer_key(taste, False)
-        QTimer.singleShot(TIPP_MS[taste], los)
+    def _selbsttest_weiter(self) -> None:
+        takte0, version0 = self._selbsttest_marke
+        vergangen = self.emu.gelaufene_takte() - takte0
+        mindest, hoechst, tun, bei_druck = self._selbsttest_schritte[0]
+        gedruckt = bei_druck and self.emu.printer_sheet_version() != version0
+        if vergangen >= hoechst or (vergangen >= mindest and gedruckt):
+            self._selbsttest_schritte.pop(0)
+            tun()
+            self._selbsttest_marke = (self.emu.gelaufene_takte(), self.emu.printer_sheet_version())
 
-    def _pv1_tippen(self) -> None:
-        self._tippen(K.DRUCKER_TASTE_PV1)
-
-    def _pv2_tippen(self) -> None:
-        self._tippen(K.DRUCKER_TASTE_PV2)
-
-    def _test_tippen(self) -> None:
-        self._tippen(K.DRUCKER_TASTE_TEST)
+    def _selbsttest_abbrechen(self) -> None:
+        """Einen laufenden Ablauf beenden; gehaltene Tasten loslassen (Typwechsel, Netz aus, neuer Selbsttest)."""
+        if self._selbsttest_schritte:
+            for k in (*self.beschreibung.selbsttest_tasten, K.DRUCKER_TASTE_TEST):
+                self.emu.printer_key(k, False)
+        self._selbsttest_schritte = []
 
     def _blatt_leeren(self) -> None:
         self.emu.printer_sheet_clear()
@@ -695,34 +883,57 @@ class PrinterWindow(QMainWindow):
             return
         self.blatt.aktualisieren(self.emu)
         self.bedienfeld.aktualisieren(self.emu)
+        self.einst_dil.aktualisieren(self.emu)
+        if self._selbsttest_schritte:
+            self._selbsttest_weiter()
         if self.beschreibung.hat_vorsteck:
             self.beleg.aktualisieren(self.emu)
-        self._online_spiegeln(self.emu.printer_switch_get(K.DRUCKER_SW_ONLINE) == 1)
-        self.act_online.setEnabled(self._netz and self.beschreibung.hat_online_schalter)
         if not self._netz:
             zustand = "Netz aus"
         else:
             zustand = "online" if self.emu.printer_lamp(K.DRUCKER_LAMPE_ONLINE) == 1 else "offline"
             if self.emu.printer_lamp(K.DRUCKER_LAMPE_FEHLER) == 1:
                 zustand += " - FEHLER"
-        self.st_zustand.setText(zustand)
+        self.st_zustand.zeige(zustand)
+        self._komm_anzeigen()
         groesse = self.emu.printer_sheet_size()
         if groesse is not None:
             x, y = self.blatt.raster()
-            info = (f"{groesse[0]} × {groesse[1]} Punkte ({groesse[0] / x:.1f} × {groesse[1] / y:.1f} Zoll), "
-                    f"Raster {x} × {y} je Zoll")
-            if info != self.einst_drucker.info.text():
-                self.einst_drucker.info.setText(info)
+            self.st_blatt.zeige(f"Blatt {groesse[0] / x:.1f} × {groesse[1] / y:.1f} Zoll",
+                                f"Bedrucktes Blatt: {groesse[0]} × {groesse[1]} Punkte, Raster {x} × {y} je Zoll")
 
-    def _kopf_anzeigen(self, x: int, y: int, lauf: int) -> None:
-        xdpi = self.blatt.raster()[0]
-        zoll = x / float(xdpi)
-        self.st_kopf.setText(f"Kopf x = {zoll:.2f} Zoll (Spalte {int(zoll * 10) + 1} bei 10 cpi)"
-                             f"{'  - fährt' if lauf else ''}")
+    def _komm_text(self) -> str:
+        """Schnittstellenwerte fuer die Statuszeile: Baudrate und Format so, wie die Firmware die SIO programmiert hat (die
+        Firmware liest dafuer die DIL-Schalter beim Netz-Ein), dazu das Protokoll nach den DIL-Schaltern."""
+        block = next(iter(self.seriell.bloecke()), None) if hasattr(self, "seriell") else None
+        st = block._status if block is not None else None
+        teile = []
+        if st is not None and st.format_gueltig and st.baud_nenn:
+            par = "NOEMS"[st.paritaet] if 0 <= st.paritaet <= 4 else "?"
+            stopp = {2: "1", 3: "1.5", 4: "2"}.get(st.stopp_halbe, "?")
+            teile.append(f"{st.baud_nenn} {st.daten}{par}{stopp}")
+        p = typen.protokoll(self.beschreibung, self._dil)
+        if p:
+            teile.append(p)
+        return " ".join(teile)
+
+    def _komm_anzeigen(self) -> None:
+        if hasattr(self, "st_komm"):
+            self.st_komm.zeige(self._komm_text(), "Schnittstelle: Baudrate und Format, wie die Firmware die SIO eingestellt hat "
+                                                  "(aus den DIL-Schaltern beim Netz-Ein), und die Flusssteuerung nach den DIL-Schaltern.")
 
     def _seriell_status(self, server: str, server_tipp: str, verbindung: str, verbindung_tipp: str) -> None:
-        self.st_server.zeige(server, server_tipp)
-        self.st_verbindung.zeige(verbindung, verbindung_tipp)
+        self._verbindung_anzeigen(server, "\n".join(t for t in (server_tipp, verbindung_tipp) if t))
+
+    def _verbindung_anzeigen(self, server: str = "", tipp: str = "") -> None:
+        """Statuszeile: die EINE Schnittstelle, immer mit "verbunden" oder "nicht verbunden" (Datei zaehlt als verbunden)."""
+        if not hasattr(self, "st_verbindung"):
+            return
+        block = next(iter(self.seriell.bloecke()), None) if hasattr(self, "seriell") else None
+        st = block._status if block is not None else None
+        verbunden = st is not None and st.zustand == K.SER_VERBUNDEN
+        tipp = "\n".join(t for t in (server, tipp) if t) or "Keine Verbindung - Einstellungen im Reiter Schnittstellen."
+        self.st_verbindung.zeige(f"{self._schnittstelle_name()}: {'verbunden' if verbunden else 'nicht verbunden'}", tipp)
 
     def _lauffehler(self, text: str) -> None:
         self.statusBar().showMessage(f"Lauf angehalten: {text}", 10000)
@@ -731,21 +942,60 @@ class PrinterWindow(QMainWindow):
 
     def _pdf_speichern(self, pfad: Optional[str] = None) -> bool:
         if pfad is None:
-            pfad, _ = QFileDialog.getSaveFileName(self, "Blatt als PDF speichern", "blatt.pdf", "PDF (*.pdf)")
+            vorschlag = str(Path(self._pdf_startordner()) / "blatt.pdf")
+            pfad, _ = QFileDialog.getSaveFileName(self, "Blatt als PDF speichern", vorschlag, "PDF (*.pdf)")
         if not pfad:
             return False
         if not pfad.lower().endswith(".pdf"):
             pfad += ".pdf"
-        n = ausgabe.pdf_speichern(pfad, self.blatt.kopie(), self._formular_zoll)
+        self._pdf_ordner = str(Path(pfad).resolve().parent)
+        kopie = self._kopie_mit_text()
+        n = ausgabe.pdf_speichern(pfad, kopie, self.papier, self.papierformat().schluessel, self.blatt.leselinien())
         self.statusBar().showMessage(f"{n} Punkte nach {pfad} geschrieben", 8000)
         return True
 
+    def _kopie_mit_text(self):
+        """Blatt samt Textschicht (Entwurf 49 §16) - fuer PDF und Zwischenablage."""
+        kopie = self.blatt.kopie()
+        kopie.text = self.emu.printer_text() if self.emu is not None else []
+        kopie.text_luecken = self._geraet == "sd1157"   # liest die Zelle des Leerzeichens nicht immer (Merkposten 52)
+        return kopie
+
+    def _text_kopieren(self) -> str:
+        text = ausgabe.blatt_text(self._kopie_mit_text())
+        QApplication.clipboard().setText(text)
+        n = text.count("\n")
+        self.statusBar().showMessage(f"{n} Zeilen Text in die Zwischenablage kopiert" if n
+                                     else "Das Blatt enthält keinen Text", 8000)
+        return text
+
+    def _pdf_startordner(self) -> str:
+        """Ordner des Speicherdialogs: der zuletzt benutzte, sonst der Arbeitsordner des Anwenders
+        (``~/Dokumente/K1520emu``, wie Disketten und DiskTool-Dateien) - nie das Programmverzeichnis."""
+        if self._pdf_ordner and Path(self._pdf_ordner).is_dir():
+            return self._pdf_ordner
+        daten = paths.user_data_dir()
+        if daten.is_dir():
+            return str(daten)
+        docs = paths.documents_dir()
+        return str(docs if docs is not None and docs.is_dir() else Path.home())
+
     def _drucken(self) -> bool:
         printer = QPrinter(QPrinter.HighResolution)
+        kopie, fmt = self.blatt.kopie(), self.papierformat().schluessel
+        ausgabe.seite_einrichten(printer, self.papier, fmt)      # eingelegtes Format statt der Systemvorgabe (oft US Letter)
         dlg = self._druckdialog(printer, self)
-        if dlg.exec() != QPrintDialog.Accepted:
-            return False
-        n = ausgabe.drucken(printer, self.blatt.kopie(), self._formular_zoll)
+        try:
+            if dlg.exec() != QPrintDialog.Accepted:
+                return False
+            n = ausgabe.drucken(printer, kopie, self.papier, fmt, self.blatt.leselinien())
+        finally:
+            # Windows: der QPrinter haelt eine Ausgabedatei (Druck in PDF) bis zu SEINEM Ende offen, painter.end() reicht
+            # nicht (WinError 32, CI 2026-12-21).  Dialog (ein Kind des Fensters, haelt den Drucker) und Drucker freigeben.
+            if isinstance(dlg, QObject) and shiboken6.isValid(dlg):
+                shiboken6.delete(dlg)
+            del dlg
+            shiboken6.delete(printer)
         self.statusBar().showMessage(f"{n} Punkte gedruckt", 8000)
         return True
 
@@ -766,24 +1016,64 @@ class PrinterWindow(QMainWindow):
         except Exception as e:                                   # noqa: BLE001
             lib = f"nicht geladen ({e})"
         QMessageBox.about(self, "Über K1520 Printer",
-                          f"<h3>K1520 Printer</h3><p>Hardware-Emulator der Nadeldrucker der K1520-Familie: "
+                          f"<h3>K1520 Printer</h3><p>Hardware-Emulator der Nadeldrucker aus den Produktlinien K631x und SD 1157: "
                           f"die Original-Firmware läuft, das Blatt entsteht Punkt für Punkt.</p>"
                           f"<p>Version: {_version.fassung()}<br>Kern: {lib}</p>")
 
     # ── Konfiguration, Schliessen ────────────────────────────────────────────
 
+    def _standard_zuruecksetzen(self, fragen: bool = True) -> None:
+        """*Datei ▸ Standard zurücksetzen*: Fenster, Kästen, Ansicht, Tempo, Seitenlänge und DIL-Schalter wie nach der Installation
+        (V.24: 9600 Baud 8N1 DTR, Festlegung des Anwenders 2026-12-21).  Die DIL-Schalter stellt der Kern ohne Neuanlage um; die
+        Firmware liest sie beim naechsten Netz-Ein - wie am Geraet.
+
+        Grundgeraet, Interface-Kassette, Speicherkassette und Schnittstellen bleiben: sie zu aendern legte den Drucker neu an und
+        leerte das Blatt.  Die gespeicherte Konfiguration wird sofort überschrieben - deshalb die Rückfrage.
+        """
+        if fragen and not self._frage(
+                "Standard zurücksetzen",
+                "Fenstergröße, Kästen, Ansicht (Einpassen, Folgen), Tempo, Seitenlänge und DIL-Schalter auf die Auslieferung "
+                "zurücksetzen?\n\nDie gespeicherte Konfiguration wird dabei überschrieben.  Die DIL-Schalter wirken ab dem nächsten "
+                "Netz-Ein.  Grundgerät, Interface-Kassette, Speicherkassette und Schnittstellen bleiben, das Blatt bleibt."):
+            return
+        vorgabe = konfig.standard()
+        allg, dr, w = (vorgabe.get(k, {}) or {} for k in ("general", "printer", "window"))
+        self.restoreState(self._standard_kaesten, self.KAESTEN_STAND)
+        QTimer.singleShot(0, self._kaesten_vorgabe)
+        for d in (self.dock_einstellungen, self.dock_bedienfeld):
+            d.setVisible(True)
+            d.setFloating(False)
+        self.dock_beleg.setVisible(self.beschreibung.hat_vorsteck)
+        if self.isMaximized() or self.isFullScreen():
+            self.showNormal()
+        self.resize(int(w.get("width", self.DEFAULT_WIDTH)), int(w.get("height", self.DEFAULT_HEIGHT)))
+        e = self.einst_drucker
+        e.tempo.setCurrentIndex(max(0, e.tempo.findData(konfig.tempo_waehlbar(allg.get("speed", 1.0)))))
+        e.seite.setCurrentIndex(max(0, e.seite.findData(konfig.zoll_waehlbar(dr.get("formular_zoll", 12)))))
+        self.act_einpassen.setChecked(bool(dr.get("einpassen", True)))
+        self.act_folgen.setChecked(bool(dr.get("folgen", True)))
+        self.act_endlos.setChecked(bool(dr.get("endlos", True)))
+        self.act_leselinien.setChecked(bool(dr.get("leselinien", False)))
+        self.act_ton.setChecked(bool(dr.get("ton", True)))
+        self._dil_vorgabe_stellen()
+        try:
+            konfig.speichern(self.konfig_lesen(), self._konfig_pfad)
+        except Exception as ex:                                  # noqa: BLE001
+            self.statusBar().showMessage(f"Konfiguration nicht gespeichert: {ex}", 8000)
+
     def konfig_lesen(self) -> dict:
         return {
-            "general": {"model": self.beschreibung.schluessel, "speed": self._tempo},
-            "printer": {"rom": {**self._rom_je_typ, self.beschreibung.schluessel: self._rom},
-                        "schnittstelle": self._schnittstelle,
-                        "betriebsart": self._betriebsart, "dil": self._dil,
+            "general": {"geraet": self._geraet, "interface": self._interface, "rom": self._rom, "speed": self._tempo},
+            "printer": {"betriebsart": self._betriebsart, "dil": self._dil,
                         "online": self.emu.printer_switch_get(K.DRUCKER_SW_ONLINE) == 1,
                         "formular_zoll": self._formular_zoll, "zoom": round(self.blatt.zoom(), 4),
-                        "einpassen": self.blatt.einpassen(), "folgen": self.blatt.folgen()},
+                        "einpassen": self.blatt.einpassen(), "folgen": self.blatt.folgen(),
+                        "papier": self.papierformat().schluessel, "endlos": self.blatt.endlos(),
+                        "leselinien": self.blatt.leselinien(), "ton": self._ton,
+                        "pdf_ordner": self._pdf_ordner},
             "schnittstellen": self.seriell.zustand_lesen(),
             "window": {"width": self.width(), "height": self.height(),
-                       "dock_state": base64.b64encode(bytes(self.saveState())).decode("ascii")},
+                       "dock_state": base64.b64encode(bytes(self.saveState(self.KAESTEN_STAND))).decode("ascii")},
         }
 
     def closeEvent(self, ev) -> None:
@@ -793,4 +1083,6 @@ class PrinterWindow(QMainWindow):
             print(f"[config] nicht gespeichert: {e}")
         self.takt.beenden()
         self.seriell.beenden()
+        if self.emu is not None:
+            self.emu.audio_stop()
         super().closeEvent(ev)

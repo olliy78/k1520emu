@@ -704,8 +704,18 @@ Z80CTC::DebugState Z80CTC::debugState() const {
 void Z80CTC::serialize(std::vector<uint8_t>& out) const {
     sichtbar();
     static_assert(std::is_trivially_copyable_v<Channel>, "Channel must be POD");
-    const uint8_t* chp = reinterpret_cast<const uint8_t*>(&ch_[0]);
-    out.insert(out.end(), chp, chp + sizeof(ch_));
+    // Feldweise in eine genullte Kopie: die Fuellbytes der Struktur haetten sonst zufaelligen Inhalt (unter MSVC sichtbar,
+    // CtcSprung.* auf Windows rot, 2026-12-21) - ein Save-State desselben Zustands soll bytegleich sein.  Das Layout in der
+    // Datei bleibt das von memcpy (deserialize liest es unveraendert).
+    for (const Channel& c : ch_) {
+        Channel k;
+        std::memset(static_cast<void*>(&k), 0, sizeof k);
+        k.control = c.control; k.timeConst = c.timeConst; k.counter = c.counter; k.prescaleCnt = c.prescaleCnt;
+        k.awaiting_tc = c.awaiting_tc; k.running = c.running; k.zcto_active = c.zcto_active;
+        k.int_pending = c.int_pending; k.ius = c.ius; k.iei = c.iei;
+        const uint8_t* p = reinterpret_cast<const uint8_t*>(&k);
+        out.insert(out.end(), p, p + sizeof k);
+    }
     out.push_back(vec_base_);
     out.push_back(iei_ ? 1 : 0);
 }

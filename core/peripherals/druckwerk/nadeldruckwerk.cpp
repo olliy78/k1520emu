@@ -5,6 +5,9 @@
  */
 
 #include "core/peripherals/druckwerk/nadeldruckwerk.h"
+
+#include <algorithm>
+#include <iterator>
 #include <utility>
 
 Nadeldruckwerk::Nadeldruckwerk(const NadeldruckParameter& p, std::unique_ptr<Wagen> wagen,
@@ -24,6 +27,7 @@ void Nadeldruckwerk::netzEin(int wagen_pos)
     wagen_->netzEin(wagen_pos);
     for (auto& pw : papier_) pw.netzEin();
     for (auto& b : blatt_) b->leeren();
+    text_.leeren();   // gehoert zum Blatt
     kopf_.zaehlerLoeschen();
     for (int i = 0; i < bahnen(); ++i) blattStrecken(i);
 }
@@ -53,11 +57,21 @@ bool Nadeldruckwerk::takt(int ticks)
 
 int Nadeldruckwerk::feuere(uint16_t muster, bool kopf_anliegend)
 {
-    return kopf_.feuerePixel(muster, wagen_->positionPixel(p_.x_je_takt), papierY(0), wagen_->richtung(), kopf_anliegend, *blatt_[0]);
+    const int x = wagen_->positionPixel(p_.x_je_takt), y = papierY(0), r = wagen_->richtung();
+    const int n = kopf_.feuerePixel(muster, x, y, r, kopf_anliegend, *blatt_[0]);
+    if (n > 0 && text_.aktiv()) {
+        // Rechteck der ganzen Nadelreihe an dieser Stelle (wie in Nadelkopf::feuerePixel gelandet)
+        const int x0 = x + (r < 0 ? p_.versatz_rueck : p_.versatz_vor) - p_.punkt_breite / 2;
+        const int dx = *std::max_element(std::begin(p_.nadel_x), std::end(p_.nadel_x));
+        const int y0 = y + p_.nadel1_y;
+        text_.anschlag(x0, y0, x0 + dx + p_.punkt_breite, y0 + Nadelkopf::NADELN * p_.nadel_teilung_y, r);
+    }
+    return n;
 }
 
 void Nadeldruckwerk::blattLeeren()
 {
     for (auto& b : blatt_) b->leeren();
     for (int i = 0; i < bahnen(); ++i) blattStrecken(i);
+    text_.leeren();
 }

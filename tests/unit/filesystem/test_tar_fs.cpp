@@ -576,6 +576,12 @@ struct TarZeile { std::string perm, name; uint64_t size = 0; };
 /// `tar -tvf` des Systems (Gegenprobe).  Harte Links ('h…') und Verzeichnisse werden ausgelassen.
 std::vector<TarZeile> systemTar(const std::string& tarDatei, bool& laeuft) {
     std::vector<TarZeile> r;
+#ifdef _WIN32
+    // Die Gegenprobe braucht eine POSIX-Shell (LC_ALL, /dev/null) und popen: unter Windows nicht verfuegbar, wie ohne tar.
+    (void)tarDatei;
+    laeuft = false;
+    return r;
+#else
     const std::string cmd = "LC_ALL=C tar -tvf '" + tarDatei + "' 2>/dev/null";
     FILE* pipe = popen(cmd.c_str(), "r");
     laeuft = pipe != nullptr;
@@ -595,6 +601,7 @@ std::vector<TarZeile> systemTar(const std::string& tarDatei, bool& laeuft) {
     }
     pclose(pipe);
     return r;
+#endif
 }
 
 std::vector<std::string> cqms(const std::string& dir, const std::vector<std::string>& namen) {
