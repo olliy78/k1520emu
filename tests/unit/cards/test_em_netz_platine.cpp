@@ -27,12 +27,12 @@ TEST(EmNetzPlatine, AlleVariantenKommenOhneKonfliktZurRuhe) {
             ASSERT_TRUE(p.netz.beruhige()) << p.netz.schwingtBei();
             EXPECT_EQ(p.netz.anzahlKonflikte(), 0);
             EXPECT_EQ(p.pegel("X1", "A29"), Pegel::H) << "+5 V";
-            // JP109: X2 A17 ist gerade mit /MDI, gekreuzt mit /MDO verbunden
+            // JP109: X2 A17 ist gerade mit /MDI, gekreuzt mit /MDO verbunden (/MDI: KCTL Pin 14 seit dem Pintausch der Platine)
             const int a17 = p.netzVon("X2", "A17"), c17 = p.netzVon("X2", "C17");
             ASSERT_GE(a17, 0);
             ASSERT_GE(c17, 0);
-            EXPECT_EQ(a17 == p.netzVon("U102", "23"), !gekreuzt);
-            EXPECT_EQ(c17 == p.netzVon("U102", "23"), gekreuzt);
+            EXPECT_EQ(a17 == p.netzVon("U102", "14"), !gekreuzt);
+            EXPECT_EQ(c17 == p.netzVon("U102", "14"), gekreuzt);
         }
     }
 }
