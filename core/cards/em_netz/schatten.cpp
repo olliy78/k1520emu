@@ -1,6 +1,7 @@
 #include "schatten.h"
 
 #include <cstdio>
+#include <iterator>
 #include <cstring>
 #include <sstream>
 
@@ -20,7 +21,8 @@ std::string Befunde::bericht() const {
     std::ostringstream s;
     s << "Netzschatten: zyklen=" << zyklen << " abweichungen=" << abweichungen << " konflikte=" << konflikte
       << " schwingt=" << schwingt << "\n";
-    if (!abgebrochen.empty()) s << "  abgebrochen: " << abgebrochen << "\n";
+    if (!abgebrochen.empty()) s << "  abgebrochen: " << abgebrochen << " (danach nicht verglichen: " << danach << " Zyklen)\n";
+    if (fenster) s << "  ohne Datenvergleich: " << fenster << " Lesezyklen im Tabellenfenster an einer Karte ohne Mapper\n";
     for (const auto& [ort, n] : unbestimmt)
         s << "  unbestimmt " << ort << ": " << n << " (erstes: " << erstesUnbestimmt.at(ort) << ")\n";
     for (const auto& m : meldungen) s << m << "\n";
@@ -217,21 +219,22 @@ void Schatten::angleichen() {
 void Schatten::pegelVergleich() {
     a_.iei(em_.pio().debugState().iei);          // die Kette stellt IEI auch ohne Meldung (Ruecksetzen)
     angleichen();
-    const auto soll = [&](const char* name, const char* ref, const char* pin, bool low) {
-        const Pegel ist = a_.pegel(ref, pin);
-        const Pegel s = emnetz::pegel(!low);
-        if (ist != s && !(ist == Pegel::U && !low))
-            abweichung(std::string(name) + ": EM " + zeichen(s) + ", Netz " + zeichen(ist));
-    };
-    soll("/INT", "X1", "C23", em_.pio().hasInterrupt());
-    soll("/IEO", "X1", "A10", em_.getIEO());             // am Bus negiert
-    soll("/VI", "U401", "12", em_.viPending());
-    soll("/NVI", "U401", "13", em_.nviLine());
-    soll("/SEGT", "U401", "14", em_.segtPending());
-    soll("/RESET16", "U401", "16", em_.reset16());
-    soll("/STOP", "U401", "7", em_.stop16());
-    soll("/BUSREQ", "U401", "27", em_.busRq16());
-    soll("/MI", "U401", "8", em_.trq8());
+    // Laeuft nach jedem Zyklus: Pins nur einmal nachschlagen, danach gelten die Netznummern.
+    static constexpr struct { const char *name, *ref, *pin; } kPegel[] = {
+        {"/INT", "X1", "C23"}, {"/IEO", "X1", "A10"},      // am Bus negiert
+        {"/VI", "U401", "12"}, {"/NVI", "U401", "13"}, {"/SEGT", "U401", "14"}, {"/RESET16", "U401", "16"},
+        {"/STOP", "U401", "7"}, {"/BUSREQ", "U401", "27"}, {"/MI", "U401", "8"}};
+    const bool low[] = {em_.pio().hasInterrupt(), em_.getIEO(), em_.viPending(), em_.nviLine(), em_.segtPending(),
+                        em_.reset16(), em_.stop16(), em_.busRq16(), em_.trq8()};
+    static_assert(std::size(kPegel) == std::size(low));
+    if (pegelnetz_.empty())
+        for (const auto& p : kPegel) pegelnetz_.push_back(a_.netz(p.ref, p.pin));
+    for (size_t i = 0; i < std::size(kPegel); ++i) {
+        const Pegel ist = pegelnetz_[i] < 0 ? Pegel::U : a_.platine().netz.pegel(pegelnetz_[i]);
+        const Pegel s = emnetz::pegel(!low[i]);
+        if (ist != s && !(ist == Pegel::U && !low[i]))
+            abweichung(std::string(kPegel[i].name) + ": EM " + zeichen(s) + ", Netz " + zeichen(ist));
+    }
 }
 
 void Schatten::nach(const char* art, uint32_t adr, uint16_t wert, uint8_t st) {
@@ -272,7 +275,7 @@ void Schatten::reset() {
 }
 
 void Schatten::speicher(uint16_t adr, bool schreiben, uint8_t data, bool em_treibt) {
-    if (!laeuft_) return;
+    if (!laeuft_) { b_.danach += !b_.abgebrochen.empty(); return; }
     const Abtastung a = a_.u880(false, schreiben, adr, data);
     nach(schreiben ? "MW" : "MR", adr, data);
     const bool memdi = a.memdi == Pegel::L;
@@ -286,14 +289,20 @@ void Schatten::speicher(uint16_t adr, bool schreiben, uint8_t data, bool em_trei
 }
 
 void Schatten::ea(uint16_t adr, bool schreiben, uint8_t data) {
-    if (!laeuft_) return;
+    if (!laeuft_) { b_.danach += !b_.abgebrochen.empty(); return; }
     const Abtastung a = a_.u880(true, schreiben, adr, data);
     nach(schreiben ? "OUT" : "IN", adr, data);
     const uint8_t tor = uint8_t(adr);
     if (a.rdy != Pegel::L) abweichung("/RDY (E/A) an Tor " + hex(tor, 2) + ": Netz " + zeichen(a.rdy));
     if (!schreiben) {
         // B0H Bit 2 (/WAIT der Diagnosefassung) und Bit 3 (/SEGT) kennt EM nicht und liest 1.
-        const uint16_t maske = tor == 0xB0 ? 0xF3 : 0xFF;
+        // Tor A der PIO vor der Programmierung (Mode 1, /ASTB fest an +5 V): das Eingaberegister ist nie geladen.  EM reicht
+        // dann trotzdem die Pins durch, das Netzmodell nicht (Datenblatt U855: uebernommen wird nur mit /STROBE).
+        const bool roh = tor == em_.config().modadr && em_.pio().debugState().port[0].mode == 1;
+        // Bit 5 (N/S), solange der U8001 den Bus abgegeben hat: der Pin ist hochohmig (Handbuch Kap. 8.9), auf der Platine zieht
+        // RN703 ihn auf L; EM liefert den letzten Betriebszustand.  MUTOS wertet das Bit nicht aus.
+        const bool nsOffen = tor == em_.config().modadr && em_.busAck16();
+        const uint16_t maske = roh ? 0x00 : nsOffen ? 0xDF : tor == 0xB0 ? 0xF3 : 0xFF;
         const std::string ort = "U880 IN " + hex(tor, 2);
         vergleiche(ort.c_str(), data, a.wert, maske);
     }
@@ -327,13 +336,20 @@ void Schatten::iei(bool iei) {
 }
 
 void Schatten::z8k(const Z8kBusCycle& c, bool schreiben, uint16_t wert) {
-    if (!laeuft_) return;
+    if (!laeuft_) { b_.danach += !b_.abgebrochen.empty(); return; }
     // Refresh und interne Zyklen bedient auf der Platine niemand (SRAM); sie entfallen.
     if (c.st == Z8kStatus::Refresh || c.st == Z8kStatus::Internal) return;
-    // Die Platine hat den Mapper immer; eine Karte ohne ihn uebergeht diese Zyklen.
-    if (!em_.mapperPresent() && ((schreiben && c.st == Z8kStatus::SpecialIo) || (c.isMemory() && c.system && (c.seg & 0x40))))
-        return abweg("Mapper-Zyklus an einer Karte ohne Mapper");
-    if (em_.config().variante == EM::Variante::EM256 && c.isMemory() && em_.segMode() == 2 && (c.seg & 0x0C))
+    // Die Platine hat den Mapper immer; eine Karte ohne ihn uebergeht diese Zyklen.  Lesen im Tabellenfenster aendert
+    // nichts und wird nur nicht verglichen (der MUTOS-Lader laesst den U8001 kurz mit leerem Resetvektor an, PC = 7F:FFFF).
+    const bool fenster = !em_.mapperPresent() && c.isMemory() && c.system && (c.seg & 0x40);
+    if (schreiben && (fenster || (!em_.mapperPresent() && c.st == Z8kStatus::SpecialIo))) {
+        char was[96];
+        std::snprintf(was, sizeof was, "Mapper-Zyklus an einer Karte ohne Mapper: %s %02X:%04X = %04X",
+                      fenster ? "Speicher" : "SOUT", c.seg, c.addr, wert);
+        return abweg(was);
+    }
+    if (fenster) ++b_.fenster;
+    if (em_.config().variante == EM::Variante::EM256 && c.isMemory() && em_.segMode() == 2 && !fenster && (c.seg & 0x0C))
         return abweg("EM256 spiegelt Segment 4..15, die Platine hat 1 MB");
     const Abtastung a = a_.z8k(c, schreiben, wert);
     nach(schreiben ? "ZW" : "ZR", uint32_t(c.seg) << 16 | c.addr, wert, uint8_t(c.st));
@@ -345,6 +361,7 @@ void Schatten::z8k(const Z8kBusCycle& c, bool schreiben, uint16_t wert) {
         if (c.st == Z8kStatus::Io && (c.addr & 0x80)) maske = 0xFF00;   // die andere Haelfte treibt niemand
         if (c.st == Z8kStatus::NviAck || c.st == Z8kStatus::NmiAck || c.st == Z8kStatus::SegTrapAck) maske = 0;
         if (c.st == Z8kStatus::Io && !(c.addr & 0x80)) maske = 0;       // nicht dekodiert
+        if (fenster) maske = 0;
         const std::string ort = "U8001 st" + std::to_string(int(c.st));
         vergleiche(ort.c_str(), wert, a.wert, maske);
     }

@@ -105,6 +105,26 @@ k1520_add_test(em16_abl SRC test_em16_abl.cpp LIBS ${_libs} k1520_fs
                              "EM16ABL_COM=\"${CMAKE_SOURCE_DIR}/tests/fixtures/cpm/em16abl.com\""
                              "EM256FUL_COM=\"${CMAKE_SOURCE_DIR}/tests/fixtures/cpm/em256ful.com\"")
 
+# Netzmodell Entwurf 53 N4: dieselben Pruefprogramme mit dem Netzmodell der Platine im Schatten.
+if(K1520_EM_NETZ)
+    set(_lbl_netz "integration;slow;format_integration;fach_a5120")   # Minuten je Fall: tools/dev.sh test-format
+    k1520_add_test(em_netz_schatten_adr SRC test_em256_adr.cpp ../unit/cards/em_netz_schattenlauf.cpp
+                             LIBS ${_libs} k1520_fs k1520_em_netz_schatten LABELS "${_lbl_netz}" TIMEOUT 3600
+                             DEFS LOG_LEVEL=2
+                                  "EM256ADR_COM=\"${CMAKE_SOURCE_DIR}/tests/fixtures/cpm/em256adr.com\"")
+    k1520_add_test(em_netz_schatten_abl SRC test_em16_abl.cpp ../unit/cards/em_netz_schattenlauf.cpp
+                             LIBS ${_libs} k1520_fs k1520_em_netz_schatten LABELS "${_lbl_netz}" TIMEOUT 3600
+                             DEFS LOG_LEVEL=2
+                                  "EM16ABL_COM=\"${CMAKE_SOURCE_DIR}/tests/fixtures/cpm/em16abl.com\""
+                                  "EM256FUL_COM=\"${CMAKE_SOURCE_DIR}/tests/fixtures/cpm/em256ful.com\"")
+    # im Ausbau der Platine (1 MB, Mapper) reicht der Vergleich bis zum Ende; dauert bis 45 min (gemessen unter Last)
+    k1520_add_test(em_netz_schatten_abl1024 SRC test_em16_abl.cpp ../unit/cards/em_netz_schattenlauf.cpp
+                             LIBS ${_libs} k1520_fs k1520_em_netz_schatten LABELS "${_lbl_netz}" TIMEOUT 3600
+                             DEFS LOG_LEVEL=2 EM_WIE_PLATINE=1
+                                  "EM16ABL_COM=\"${CMAKE_SOURCE_DIR}/tests/fixtures/cpm/em16abl.com\""
+                                  "EM256FUL_COM=\"${CMAKE_SOURCE_DIR}/tests/fixtures/cpm/em256ful.com\"")
+endif()
+
 # Erste Eingabe nach der Reset-Taste (Befund S1): Schattenram-Falle beim Warten auf
 # den Prompt, Helfer k1520test::wipeVram().
 k1520_add_test(kbd_nach_reset SRC test_kbd_nach_reset.cpp LIBS ${_libs}

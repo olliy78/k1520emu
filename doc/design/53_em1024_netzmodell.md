@@ -1,6 +1,6 @@
 # Entwurf 53: Netzmodell der EM1024/MMU — die Platine Baustein für Baustein im Emulator
 
-Stand 2026-12-23, **N0 bis N3 umgesetzt** (Ergebnisse in 8.1 und 8.2), N4 ff. offen.  Baut auf `42_em1024.md` (EM1024) und `52_em1024_mapper.md` (Mapper) auf.
+Stand 2026-12-23, **N0 bis N4 umgesetzt** (Ergebnisse in 8.1 bis 8.3), N5 und N6 offen.  Baut auf `42_em1024.md` (EM1024) und `52_em1024_mapper.md` (Mapper) auf.
 Schaltung: Projekt mutos8k, `em1024mmu/` (Netzliste `schaltung/em1024mmu.net`, GAL-Quellen `gal/*.pld`).
 
 ## 1. Ziel
@@ -180,6 +180,28 @@ Die Simulation findet nur, was in einem Lauf vorkommt.  Der Nachweis bleibt die 
 * **Unbestimmt** (kein Fehler): A35 und Fehlerwort vor dem ersten Schreiben; Spezial-E/A-Lesen an einer Karte ohne Mapper.  Ein unbestimmtes Bit, das `EM` als 1 liest, gilt als unbetriebener Bus und wird nicht gemeldet.
 * **Fehlerprobe** (mutos8k `tools/em1024/schattenprobe.py`, 60 Vertauschungen, Saat 1): 51 bemerkt.  Nicht bemerkt: 5 im IDE/RTC-Block (N5), 2 am High-Byte-Treiber U304 und 2 an Bits des Fehlerworts
   (die Fälle nutzen das U880-Fenster auf geraden Adressen und die Fehlerwort-Bits zu wenig; N4 mit `em256adr`/`em256ful` erneut zählen).
+
+### 8.3 Ergebnisse N4 (2026-12-23)
+
+* **Schalter** `--em-schatten` für `boot_trace` und `k1520dbg` (`tools/em_schatten.h`), Bericht beim Beenden auf stderr.
+* **Prüfprogramme** unter CP/A, `test_em256_adr.cpp` und `test_em16_abl.cpp` mit Schatten: `em_netz_schatten_{adr,abl}` am EM256, `em_netz_schatten_abl1024` im Ausbau der Platine (EM1024 mit Mapper).
+  Am EM256 endet der Vergleich in `em16abl` vorzeitig (es schreibt in ein gespiegeltes Segment 4..15); vollständig ist er dort nur im Ausbau der Platine.
+  Gemessen: `em256adr` 17.757.250 Buszyklen (EM256); im Ausbau der Platine `em16abl` 17.014.729 und `em256ful` 61.658.354 (ebenso am EM256); jeweils keine Abweichung, kein Konflikt.
+  Dort meldet `em16abl` in Zeile B, Modus 2, FEHLER: Das Programm erwartet die Spiegelung des EM256 (Segment 5 = Segment 1).  Das ist richtig so und im Test eingetragen.
+* **MUTOS 8000** bis zur Shell mit `ls -l /`: mutos8k `tools/em1024/schattenboot.py [--em em256]`.
+  Gemessen: im Ausbau der Platine und am EM256 je 94.380.739 Buszyklen über den ganzen Lauf, keine Abweichung, kein Konflikt (knapp eine Stunde je Lauf auf einem ausgelasteten Rechner).
+  Am EM256 bleibt ein Lesezyklus ohne Datenvergleich (Anlauf mit leerem Resetvektor, siehe unten).
+* **Mapper:** `em_netz_mapperprogramm`: ein Z8001-Programm schreibt und liest alle 8192 Einträge, danach vier Läufe eines Normalprogramms über die Segmente 1..14 (zwei Kontexte, ohne und mit Schutz, 364 Verstöße,
+  Anzahl und Summe der Fehlerwörter unabhängig gerechnet).  Keine Abweichung.
+* **Gefunden, kein Platinenfehler:**
+  * PIO Tor A vor der Programmierung (Mode 1, `/ASTB` fest H): `EM` liefert die Pins, die U855 ein nie geladenes Register.  Wird nicht verglichen.
+  * `/MO` und `/BUSACK` während RESET16: Das CPU-Modell behält den Merker bis zum Wiederanlauf, `EM` blendet ihn aus; der Spiegel bekam ihn ungefiltert (jetzt die Pinpegel, Handbuch U8001 Kap. Reset: beide High).
+  * PIO A5 (`N/S`), solange der U8001 den Bus abgegeben hat: der Pin ist hochohmig (Handbuch U8001 Kap. 8.9), RN703 zieht ihn auf L, `EM` liefert den letzten Betriebszustand (13 Lesungen beim Start von MUTOS).
+    `mutos_io` wertet nur die Bits 0..3 und 6 aus.  Bit 5 wird in diesem Zustand nicht verglichen.
+  * Der MUTOS-Lader lässt den U8001 kurz mit leerem Resetvektor an; der holt einmal bei `7F:FFFF`.  Auf der Platine ist das ein Lesen im Tabellenfenster, ohne Folgen.
+    Lesen im Fenster an einer `EM` ohne Mapper wird eingespeist und gezählt, aber nicht verglichen; Schreiben beendet den Vergleich.
+* **Fehlerprobe** (60 Vertauschungen, Saat 1, `schattenprobe.py --parallel`): 54 bemerkt.  Die 6 übrigen liegen alle im GIDE/RTC-Block (U602, U603, U604; N5).  Die Lücken aus N3 schließen das Mapperprogramm (Fehlerwort)
+  und ein Musterlauf durch das U880-Fenster (U304).
 
 ## 9. Fehlerprobe
 

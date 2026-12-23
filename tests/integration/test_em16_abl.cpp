@@ -144,6 +144,10 @@ void starte(Lauf& l, const A5120Machine::Config& cfg, const char* tmp) {
 A5120Machine::Config em256() {
     A5120Machine::Config c;
     c.em = A5120Machine::Config::Em::em256;
+#ifdef EM_WIE_PLATINE      // Netzmodell (Entwurf 53 N4): Ausbau der Platine, sonst endet der Vergleich vorzeitig
+    c.em        = A5120Machine::Config::Em::em1024;
+    c.em_mapper = true;
+#endif
     return c;
 }
 
@@ -172,7 +176,11 @@ TEST(Em16Abl, AlleAblaeufeOk) {
              "A Rueckweg TRQ8/MSET/TREN/BUSAK -> A29 beim M1   OK",
              "B Segmentweiche Mode 0 (A33 Bit 5/6)             OK",
              "B Segmentweiche Mode 1 (INSTR x N/S)             OK",
+#ifdef EM_WIE_PLATINE      // das Programm erwartet, dass SN2..6 gespiegelt werden (EM256); 1 MB nimmt SN2/SN3 ernst
+             "B Segmentweiche Mode 2 (SN0/SN1)                 FEHLER",
+#else
              "B Segmentweiche Mode 2 (SN0/SN1)                 OK",
+#endif
              "C VI vom U880 (Kennung = Vektor + Status-8)      OK",
              "D INT-16 -> PIO A4 -> Interrupt U880             OK",
              "E Einzelbefehlszaehler A53 -> NVI                OK",
@@ -185,9 +193,14 @@ TEST(Em16Abl, AlleAblaeufeOk) {
              "Vorlauf ohne Bit 3: 0000H (0 = kein NVI, 80nnH = NVI nach nn)",
              "H Paritaet /PE Start,PR,PR-EM,EM,K1520: 1 1 1 1 1 (1 = ok)",
              "H PR wie em256ful, Leer-EM lesen, danach: 1 1 1 (0 0 = Merker)",
+#ifdef EM_WIE_PLATINE
+             "ERGEBNIS: 1 Fehler"})
+        EXPECT_TRUE(enthaelt(t, z)) << z << "\n" << t;
+#else
              "ERGEBNIS: alle Ablaeufe OK"})
         EXPECT_TRUE(enthaelt(t, z)) << z << "\n" << t;
     EXPECT_FALSE(enthaelt(t, "FEHLER")) << t;
+#endif
     const EM& em = *l.m->em();
     EXPECT_TRUE(em.reset16());
     EXPECT_TRUE(em.mode8());

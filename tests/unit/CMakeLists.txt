@@ -153,6 +153,9 @@ if(K1520_EM_NETZ)
                    LIBS k1520_em_netz_schatten k1520_k3526 LABELS "${_lbl}")
     k1520_add_test(em_netz_schatten_mapper SRC cards/test_em_mapper.cpp cards/em_netz_schattenlauf.cpp
                    LIBS k1520_em_netz_schatten k1520_k3526 LABELS "${_lbl}")
+    # N4: ein Z8001-Programm fuellt beide Tabellen und laesst ein Normalprogramm ueber alle Seiten laufen
+    k1520_add_test(em_netz_mapperprogramm SRC cards/test_em_netz_mapperprogramm.cpp
+                   LIBS k1520_em_netz_schatten k1520_k3526 LABELS "${_lbl}" TIMEOUT 300)
 endif()
 
 # RAM-Floppy RAF 128/512/2M mit echtem Z80 (doc/design/22_raf512.md AP-R1)

@@ -17,6 +17,7 @@
  *                    loaded code (0x0437). Reports I/O-port activity, VRAM writes,
  *                    a loaded-code PC histogram, and the screen as text.
  *
+ *     --em-schatten     mit --em: Netzmodell der EM1024/MMU-Platine mitlaufen lassen (Bericht am Ende)
  *     --em [em256|em064|em1024|em1024+mapper]  A5120.16: Maschine MIT Erweiterungsmodul; jede
  *                    Kommunikationstransaktion der Karte (PIO A32, A33–A36, A22,
  *                    Quittungen, Moduswechsel, TREN/BUSRQ/BUSAK, RESET16, NVI) wird
@@ -88,6 +89,7 @@
 #include "tools/boot_trace_mc80.h"      // --machine mc80 (AP M8)
 #include "tools/boot_trace_printer.h"   // --machine sd1157 (Entwurf 49, WP1)
 #include "tools/boot_trace_pc1715.h"  // --machine pc1715 (Entwurf 21 AP-2)
+#include "tools/em_schatten.h"   // --em-schatten
 #include "tools/em_trace.h"          // --em: EM-Transaktionen als Text
 #include "tools/dbg_u8000.h"         // --cpu u8000: Adressen <<seg>>off
 #include "tools/z8000/z8k_disasm.h"
@@ -326,6 +328,7 @@ int main(int argc, char** argv) {
     bool      fold_on       = false;          // --fold: collapse identical consecutive -w/-z lines
     const char* em_variant  = nullptr;        // --em [em256|em064|em1024]: A5120.16 + EM-Transaktionen
     bool      trace_u8000   = false;          // --cpu u8000: jeden U8001-Befehl zeigen
+    bool      em_schatten   = false;          // --em-schatten: Netzmodell mitlaufen lassen
     const char* ausf_opt    = nullptr;        // --ausfuehrung neu|alt|kmbg (AP A6)
     const char* lw_opt      = nullptr;        // --laufwerke P0,P1,…  (AP A6)
     const char* laderom_opt = nullptr;        // --laderom v06|v09_1|v09_2 (AP A7)
@@ -505,6 +508,7 @@ int main(int argc, char** argv) {
         else if (!strcmp(argv[i], "--aup")) { aup_opt = true; nur_a5120.push_back("--aup"); }
         else if (!strcmp(argv[i], "--aup-sonder")) { aup_opt = aup_sonder_opt = true; nur_a5120.push_back("--aup-sonder"); }
         else if (!strcmp(argv[i], "--aup-alpha") && i+1 < argc) { aup_opt = true; aup_alpha_opt = argv[++i]; nur_a5120.push_back("--aup-alpha"); }
+        else if (!strcmp(argv[i], "--em-schatten")) em_schatten = true;
         else if (!strcmp(argv[i], "--em")) {
             em_variant = "em256";
             if (i+1 < argc && (!strcmp(argv[i+1],"em256") || !strcmp(argv[i+1],"em064") || !strcmp(argv[i+1],"em1024") || !strcmp(argv[i+1],"em1024+mapper")))
@@ -700,6 +704,7 @@ int main(int argc, char** argv) {
                       (aup_alpha_opt && !a5120konfig::wert(mcfg, "aup_alpha", aup_alpha_opt, err)) ||
                       (aup_sonder_opt && !a5120konfig::wert(mcfg, "aup_sonder", "1", err)))) {
           fprintf(stderr, "--%s\n", err.c_str()); return 2; } }
+    emschatten::Halter schatten;            // vor der Maschine: sie meldet beim Abbau
     std::unique_ptr<A5120Machine> machine_p;
     try { machine_p = std::make_unique<A5120Machine>(mcfg); }
     catch (const std::exception& e) { fprintf(stderr, "Maschine: %s\n", e.what()); return 2; }
@@ -731,6 +736,7 @@ int main(int argc, char** argv) {
       if (!dbgm::steckeSound(machine, k8o.sound, false, err)) { fprintf(stderr, "--sound: %s\n", err.c_str()); return 2; } }
     dbgm::WavWaechter wav_waechter(machine, k8o.sound);   // stoppt die WAV-Mitschrift bei jedem Rueckkehrweg
     if (bedien_opt && !machine.setSicherheitsstecker(bedien_opt)) { fprintf(stderr, "--sicherheitsstecker: 0..6, nur mit K7637\n"); return 2; }
+    if (em_schatten && !emschatten::haenge(machine.em(), schatten)) return 2;
     machine.powerOn();
 
     // ── A5120.16 (S5): EM-Transaktionen (--em) und U8001-Befehle (--cpu u8000) ──

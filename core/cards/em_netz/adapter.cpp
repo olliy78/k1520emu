@@ -31,6 +31,9 @@ void Adapter::netzEin() {
     s_.busack = p.treiber("U401", "29"); s_.mo = p.treiber("U401", "17");
     s_.osz = p.treiber("U402", "8");
     for (int i = 0; i < 8; ++i) s_.dnetz[i] = p.netzVon("X1", kD[i]);
+    s_.memdinetz = p.netzVon("X1", "C9");
+    s_.rdynetz = p.netzVon("X1", "C25");
+    s_.waitnetz = p.netzVon("U401", "28");
     for (int i = 0; i < 16; ++i) s_.adnetz[i] = p.netzVon("U401", std::to_string(kAD[i]));
     schwingt_ = false;
     busack_ = false;
@@ -75,8 +78,8 @@ Abtastung Adapter::u880(bool ea, bool schreiben, uint16_t adr, uint8_t data) {
     setze(req, false); setze(strobe, false); ruhe();
     Abtastung a;
     a.wert = lies(s_.dnetz, 8);
-    a.memdi = p_->pegel("X1", "C9");
-    a.rdy = p_->pegel("X1", "C25");
+    a.memdi = pegelVon(s_.memdinetz);
+    a.rdy = pegelVon(s_.rdynetz);
     setze(strobe, true); setze(req, true); ruhe();
     if (schreiben) {
         for (int i = 0; i < 8; ++i) frei(s_.d[i]);
@@ -175,7 +178,7 @@ Abtastung Adapter::z8k(const Z8kBusCycle& c, bool schreiben, uint16_t wert) {
     setze(s_.ds, false); ruhe();
     Abtastung a;
     a.wert = lies(s_.adnetz, 16);
-    a.wait = p_->pegel("U401", "28");
+    a.wait = pegelVon(s_.waitnetz);
     setze(s_.ds, true); ruhe();
     setze(s_.zmreq, true); ruhe();
     takte(1);

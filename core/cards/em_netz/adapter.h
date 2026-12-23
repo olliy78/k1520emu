@@ -47,6 +47,7 @@ public:
 
     /// Pegel eines Pins ("X1", "C23"), ("U401", "12")
     Pegel pegel(const char* ref, const char* pin) { return p_->pegel(ref, pin); }
+    int netz(const char* ref, const char* pin) const { return p_->netzVon(ref, pin); }
     Platine& platine() { return *p_; }
     bool schwingt() const { return schwingt_; }
 
@@ -57,11 +58,12 @@ private:
     Wert lies(const int* netze, int n) const;
     void cpuRuhe();                                ///< Ausgaenge des U8001 zwischen den Zyklen
 
+    Pegel pegelVon(int netz) const { return netz < 0 ? Pegel::U : p_->netz.pegel(netz); }
     std::unique_ptr<Platine> p_;
     struct Pins {
         int d[8], a[16], wr, rd, mreq, iorq, m1, reset, iei;
         int ad[16], sn[7], st[4], as, ds, zmreq, rw, ns, bw, busack, mo, osz;
-        int dnetz[8], adnetz[16];
+        int dnetz[8], adnetz[16], memdinetz, rdynetz, waitnetz;
     } s_{};
     bool busack_ = false, mo_ = true, normal_ = false, schwingt_ = false;
 };

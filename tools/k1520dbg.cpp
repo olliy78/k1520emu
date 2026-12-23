@@ -83,6 +83,7 @@
 #include "tools/dbg_p8000.h"      // P8000: ADP, DMA, Kopplung, MMU (AP P12)
 #include "tools/dbg_z8.h"         // Z8/UB8840 (`--z8`, `cpu z8`, AP P19c)
 #include "tools/dbg_p8000_terminal.h"   // Originalterminal (`--terminal`, AP P20a)
+#include "tools/em_schatten.h"  // --em-schatten
 #include "tools/em_trace.h"       // EM-Ereignisse als Text (emlog, boot_trace --em)
 #include "tools/z8000/z8k_disasm.h"
 #include "tools/z8000/z8k_asm.h"
@@ -227,6 +228,7 @@ int main(int argc, char** argv){
     int mc80_spe = 1;             // --spe 1|2: Zahl der SPE 2 am MC80 (AP M8)
     bool skip_selftest = false;   // --skip-selftest: K8915 ohne ROM-Selbsttest (wie ein Warmstart)
     const char* em_opt = nullptr; // --em none|em064|em256: A5120.16 mit Erweiterungsmodul
+    bool em_schatten = false;
     const char* ausf_opt = nullptr; // --ausfuehrung neu|alt|kmbg: A5120-Ausfuehrung (Entwurf 30, AP A6)
     const char* lw_opt = nullptr;   // --laufwerke P0,P1,…: Laufwerksprofile ab A: (A5120)
     const char* laderom_opt = nullptr; // --laderom v06|v09_1|v09_2: Lade-ROM der K2526 (AP A7)
@@ -276,6 +278,7 @@ int main(int argc, char** argv){
         else if (!strcmp(argv[i],"-d") && i+1<argc) disks[3]=argv[++i];
         else if (!strcmp(argv[i],"--console")) start_console=true;
         else if (!strcmp(argv[i],"--em") && i+1<argc) em_opt=argv[++i];
+        else if (!strcmp(argv[i],"--em-schatten")) em_schatten=true;
         else if (!strcmp(argv[i],"--ausfuehrung") && i+1<argc) ausf_opt=argv[++i];
         else if (!strcmp(argv[i],"--laufwerke") && i+1<argc) lw_opt=argv[++i];
         else if (!strcmp(argv[i],"--laderom") && i+1<argc) laderom_opt=argv[++i];
@@ -432,6 +435,7 @@ int main(int argc, char** argv){
             *ziel[u] = pfad;
         }
     }
+    emschatten::Halter schatten;   // vor der Maschine: sie meldet beim Abbau
     std::unique_ptr<dbgm::DbgMachine> m_halter;
     try { m_halter = std::make_unique<dbgm::DbgMachine>(art, mcfg, &p8cfg, mc80_spe); }
     catch (const std::exception& e){ fprintf(stderr,"%s\n",e.what()); return 2; }
@@ -464,6 +468,10 @@ int main(int argc, char** argv){
       if (m.base().k6022()) {
           if (!ptape_in.empty() && !m.base().k6022()->bandEinlegenDatei(ptape_in, err)){ fprintf(stderr,"--ptape-in: %s\n",err.c_str()); return 2; }
           if (!ptape_out.empty() && !m.base().k6022()->stanzerBinden(ptape_out, K6022::Format::Roh, err)){ fprintf(stderr,"--ptape-out: %s\n",err.c_str()); return 2; } } }
+    if (em_schatten){
+        auto* a5 = dynamic_cast<A5120Machine*>(&m.base());
+        if (!emschatten::haenge(a5 ? a5->em() : nullptr, schatten)) return 2;
+    }
     m.powerOn();
     dbgm::WavWaechter wav_waechter(m.base(), sound_opt);   // --wav: stoppt beim Programmende
     const bool K8 = m.einCpu();      // eine CPU: K8915 ODER PRG (keine ZVE2/Snapshots)

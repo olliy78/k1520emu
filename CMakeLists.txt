@@ -759,6 +759,10 @@ if(BUILD_K1520)
     target_link_libraries(boot_trace PRIVATE k1520_a5120 k1520_k8915 k1520_prg710 k1520_pc1715 k1520_mc80 k1520_printer k1520_p8000 k1520_floppy k1520_logger)
     target_include_directories(boot_trace PRIVATE ${CMAKE_SOURCE_DIR})
     target_compile_definitions(boot_trace PRIVATE LOG_LEVEL=5)
+    if(TARGET k1520_em_netz_schatten)
+        target_link_libraries(boot_trace PRIVATE k1520_em_netz_schatten)
+        target_compile_definitions(boot_trace PRIVATE K1520_EM_NETZ_SCHATTEN)
+    endif()
 
     # bench_run: fixed-workload Performance-Benchmark (Mcycles/s, x-Echtzeit)
     add_executable(bench_run tools/bench_run.cpp)
@@ -799,6 +803,10 @@ if(BUILD_K1520)
     target_link_libraries(k1520dbg PRIVATE k1520_a5120 k1520_k8915 k1520_prg710 k1520_pc1715 k1520_mc80 k1520_printer k1520_p8000 k1520_p8000_terminal_hw k1520_z8 k1520_floppy k1520_logger)
     target_include_directories(k1520dbg PRIVATE ${CMAKE_SOURCE_DIR})
     target_compile_definitions(k1520dbg PRIVATE LOG_LEVEL=5)
+    if(TARGET k1520_em_netz_schatten)
+        target_link_libraries(k1520dbg PRIVATE k1520_em_netz_schatten)
+        target_compile_definitions(k1520dbg PRIVATE K1520_EM_NETZ_SCHATTEN)
+    endif()
     # Zeilenbearbeitung der interaktiven Sitzung: Pfeiltasten, History,
     # Tab-Vervollstaendigung, UTF-8 — ueber die BEIGELEGTE Quelle isocline
     # (third_party/isocline, MIT, dort steht auch das Warum).

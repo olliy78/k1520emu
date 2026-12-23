@@ -25,6 +25,8 @@ struct Befunde {
     std::map<std::string, uint64_t> unbestimmt;    ///< Ort -> Zahl gelesener Bits, die EM als 0 kennt, das Netz nicht
     std::map<std::string, std::string> erstesUnbestimmt;   ///< Ort -> erstes Beispiel
     std::string abgebrochen;                       ///< Grund, falls der Vergleich frueher endete
+    uint64_t fenster = 0;                          ///< Lesezyklen im Tabellenfenster an einer Karte ohne Mapper
+    uint64_t danach = 0;                           ///< Speicher-/EA-Zyklen nach dem Abbruch
     bool gut() const { return !abweichungen && !konflikte && !schwingt; }
     std::string bericht() const;
 };
@@ -90,6 +92,7 @@ private:
     bool reset16_ = true;
     std::array<Zyklus, 64> spur_{};
     uint64_t spurn_ = 0;
+    std::vector<int> pegelnetz_;                   ///< Netznummern der verglichenen Pegel
     int konflikte_ = 0;
 };
 

@@ -337,7 +337,8 @@ void EM::updatePioInputs() {
     if (mode8_)         a |= kPaM816;
     if (tren_)          a |= kPaTren;
     const uint8_t b = uint8_t(0x7F | (per_ff_ ? 0 : kPbNPe));
-    if (spiegel_) spiegel_->cpuPins(u8k_.moActive(), u8k_.busAck(), normal);
+    // Pinpegel: im Reset sind µ0 und /BUSAK inaktiv; das Primitiv raeumt seine Merker erst beim Wiederanlauf.
+    if (spiegel_) spiegel_->cpuPins(tren_, busak_, normal);
     if (a != pio_a_in_) { pio_a_in_ = a; pio_.portAWrite(a); bus_.markIntDirty(); }
     if (b != pio_b_in_) { pio_b_in_ = b; pio_.portBWrite(b); bus_.markIntDirty(); }
     if (on_event_) pegelMelden();
