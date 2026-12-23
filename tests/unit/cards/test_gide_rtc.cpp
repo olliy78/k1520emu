@@ -243,6 +243,47 @@ TEST(GideRtc, VersatzBeimStellenWirdZurueckgerechnetUndNichtGespeichert) {
     EXPECT_LE(stand, 1804234500 + 5);                        // (nicht 1999: dort laege es bei ~920 Mio)
 }
 
+// ─── Wochentag (Register C): stellbarer Zaehler, 0 = Montag (WDAY.COM), nicht in der Batteriedatei ───
+
+TEST(GideRtc, WochentagStartetPassendZumDatumMitMontagNull) {
+    EXPECT_EQ(Rig("", T0).chip(0x0C), 1);                    // 2026-11-10 = Dienstag
+    EXPECT_EQ(Rig("", T0 - 86400).chip(0x0C), 0);            // Montag
+    EXPECT_EQ(Rig("", T0 - 2 * 86400).chip(0x0C), 6);        // Sonntag
+}
+
+TEST(GideRtc, WochentagIstStellbarUndZaehltUmMitternachtWeiter) {
+    Rig r;
+    r.chip(0x0D, 1); r.chip(0x0C, 5); EXPECT_EQ(r.chip(0x0C), 5); r.chip(0x0D, 0);
+    EXPECT_EQ(r.chip(0x0C), 5);
+    r.weiter(86400); EXPECT_EQ(r.chip(0x0C), 6);
+    r.weiter(86400); EXPECT_EQ(r.chip(0x0C), 0);
+    const Zeit t = r.lies();                                 // das Datum bleibt davon unberuehrt
+    EXPECT_EQ(t[1], 0x11); EXPECT_EQ(t[2], 0x12);
+}
+
+TEST(GideRtc, DatumStellenAendertDenWochentagNicht) {
+    Rig r;
+    r.stelle({0x26, 0x12, 0x25, 0x12, 0x00, 0x00});          // ein Freitag
+    EXPECT_EQ(r.chip(0x0C), 1);                              // Zaehler bleibt auf Dienstag, wie am Chip
+}
+
+TEST(GideRtc, WochentagWirdVonAussenUndBeimNeustartZurueckgesetzt) {
+    TempDir d;
+    const std::string datei = (d.p / "wtag.dat").string();
+    {
+        Rig r(datei);
+        auto stelleW = [&] { r.chip(0x0D, 1); r.chip(0x0C, 5); r.chip(0x0D, 0); ASSERT_EQ(r.chip(0x0C), 5); };
+        stelleW(); r.gide.rtc()->stellen(T0);                // "Nach PC-Uhr stellen"
+        EXPECT_EQ(r.chip(0x0C), 1);
+        stelleW(); r.gide.powerOn();                         // Kaltstart ohne Netz-Aus: Uhr unberuehrt
+        EXPECT_EQ(r.chip(0x0C), 5);
+        r.gide.rtc()->netzAus(); r.gide.powerOn();
+        EXPECT_EQ(r.chip(0x0C), 1);
+        stelleW();
+    }
+    EXPECT_EQ(Rig(datei).chip(0x0C), 1);
+}
+
 TEST(GideRtc, ErststartStelltSichAusDerPcUhr) {
     // ohne injizierte Zeitquelle: std::time, UTC
     K1520Bus bus;

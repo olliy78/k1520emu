@@ -49,6 +49,12 @@ void zivilAusTagen(int64_t z, int& j, int& mo, int& t) {
     j = int(y + (mo <= 2));
 }
 
+/// Wochentag 0..6 zu Tagen seit 1970-01-01 (ein Donnerstag); 0 = Montag bzw. 0 = Sonntag.
+int wochentag(int64_t tage, bool montag_null) {
+    const int64_t t = tage + (montag_null ? 3 : 4);
+    return int(t - floorDiv(t, 7) * 7);
+}
+
 int klemme(int v, int lo, int hi) { return v < lo ? lo : (v > hi ? hi : v); }
 
 int64_t unixJetzt(const std::function<int64_t()>& zq) { return zq ? zq() : int64_t(std::time(nullptr)); }
@@ -228,7 +234,7 @@ void P8000Rtc72421::ladeNibbel(int64_t wand, uint8_t* n) const {
     const int sod = int(wand - tage * 86400);
     int j, mo, t;
     zivilAusTagen(tage, j, mo, t);
-    const int dow = int(((tage % 7) + 11) % 7);   // 1970-01-01 war ein Donnerstag (4)
+    const int dow = wochentag(tage, cfg_.wochentag_zaehler);
     j += cfg_.jahresversatz;
     if (mo == 2 && t == 29 && !schaltjahr(j)) t = 28;
     const int h = sod / 3600, mi = sod / 60 % 60, s = sod % 60;
@@ -241,7 +247,7 @@ void P8000Rtc72421::ladeNibbel(int64_t wand, uint8_t* n) const {
     n[6] = uint8_t(t % 10);  n[7] = uint8_t(t / 10);
     n[8] = uint8_t(mo % 10); n[9] = uint8_t(mo / 10);
     n[10] = uint8_t(jj % 10); n[11] = uint8_t(jj / 10);
-    n[12] = uint8_t(dow);
+    n[12] = uint8_t((dow + wtag_versatz_) % 7);
 }
 
 // Stellregister → Wandzeit der Uhr (ohne Jahresversatz).  Unbrauchbares wird begrenzt [R3, R4].
@@ -270,8 +276,20 @@ bool P8000Rtc72421::wandAusNibbeln(int64_t& wand) const {
 void P8000Rtc72421::festschreiben() {
     int64_t wand;
     if (!wandAusNibbeln(wand)) return;
+    if (cfg_.wochentag_zaehler)   // der Registerstand gilt, auch wenn nur das Datum gestellt wurde
+        wtag_versatz_ = ((zeit_[12] & 7) + 7 - wochentag(floorDiv(wand, 86400), true)) % 7;
     setzeUhr(wand, true);
     LOG_INFO("P8000", "RTC-72421 gestellt, Uhr %s", uhrText().c_str());
+}
+
+void P8000Rtc72421::stellen(int64_t wand) {
+    wtag_versatz_ = 0;
+    P8000RtcBasis::stellen(wand);
+}
+
+void P8000Rtc72421::netzEin() {
+    if (aus_) wtag_versatz_ = 0;   // ohne Netz-Aus davor bleibt die Uhr unberuehrt
+    P8000RtcBasis::netzEin();
 }
 
 void P8000Rtc72421::minuteRunden() {

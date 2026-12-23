@@ -57,6 +57,7 @@ void Gide::rtcAnlegen(const RtcConfig& rc) {
     c.takt_hz = rc.takt_hz;
     c.kopf = RTC_KOPF;
     c.schreiben_unter_hold = true;   // Rehs RTCset stellt nur unter HOLD (nie STOP)
+    c.wochentag_zaehler = true;      // WDAY.COM (Poppe) stellt Register C; 0 = Montag
     rtc_ = std::make_unique<P8000Rtc72421>(c);
     rtc_takt_init_ = false;
     P8000Rtc72421* r = rtc_.get();
