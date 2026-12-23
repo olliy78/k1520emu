@@ -44,6 +44,7 @@
 #include <functional>
 #include <vector>
 #include "core/bus/k1520_bus.h"
+#include "core/cards/em/em_spiegel.h"
 #include "core/primitives/z80_pio.h"
 #include "core/primitives/z8000.h"
 
@@ -113,6 +114,12 @@ public:
 
     explicit EM(K1520Bus& bus);
     EM(K1520Bus& bus, const Config& cfg);
+    ~EM() { if (spiegel_) spiegel_->ende(); }
+
+    /// Netzmodell als Schatten anhaengen (vor powerOn()); nullptr loest ihn.  Die Karte besitzt ihn nicht.
+    void setSpiegel(EmSpiegel* s) { spiegel_ = s; }
+    /// Wird mit jeder neu gebauten Karte aufgerufen (nur der Schattenlauf der Tests setzt ihn).
+    static void setNeuHaken(std::function<void(EM&)> f);
 
     /// E/A-Tore MODADR..MODADR+7 und den Vorrangspeicher am Bus anmelden.
     void attachToBus();
@@ -149,11 +156,15 @@ public:
 
     // ─── InterruptSlave (PIO A32 in der IEI/IEO-Kette) ──────────────────────
     const char* intDeviceName() const override { return "EM PIO-A32"; }
-    void    setIEI(bool iei) override      { pio_.setIEI(iei); }
+    void    setIEI(bool iei) override      { pio_.setIEI(iei); if (spiegel_) spiegel_->iei(iei); }
     bool    getIEO() const override        { return pio_.getIEO(); }
     bool    hasInterrupt() const override  { return pio_.hasInterrupt(); }
-    uint8_t getVector() const override     { return pio_.getVector(); }
-    void    onRETI() override              { pio_.onRETI(); }
+    uint8_t getVector() const override {
+        const uint8_t v = pio_.getVector();
+        if (spiegel_) spiegel_->quittung(v);
+        return v;
+    }
+    void    onRETI() override              { pio_.onRETI(); if (spiegel_) spiegel_->reti(); }
     bool    inService() const override     { return pio_.inBedienung(); }
 
     // ─── 16-Bit-Seite: U8001 und Maschinenzeit ──────────────────────────────
@@ -173,6 +184,7 @@ public:
             mode8_ = true; updateMode();
             im_m1_ = false;
         }
+        if (spiegel_) spiegel_->m1();
     }
     Z8000&       u8001()       { return u8k_; }
     const Z8000& u8001() const { return u8k_; }
@@ -359,7 +371,10 @@ public:
     /// Rohzugriff auf das DRAM (Zelle 0 .. size()-1), an Abbildung und Schutz vorbei.
     uint32_t size() const { return static_cast<uint32_t>(dram_.size()); }
     uint8_t  peek(uint32_t cell) const { return dram_[cell % dram_.size()]; }
-    void     poke(uint32_t cell, uint8_t v) { dram_[cell % dram_.size()] = v; }
+    void     poke(uint32_t cell, uint8_t v) {
+        dram_[cell % dram_.size()] = v;
+        if (spiegel_) spiegel_->poke(uint32_t(cell % dram_.size()), v);
+    }
     /// DRAM-Zelle, die ein U880-Zugriff auf @p addr mit dem jetzigen Zustand traefe.
     uint32_t cellFor(uint16_t addr) const {
         return page_base_[addr >> 12] | (addr & 0x3FFFu);
@@ -367,6 +382,8 @@ public:
 
 private:
     void writeA22(uint8_t data);
+    void schreibeTor(uint8_t port, uint8_t data);
+    void spiegeln(uint16_t addr, bool write, uint8_t data);
     uint8_t readA22() const;
     /// PIO-Ausgaenge neu bewerten (nach jedem Zugriff auf die PIO und nach Reset):
     /// Pins = Ausgangslatch, wo die PIO treibt, sonst H (Pull-ups R4 / offene TTL-Eingaenge).
@@ -416,6 +433,7 @@ private:
     uint8_t dbg_prev_ = 0;
     bool    im_schritt16_ = false;   ///< advance(): gerade im Schritt des U8001
     bool    im_m1_ = false;          ///< onU880M1(): FF A29 kippt vom M1
+    EmSpiegel* spiegel_ = nullptr;   ///< Netzmodell im Schatten (Entwurf 53)
 
     K1520Bus& bus_;
     Config    cfg_;

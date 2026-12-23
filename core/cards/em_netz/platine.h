@@ -11,6 +11,7 @@
 #include <string>
 
 #include "bausteine.h"
+#include "gal22v10.h"
 #include "kern.h"
 
 namespace emnetz {
@@ -33,6 +34,7 @@ struct Platine {
         netz.beruhige();
         for (auto& [ref, b] : teile)
             if (auto* f = dynamic_cast<Flipflop74*>(b)) f->einschalten(Pegel::L);
+            else if (auto* g = dynamic_cast<Gal22V10*>(b)) g->einschalten();
         netz.beruhige();
     }
 

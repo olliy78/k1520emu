@@ -146,6 +146,13 @@ if(K1520_EM_NETZ)
     k1520_add_test(em_netz_bausteine SRC cards/test_em_netz_bausteine.cpp LIBS k1520_em_netz LABELS "${_lbl}")
     k1520_add_test(em_netz_platine   SRC cards/test_em_netz_platine.cpp   LIBS k1520_em_netz LABELS "${_lbl}"
                    DEFS "EM_NETZ_REIZE=\"${CMAKE_SOURCE_DIR}/tests/fixtures/em_netz/reize.txt\"")
+    # Schattenlauf: dieselben EM-Faelle mit dem Netzmodell daneben
+    k1520_add_test(em_netz_schatten_em    SRC cards/test_em.cpp cards/em_netz_schattenlauf.cpp
+                   LIBS k1520_em_netz_schatten k1520_k3526 k1520_z80 LABELS "${_lbl}")
+    k1520_add_test(em_netz_schatten_em16  SRC cards/test_em16.cpp cards/em_netz_schattenlauf.cpp
+                   LIBS k1520_em_netz_schatten k1520_k3526 LABELS "${_lbl}")
+    k1520_add_test(em_netz_schatten_mapper SRC cards/test_em_mapper.cpp cards/em_netz_schattenlauf.cpp
+                   LIBS k1520_em_netz_schatten k1520_k3526 LABELS "${_lbl}")
 endif()
 
 # RAM-Floppy RAF 128/512/2M mit echtem Z80 (doc/design/22_raf512.md AP-R1)

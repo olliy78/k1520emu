@@ -37,6 +37,15 @@ constexpr uint8_t kAttrNA14 = 1u << 2;  ///< /A14-8
 constexpr uint8_t kAttrNA15 = 1u << 3;  ///< /A15-8
 }  // namespace
 
+namespace {
+/// Funktionslokal: ein statischer Aufrufer in einer anderen Uebersetzungseinheit darf ihn frueh setzen.
+std::function<void(EM&)>& neuHaken() {
+    static std::function<void(EM&)> f;
+    return f;
+}
+}
+void EM::setNeuHaken(std::function<void(EM&)> f) { neuHaken() = std::move(f); }
+
 EM::EM(K1520Bus& bus) : EM(bus, Config{}) {}
 
 /// Vorlast von A53: A3 fest H (9005/1), A0..A2 ueber X12.
@@ -59,11 +68,19 @@ EM::EM(K1520Bus& bus, const Config& cfg)
     a53_ = a53Vorlast(cfg_);
     map_present_ = cfg_.mapper && cfg_.variante == Variante::EM1024;
     if (map_present_) { map_sram_.assign(kMapEntries, kMapPowerOn); prot_sram_.assign(kMapEntries, kProtPowerOn); }
-    u8k_.read     = [this](const Z8kBusCycle& c) { return read16(c); };
-    u8k_.write    = [this](const Z8kBusCycle& c, uint16_t v) { write16(c, v); };
+    u8k_.read     = [this](const Z8kBusCycle& c) {
+        const uint16_t v = read16(c);
+        if (spiegel_) spiegel_->z8k(c, false, v);
+        return v;
+    };
+    u8k_.write    = [this](const Z8kBusCycle& c, uint16_t v) {
+        write16(c, v);
+        if (spiegel_) spiegel_->z8k(c, true, v);
+    };
     u8k_.onMO     = [this](bool) { updateMode(); };
     u8k_.onBusAck = [this](bool) { updateMode(); };
     reset();
+    if (neuHaken()) neuHaken()(*this);
 }
 
 void EM::attachToBus() {
@@ -95,6 +112,7 @@ void EM::powerOn() {
         flt_word_ = 0;
     }
     reset();
+    if (spiegel_) spiegel_->netzEin();
 }
 
 void EM::reset() {
@@ -104,6 +122,7 @@ void EM::reset() {
     guthaben_ = 0;
     segx_ = 0;             // Zusatzlatch SG2P/SG3P: /RESET loescht, Vorgabe = bisheriges Verhalten
     updateFromPio();
+    if (spiegel_) spiegel_->reset();
 }
 
 // ─── E/A-Decoder ─────────────────────────────────────────────────────────────
@@ -133,10 +152,16 @@ uint8_t EM::ioRead(uint8_t port) {
         default:
             break;
     }
+    if (spiegel_) spiegel_->ea(uint16_t((bus_.ioAddress() & 0xFF00) | port), false, v);
     return v;
 }
 
 void EM::ioWrite(uint8_t port, uint8_t data) {
+    schreibeTor(port, data);
+    if (spiegel_) spiegel_->ea(uint16_t((bus_.ioAddress() & 0xFF00) | port), true, data);
+}
+
+void EM::schreibeTor(uint8_t port, uint8_t data) {
     const uint8_t rel = uint8_t(port - cfg_.modadr);
     switch (rel) {
         case 0: case 1: case 2: case 3:
@@ -193,9 +218,16 @@ uint8_t EM::readA22() const {
 }
 
 // ─── Speicherzugriff des U880 ────────────────────────────────────────────────
+void EM::spiegeln(uint16_t addr, bool write, uint8_t data) {
+    if ((men_mask_ >> (addr >> 12)) & 1) spiegel_->speicher(addr, write, data, true);
+    else spiegel_->abweg("memRead/memWrite ohne MEN (am Bus vorbei, Testhaken)");
+}
+
 bool EM::drivesMemdi(uint16_t addr) {
     last_mem_page_ = uint8_t(addr >> 12);
-    return (men_mask_ >> (addr >> 12)) & 1;
+    const bool men = (men_mask_ >> (addr >> 12)) & 1;
+    if (!men && spiegel_) spiegel_->speicher(addr, false, 0xFF, false);
+    return men;
 }
 
 uint8_t EM::memRead(uint16_t addr) {
@@ -204,6 +236,7 @@ uint8_t EM::memRead(uint16_t addr) {
         Zugriff z; z.cell = cellFor(addr); z.value = v; z.read = true; z.addr8 = addr;
         meldeZugriff(z);
     }
+    if (spiegel_) spiegeln(addr, false, v);
     return v;
 }
 
@@ -217,6 +250,7 @@ void EM::memWrite(uint16_t addr, uint8_t data) {
         z.wirksam = we;
         meldeZugriff(z);
     }
+    if (spiegel_) spiegeln(addr, true, data);
 }
 
 void EM::rebuildMap() {
@@ -303,6 +337,7 @@ void EM::updatePioInputs() {
     if (mode8_)         a |= kPaM816;
     if (tren_)          a |= kPaTren;
     const uint8_t b = uint8_t(0x7F | (per_ff_ ? 0 : kPbNPe));
+    if (spiegel_) spiegel_->cpuPins(u8k_.moActive(), u8k_.busAck(), normal);
     if (a != pio_a_in_) { pio_a_in_ = a; pio_.portAWrite(a); bus_.markIntDirty(); }
     if (b != pio_b_in_) { pio_b_in_ = b; pio_.portBWrite(b); bus_.markIntDirty(); }
     if (on_event_) pegelMelden();
@@ -602,6 +637,7 @@ void EM::write16(const Z8kBusCycle& c, uint16_t v) {
 }
 
 void EM::setInt16(bool level) {
+    if (spiegel_) spiegel_->abbruch("setInt16 (Testhaken)");
     a33_ = uint8_t(level ? (a33_ | 0x10) : (a33_ & ~0x10));
     LOG_DEBUG("EM", "Host: INT-16 %d (A33=%02X)", level ? 1 : 0, a33_);
     emit(Ereignis::A33A35, 0, uint16_t((status16_ << 8) | a33_), false);
@@ -689,6 +725,7 @@ bool EM::deserialize(const uint8_t*& p, const uint8_t* end) {
     }
 
     // Alles gelesen — jetzt uebernehmen.
+    if (spiegel_) spiegel_->abbruch("Save-State geladen");
     std::memcpy(dram_.data(), dram, n);
     std::memcpy(attr_.data(), attr, attr_.size());
     const uint8_t* pp = p + 1 + 1 + 4 + n + attr_.size();
@@ -721,6 +758,7 @@ bool EM::deserialize(const uint8_t*& p, const uint8_t* end) {
 }
 
 void EM::injectParityError() {
+    if (spiegel_) spiegel_->abbruch("injectParityError (Testhaken)");
     if (pr_) return;
     per_ff_ = true;
     updatePioInputs();

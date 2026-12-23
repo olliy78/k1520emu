@@ -1,6 +1,6 @@
 # Entwurf 53: Netzmodell der EM1024/MMU — die Platine Baustein für Baustein im Emulator
 
-Stand 2026-12-22, **N0 bis N2 umgesetzt** (Ergebnisse in 8.1), N3 ff. offen.  Baut auf `42_em1024.md` (EM1024) und `52_em1024_mapper.md` (Mapper) auf.
+Stand 2026-12-23, **N0 bis N3 umgesetzt** (Ergebnisse in 8.1 und 8.2), N4 ff. offen.  Baut auf `42_em1024.md` (EM1024) und `52_em1024_mapper.md` (Mapper) auf.
 Schaltung: Projekt mutos8k, `em1024mmu/` (Netzliste `schaltung/em1024mmu.net`, GAL-Quellen `gal/*.pld`).
 
 ## 1. Ziel
@@ -167,6 +167,19 @@ Die Simulation findet nur, was in einem Lauf vorkommt.  Der Nachweis bleibt die 
 * **Abweichungen vom Plan:** GALs sind interpretierte Termtabellen statt erzeugter Funktionen; zusätzlich `platine.h`, `nachspiel`, `tempo`, `werkzeug`.
 * **Für N3 zu beachten:** U880-M1-Zyklen immer mit `/RD` einspeisen (`/M1` allein setzt die PIO zurück); Einspeisen der Refresh-Zyklen entscheiden; für N6 brauchen SRAM und Flipflops Setup-/Hold-Zeiten.
 * Nicht geprüft: Bau mit MSVC/MinGW.
+
+### 8.2 Ergebnisse N3 (2026-12-23)
+
+* `core/cards/em/em_spiegel.h` (Schnittstelle `EmSpiegel`, `EM::setSpiegel`), `em_netz/{adapter,schatten}.{h,cpp}`, Bibliothek `k1520_em_netz_schatten`.
+  Die Tests `em_netz_schatten_{em,em16,mapper}` sind `test_em*.cpp` unverändert, dazu `tests/unit/cards/em_netz_schattenlauf.cpp`; `EM_NETZ_BERICHT=1` gibt je Karte den Bericht aus.
+* **Verglichen** je Zyklus: gelesene Daten beider Prozessoren, `/MEMDI`, `/RDY`, `/INT`, `IEO`, `/VI`, `/NVI`, `/SEGT`, `/RESET`, `/STOP`, `/BUSREQ`, `/MI`, Konflikte und Schwingen; am Ende Haupt-, Attribut- und Tabellenspeicher.
+  Refresh- und interne Zyklen des U8001 werden nicht eingespeist.  Keine VCD-Datei, kein Schalter für `boot_trace`/`k1520dbg` (N4).
+* **Ergebnis:** 50 Fälle ohne Abweichung.  Gefundene Fehler: Schaltung (Zähler im GAL MODE nach Netz-Ein 15 statt 11, behoben), Netzmodell (GAL-Register durch die erste unbestimmte Flanke beim Einschalten, Power-up-Reset ergänzt).
+* **Zulässige Unterschiede**, bei denen der Vergleich mit Meldung endet: Testhaken am Bus vorbei (`setInt16`, `injectParityError`, `memRead` ohne MEN, Save-State); Mapper-Zyklen an einer `EM` ohne Mapper (die Platine hat ihn immer);
+  EM256 im Segmentmodus 2 mit SN2..3 (EM256 spiegelt, die Platine hat 1 MB).  Nicht angehängt wird an EM064, `modadr` ≠ A8H, `A22Lesart::LetzterSpeicherzugriff`, `a53_vorlast` ≠ 11.
+* **Unbestimmt** (kein Fehler): A35 und Fehlerwort vor dem ersten Schreiben; Spezial-E/A-Lesen an einer Karte ohne Mapper.  Ein unbestimmtes Bit, das `EM` als 1 liest, gilt als unbetriebener Bus und wird nicht gemeldet.
+* **Fehlerprobe** (mutos8k `tools/em1024/schattenprobe.py`, 60 Vertauschungen, Saat 1): 51 bemerkt.  Nicht bemerkt: 5 im IDE/RTC-Block (N5), 2 am High-Byte-Treiber U304 und 2 an Bits des Fehlerworts
+  (die Fälle nutzen das U880-Fenster auf geraden Adressen und die Fehlerwort-Bits zu wenig; N4 mit `em256adr`/`em256ful` erneut zählen).
 
 ## 9. Fehlerprobe
 

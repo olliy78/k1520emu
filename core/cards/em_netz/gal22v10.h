@@ -42,6 +42,9 @@ class Gal22V10 : public Baustein {
 public:
     Gal22V10(Netzwerk& n, std::string name, std::vector<int> netze, const GalProgramm& prog);
     void auswerten() override;
+    /// Power-up reset des ATF22V10C: alle Register L.  Noetig nach dem ersten Einschwingen, weil ein Takt, der
+    /// dabei von unbestimmt auf H geht, sonst als moegliche Flanke zaehlt.
+    void einschalten() { regH_ = 0; regL_ = 0x00FFFFFEu; anstossen(); }
     /// Flipflop eines registrierten Ausgangs (Pin 14..23)
     Pegel zustand(int pin) const;
 
