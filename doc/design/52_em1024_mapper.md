@@ -146,6 +146,11 @@ SOUT %0000,R0
 (letzte 4-KB-Seite, V = 0 — ein vergessener Eintrag fällt mit `PROTEN` als Verstoß auf).  Bei **MAPEN = 0** liest niemand die SRAMs.
 RESET16 verändert die SRAMs nicht (nur Netz-Ein).  Software darf sich auf das Muster **nicht** verlassen.
 
+**Zufälliger Einschaltzustand:** `--em-zufall SAAT` (`k1520dbg`, `boot_trace`), im Konfigurationstext `em_zufall=SAAT`, in der Karte
+`EM::Config::einschalt_saat`.  Netz-Ein füllt dann Hauptspeicher, A22, A35, beide SRAMs und den Fehlerlatch (feste Bits bleiben fest) mit
+Zufallswerten; gleiche Zahl = gleiche Werte.  Vorgabe 0 = das feste Muster.  Wirkt an allen EM-Varianten; Reset und RESET16 ändern nichts
+daran.  Damit fällt Software auf, die eine Tabelle nicht vollständig beschreibt, bevor sie MAPEN setzt.
+
 ## 6. Schutz
 
 Wirkt nur bei `PROTEN = 1` und **abgebildeten** Zugriffen (Normalbetrieb, MAPEN = 1).  Schutzbyte: Bit 0 `V` (0 = ungültig: Zugriff unterdrückt, SEGT),

@@ -44,6 +44,19 @@ inline std::string klein(std::string s) {
 }
 
 /// Ein Schluessel/Wert-Paar auf @p cfg anwenden; false + @p err bei unbekanntem Schluessel/Wert.
+/// Startzahl fuer em_zufall / --em-zufall: nur Ziffern, 0..4294967295 (0 = aus).
+inline bool saat(const std::string& v, uint32_t& aus) {
+    if (v.empty() || v.size() > 10) return false;
+    uint64_t n = 0;
+    for (char c : v) {
+        if (c < '0' || c > '9') return false;
+        n = n * 10 + unsigned(c - '0');
+    }
+    if (n > 0xFFFFFFFFull) return false;
+    aus = uint32_t(n);
+    return true;
+}
+
 inline bool wert(A5120Machine::Config& cfg, const std::string& schluessel_in,
                  const std::string& wert_in, std::string& err) {
     using C = A5120Machine::Config;
@@ -98,6 +111,8 @@ inline bool wert(A5120Machine::Config& cfg, const std::string& schluessel_in,
         if      (v == "1" || v == "ja")   cfg.em_mapper = true;
         else if (v == "0" || v == "nein") cfg.em_mapper = false;
         else { err = "em_mapper: unbekannt '" + v + "' (0|1; nur mit em=em1024)"; return false; }
+    } else if (k == "em_zufall") {
+        if (!saat(v, cfg.em_zufall)) { err = "em_zufall: '" + v + "' ist keine Zahl 0..4294967295 (0 = aus)"; return false; }
     } else if (k == "k3521") {
         // Liste kommagetrennter Hex-Basen (bis 4 Karten, N10h): "8000" oder "8000,9000".
         cfg.k3521_basis = -1;

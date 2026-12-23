@@ -8,6 +8,7 @@
 #include "em.h"
 #include <algorithm>
 #include <cstring>
+#include <random>
 #include "core/logger.h"
 
 namespace {
@@ -111,8 +112,23 @@ void EM::powerOn() {
         std::fill(prot_sram_.begin(), prot_sram_.end(), kProtPowerOn);
         flt_word_ = 0;
     }
+    if (cfg_.einschalt_saat) einschaltZufall();
     reset();
     if (spiegel_) spiegel_->netzEin();
+}
+
+void EM::einschaltZufall() {
+    // mt19937 ist im Standard Bit fuer Bit festgelegt: dieselbe Saat gibt ueberall dieselben Werte.
+    std::mt19937 z(cfg_.einschalt_saat);
+    const auto byte = [&z] { return uint8_t(z() >> 24); };
+    for (auto& b : dram_) b = byte();
+    for (auto& a : attr_) a = byte() & 0x0F;
+    status16_ = byte();
+    for (auto& b : map_sram_) b = byte();
+    for (auto& b : prot_sram_) b = byte();
+    // Fehlerlatch: Bit 8 ist fest 1, Bit 14/15 fest 0 (wie in mapResolve).
+    if (map_present_) flt_word_ = uint16_t(((byte() << 8 | byte()) & 0x3FFF) | 0x0100);
+    LOG_INFO("EM", "Einschaltzustand zufaellig, Saat %u", unsigned(cfg_.einschalt_saat));
 }
 
 void EM::reset() {

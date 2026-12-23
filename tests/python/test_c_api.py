@@ -1013,3 +1013,19 @@ def test_em1024_mapper_option():
             assert emu.em_mapper() is mapper
         finally:
             del emu
+
+
+def test_em_zufall_konfiguration():
+    """Zufaelliger Einschaltzustand des EM: Zahl im Konfigurationstext, vom Kern angenommen; Unsinn abgelehnt."""
+    from app.core_binding.k1520 import K1520Emulator, a5120_konfig_text
+    assert a5120_konfig_text({"em": "em1024+mapper", "em_zufall": 7}) == "em=em1024+mapper;em_zufall=7"
+    for falsch in ("x", -1, "", 1 << 32):
+        with pytest.raises(ValueError):
+            a5120_konfig_text({"em_zufall": falsch})
+    emu = K1520Emulator(konfig={"em": "em1024+mapper", "em_zufall": 7})
+    try:
+        emu.power_on()
+        assert emu.em_mapper() is True
+        emu.run(20000)
+    finally:
+        del emu

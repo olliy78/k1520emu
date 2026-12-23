@@ -110,6 +110,10 @@ public:
         /// mit 4-KB-Seiten und optionalem Schutz im U8001-Pfad.  Aus (Vorgabe) ist die Karte
         /// bitgleich der EM1024 ohne Mapper.
         bool      mapper = false;
+        /// Startzahl fuer den Einschaltzustand: 0 (Vorgabe) = festes Muster; sonst fuellt powerOn() alles, was am
+        /// Geraet nach Netz-Ein unbestimmt ist (Hauptspeicher, A22, A35, Mapper-SRAMs, Fehlerlatch), mit
+        /// Zufallswerten.  Gleiche Zahl = gleiche Werte.  Ein Reset aendert sie nicht.
+        uint32_t  einschalt_saat = 0;
     };
 
     explicit EM(K1520Bus& bus);
@@ -390,6 +394,7 @@ private:
     void updateFromPio();
     /// Betriebsartensteuerung (§7.4) und PIO-Eingaenge nachziehen.
     void updateMode();
+    void einschaltZufall();                      ///< Config::einschalt_saat
     void updatePioInputs();
     void rebuildMap();
     /// Pins aus dem PIO-Ausgang B ableiten (ohne Rueckwirkung auf die CPU).
