@@ -1509,6 +1509,9 @@ die Texte `GIDE.TXT`, `USB.TXT` und `NETZ.TXT` mit der Bedienung.
   Kingstener kommt mit 32 MB aus.
 * **Uhr:** `UHR` zeigt Datum und Zeit (`TT.MM.JJJJ HH:MM:SS`), `UHR S 24.12.26 18:30:00` stellt sie,
   `UHR A0` (Hexzahl) fragt eine Karte mit anderer Basis. Die Uhr gibt es auf **jeder** dieser Disketten.
+  Den **Wochentag** führt die Uhr wie das Original als eigenen Zähler: Nach dem Start passt er zum Datum
+  (0 = Montag, wie `WDAY` auf der GIDE-CP/A-Diskette ihn zählt), wer nur das Datum stellt, ändert ihn nicht.
+  Ein mit `WDAY` gestellter Tag gilt bis zum Ausschalten oder bis *Nach PC-Uhr stellen*.
 * **Wer eine andere Basis einstellt**, braucht passende Dateien: bei Poppe liegen im Installationsordner
   `share/k1520emu/karten_software/fremd/poppe/` die Treiber `GIDEHP00` bis `GIDEHPF0` für jede Basis; für
   Kingstener, USB und Netz schreibt `python3 karten_software/basis_anpassen.py gidn|usb|net <Basis> --out <Ordner>`
