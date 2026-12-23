@@ -494,6 +494,7 @@ TEST(EMMapper, Z8001_Normalbetrieb_CodeUndDatenGetrennt_SegtBeiSchreibschutz) {
     std::string sys = std::string(kKopf) +
         "  LD R0,#%00C0\n  OUT %0080,R0\n"                    // Segmentweiche Modus 2
         "  LD R0,#%0001\n  SOUT %0000,R0\n"                    // Kontext 1 (Tabellenfenster = Segment 64 + s)
+        "  LD R1,#%0003\n  LD <<64>>%0800,R1\n"               // I  seg 0 Seite 0 1:1 (eigener Systemtext)
         "  LD R1,#%2003\n  LD <<65>>%0800,R1\n"               // I  seg 1 Seite 0 -> 0x20, V W
         "  LD R1,#%3003\n  LD <<65>>%0000,R1\n"               // D  seg 1 Seite 0 -> 0x30, V W
         "  LD R1,#%3103\n  LD <<65>>%1000,R1\n"               // D  seg 1 Seite 1 -> 0x31, V W (zunaechst)
@@ -572,6 +573,110 @@ TEST(EMMapper, Schutz_XWarnung_UeberschreibtGesperrtenNicht) {
     r.wr(Z8kStatus::MemData, false, 1, 0x1000, 1);                          // dann gesperrt: gewinnt
     EXPECT_EQ(r.em.mapperFaultWord(), 0x0911);
     EXPECT_TRUE(r.em.segtPending());
+}
+
+// ─── Befehlsholen des Systembetriebs in Segment 0 (Zusatzterm GAL SEGSEL, 2026-12-23) ─
+
+/**
+ * @test EMMapper/SystemBefehlSegment0_Abgebildet_SystemdatenNicht
+ * @brief MAPEN = 1: im Systembetrieb laeuft NUR das Befehlsholen (Status 1100/1101) mit SN0..3 = SN6 = 0
+ *   durch den Mapper (SN4/SN5 gehen nicht ein).  Daten, Stapel, EPU und Befehle anderer Segmente bleiben
+ *   unabgebildet; MAPEN = 0 aendert nichts.
+ */
+TEST(EMMapper, SystemBefehlSegment0_Abgebildet_SystemdatenNicht) {
+    Rig r;
+    r.prog(0, true,  0, 2, 0x10);                                   // I  seg 0 Seite 2 -> 0x10000
+    r.prog(0, false, 0, 2, 0x20);                                   // D  (darf im Systembetrieb nie wirken)
+    r.prog(0, true,  1, 2, 0x30);
+    r.setW(0x10ABC, 0x1111);
+    r.setW(0x20ABC, 0x2222);
+    r.setW(0x30ABC, 0x3333);
+    r.setW(0x02ABC, 0x0A0A);                                        // Segment 0 direkt
+    r.setW(0x12ABC, 0x1A1A);                                        // Segment 1 direkt
+    for (Z8kStatus st : {Z8kStatus::MemInstr, Z8kStatus::MemInstrFirst})
+        EXPECT_EQ(r.rd(st, true, 0, 0x2ABC), 0x0A0A) << "MAPEN = 0 " << int(st);
+    r.mapReg(EN);
+    for (Z8kStatus st : {Z8kStatus::MemInstr, Z8kStatus::MemInstrFirst}) {
+        for (uint8_t sn : {0x00, 0x10, 0x20, 0x30})                 // SN4/SN5 nicht dekodiert
+            EXPECT_EQ(r.rd(st, true, sn, 0x2ABC), 0x1111) << int(st) << " SN " << int(sn);
+        EXPECT_EQ(r.rd(st, true, 1, 0x2ABC), 0x1A1A) << int(st);
+        EXPECT_EQ(r.em.cellFor16(r.cyc(st, true, 0, 0x2ABC)), 0x10ABCu);
+        EXPECT_EQ(r.em.cellFor16(r.cyc(st, true, 1, 0x2ABC)), 0x12ABCu);
+    }
+    for (Z8kStatus st : {Z8kStatus::MemData, Z8kStatus::MemStack, Z8kStatus::MemDataEpu, Z8kStatus::MemStackEpu}) {
+        EXPECT_EQ(r.rd(st, true, 0, 0x2ABC), 0x0A0A) << int(st);
+        EXPECT_EQ(r.em.cellFor16(r.cyc(st, true, 0, 0x2ABC)), 0x02ABCu);
+    }
+    // LDR/LDAR-Schreiben laeuft mit Programmraumstatus: es trifft die abgebildete Zelle.
+    r.wr(Z8kStatus::MemInstr, true, 0, 0x2ABE, 0x5A5A);
+    EXPECT_EQ(r.w(0x10ABE), 0x5A5A);
+    EXPECT_NE(r.w(0x02ABE), 0x5A5A);
+    // Die Bedingung haengt an den SN-Leitungen, der Index an der Segmentweiche (Modus 0, SG = 1).
+    r.io(kPortA33, 0x0020);
+    EXPECT_EQ(r.rd(Z8kStatus::MemInstr, true, 0, 0x2ABC), 0x3333);  // SN = 0: abgebildet, Index Segment 1
+    r.io(kPortA33, 0x0000);                                         // Weiche liefert 0, SN = 1: nicht abgebildet
+    EXPECT_EQ(r.rd(Z8kStatus::MemInstr, true, 1, 0x2ABC), 0x0A0A);
+}
+
+/**
+ * @test EMMapper/SystemBefehlSegment0_SchutzBeimBefehlsholen
+ * @brief PROTEN: ein ungueltiger I-Eintrag sperrt das Befehlsholen des Systembetriebs (FFFFH, SEGT,
+ *   Fehlerwort mit I = 1); Systemdaten derselben Seite bleiben ohne Pruefung.
+ */
+TEST(EMMapper, SystemBefehlSegment0_SchutzBeimBefehlsholen) {
+    Rig r;
+    r.prog(0, true,  0, 3, 0x10, EM::kProtW);                       // V = 0
+    r.prog(0, false, 0, 3, 0x20, 0);
+    r.setW(0x10000, 0x1234);
+    r.setW(0x03000, 0x4321);
+    r.mapReg(uint8_t(EN | PROT));
+    EXPECT_EQ(r.rd(Z8kStatus::MemData, true, 0, 0x3000), 0x4321);
+    EXPECT_FALSE(r.em.segtPending());
+    EXPECT_EQ(r.rd(Z8kStatus::MemInstrFirst, true, 0, 0x3000), 0xFFFF);
+    EXPECT_TRUE(r.em.segtPending());
+    EXPECT_TRUE(r.em.u8001().segtLine());
+    EXPECT_EQ(r.em.mapperFaultWord(), 0x1703);                      // Seite 3, Lesen, I, PW
+}
+
+/**
+ * @test EMMapper/Z8001_SystemTextUmzug_MapenNahtlos_TrapAusKopie
+ * @brief Ein Systemprogramm kopiert seinen Text (Segment 0, Seite 0, samt PSA) nach Segment 15, schaltet
+ *   MAPEN | PROTEN ein, laeuft nahtlos weiter, ueberschreibt den alten Text im Datenraum mit HALT und nimmt
+ *   dann einen System-Call-Trap an: PSA und Routine kommen aus der Kopie, LDR liest sie auch.
+ */
+TEST(EMMapper, Z8001_SystemTextUmzug_MapenNahtlos_TrapAusKopie) {
+    Rig r(cfgMapper(), false);
+    const std::string sys =
+        "  SEG\n  ORG <<0>>%0100\n"
+        "  LDL RR14,#<<0>>%1FF0\n"                              // Stapel ausserhalb der Textseite
+        "  LD R0,#%0000\n  LDCTL PSAPSEG,R0\n  LD R0,#%0400\n  LDCTL PSAPOFF,R0\n"
+        "  LD R0,#%00C0\n  OUT %0080,R0\n"                      // Segmentweiche Modus 2
+        "  LDL RR2,#<<15>>%0000\n  LDL RR4,#<<0>>%0000\n  LD R6,#%0800\n"
+        "COPY: LD R1,@RR4\n  LD @RR2,R1\n  INC R3,#2\n  INC R5,#2\n  DEC R6,#1\n  JR NZ,COPY\n"
+        "  LD R1,#%F003\n  LD <<64>>%0800,R1\n"                 // I seg 0 Seite 0 -> 0xF0, V W
+        "  LD R0,#%0050\n  SOUT %0000,R0\n"                     // MAPEN | PROTEN
+        // ab hier kommt jeder Befehl aus der Kopie: alten Text im Datenraum mit HALT ueberschreiben
+        "  LDL RR4,#<<0>>%0000\n  LD R1,#%7A00\n  LD R6,#%0800\n"
+        "FUELL: LD @RR4,R1\n  INC R5,#2\n  DEC R6,#1\n  JR NZ,FUELL\n"
+        "  SC #5\n"
+        "  LDR R7,KONST\n  LD <<0>>%2002,R7\n"
+        "  LD R7,<<0>>%0100\n  LD <<0>>%2004,R7\n"              // normales LD liest den Datenraum
+        "  HALT\n"
+        "KONST: DW %C0DE\n"
+        "  ORG <<0>>%0300\n  LD R3,#%5C5C\n  LD <<0>>%2000,R3\n  IRET\n"
+        "  ORG <<0>>%0400+%1A\n  DW %C000,%0000,%0300\n";       // PSA SC
+    ladeAssembler(r, sys, true, 0, 0);
+    r.setW(0x00002, 0xC000); r.setW(0x00004, 0x0000); r.setW(0x00006, 0x0100);
+    r.portB(N_TRQ8 | N_STOP);
+    for (int i = 0; i < 20000 && !r.em.u8001().halted(); ++i) { r.em.onU880M1(); r.em.advance(16); }
+    ASSERT_TRUE(r.em.u8001().halted()) << "pc=" << r.em.u8001().pc << " seg=" << int(r.em.u8001().pcSeg);
+    EXPECT_EQ(r.w(0x2000), 0x5C5C);                             // Trap ueber die PSA der Kopie
+    EXPECT_EQ(r.w(0x2002), 0xC0DE);                             // LDR: Programmraum = Kopie
+    EXPECT_EQ(r.w(0x2004), 0x7A00);                             // Daten: Segment 0 selbst, ueberschrieben
+    EXPECT_EQ(r.w(0x0100), 0x7A00);
+    EXPECT_NE(r.w(0xF0100), 0x7A00);                            // die Kopie blieb
+    EXPECT_FALSE(r.em.segtPending());
+    EXPECT_EQ(r.em.u8001().lastException().kind, Z8kException::SystemCall);
 }
 
 /**

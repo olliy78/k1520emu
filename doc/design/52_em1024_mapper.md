@@ -1,6 +1,6 @@
 # Entwurf 52: Mapper der EM1024 — Seitenabbildung mit Schutz (Stufe M0)
 
-Stand 2026-12-18.  Baut auf `42_em1024.md` und `17_a5120_16.md` §7 auf.  Code: `core/cards/em/em.{h,cpp}`
+Stand 2026-12-23 (Befehlsholen des Systembetriebs in Segment 0 wird abgebildet; davor 2026-12-18).  Baut auf `42_em1024.md` und `17_a5120_16.md` §7 auf.  Code: `core/cards/em/em.{h,cpp}`
 (`Config::mapper`), Tests `tests/unit/cards/test_em_mapper.cpp`, `tests/cli/cases/mutos8000_boot_em1024_mapper.cli`.
 
 > **Neuentwicklung, nicht historisch.**  Der Mapper ist eine Option der ebenfalls neu entworfenen EM1024.
@@ -24,8 +24,9 @@ der Programmiermodus `MAPPRG` entfällt, die Tabelle ist als eigene Segmente 64.
    Zelle = Seite << 12 | A11..A0  (1 MB)          Verstoss -> /WE sperren, SEGT, Fehlerlatch
 ```
 
-* **Abbildung nur für U8001-Speicherzyklen** (Status 1000..1101) im **Normalbetrieb** (N/S = Normal) bei **MAPEN = 1**.
-  Systembetrieb, Refresh, E/A, Quittungen, EPU-Transfer und das ganze **U880-Fenster** laufen nie durch die Abbildung.
+* **Abbildung nur für U8001-Speicherzyklen** (Status 1000..1101) bei **MAPEN = 1**: im **Normalbetrieb** (N/S = Normal) alle,
+  im **Systembetrieb nur das Befehlsholen in Segment 0** (§4).  Systemdaten, Systembefehle anderer Segmente, Refresh, E/A,
+  Quittungen, EPU-Transfer und das ganze **U880-Fenster** laufen nie durch die Abbildung.
 * **Tabellenfenster** (§5): Systembetrieb + SN6 = 1 geht in die SRAMs statt in den Speicher — **unabhängig von MAPEN**.
 * **Option aus (Vorgabe) = bitgleich die EM1024 ohne Mapper** (jede Mapperstelle prüft `map_present_`; Segmente ≥ 16 spiegeln wie bisher auf `SN & 15`).
   **Option an, MAPEN = 0** = alles identisch zur EM1024, außer Systembetrieb-Zugriffen auf Segmente 64..127 (Fenster).
@@ -70,7 +71,7 @@ der Original-MUTOS-Kernel prüft den Speicher nur bis 0x400 Klicks = Segmente 0.
 | Bit | Name | Bedeutung |
 |---|---|---|
 | 0..3 | `CTX` | Kontext 0..15 (Index-Bits 12..9; gilt auch für das Tabellenfenster) |
-| 4 | `MAPEN` (`0x10`) | 1 = Normalbetrieb wird abgebildet; **RESET16 löscht** |
+| 4 | `MAPEN` (`0x10`) | 1 = Abbildung an (§4); **RESET16 löscht** |
 | 5 | — | reserviert (früher `MAPPRG`), wird nicht gespeichert, liest 0 |
 | 6 | `PROTEN` (`0x40`) | 1 = Schutzprüfung bei abgebildeten Zugriffen (§6) |
 | 7 | — | reserviert, liest 0 |
@@ -99,7 +100,25 @@ Zugriff im Emulator: `EM::mapperFaultWord()`.
 
 ## 4. Abbildung
 
-Nur Normalbetrieb, MAPEN = 1, Status 1000 `MemData`, 1001 `MemStack`, 1010/1011 EPU-Daten/-Stapel, 1100 `MemInstr`, 1101 `MemInstrFirst`:
+Hardwaregleichung (GAL SEGSEL, mutos8k-plus `em1024mmu/gal/segsel.pld`):
+
+```
+MAPACT = MEMC*NS*MAPEN + MEMC*/NS*MAPEN*INSTR*/SN6*/SN3*/SN2*/SN1*/SN0
+```
+
+* **Normalbetrieb:** Status 1000 `MemData`, 1001 `MemStack`, 1010/1011 EPU-Daten/-Stapel, 1100 `MemInstr`, 1101 `MemInstrFirst`.
+* **Systembetrieb:** nur Status 1100/1101 (Befehlsholen) mit **SN0..SN3 = 0 und SN6 = 0**; SN4/SN5 gehen nicht ein.  Die Bedingung hängt an den
+  **SN-Leitungen der CPU**, nicht am Ergebnis der Segmentweiche; der Index benutzt weiter die Weiche.  Zweck: der Kernel kann seinen Text in
+  eine andere Seite legen und Code und Daten trennen (mutos8k-plus Plan 61 §2.2).
+* **Mit Programmraumstatus laufen auch `LDR`/`LDAR`-Zugriffe (lesend UND schreibend) und das Lesen der PSA** (Trap-/Interrupt- und
+  Resetvektor): sie sind in Segment 0 ebenfalls abgebildet.  Gewöhnliche Lade- und Speicherbefehle sehen den physischen Datenraum.
+
+> **Wer `MAPEN` setzt, braucht in JEDEM benutzten Kontext gültige I-Einträge für Segment 0** (alle Seiten, aus denen Systemcode läuft,
+> samt PSA-Seite).  Sonst holt der Kernel nach `SOUT` bzw. nach dem nächsten Kontextwechsel falsche Befehle: Anfangsmuster Seite `FFH`,
+> mit `PROTEN` Segmenttrap beim Befehlsholen, dessen PSA und Routine wiederum aus der ungültigen Seite kämen.  Das gilt auch für
+> Kontexte, die nur für Benutzerprogramme gedacht sind, denn Traps und Interrupts laufen im Kontext des unterbrochenen Programms.
+> Die I-Einträge für Segment 0 liegen im Tabellenfenster unter `<<64>>%0800 + Seite*%1000`.
+
 
 ```
 Index (13 Bit) = CTX (4) << 9 | I (1) << 8 | Segment (4) << 4 | A15..A12
@@ -107,8 +126,8 @@ Zelle          = SRAM_Seite[Index] << 12 | A11..A0          (Seite 8 Bit -> 1 MB
 ```
 
 * **I** = Befehlsholen (Status 1100/1101).  Auch `LDR`/`LDAR`-Datenzugriffe laufen mit Programmraumstatus und zählen als **I** (der CPU-Test belegt es).
-* **Segment** = die Nummer, die die **Segmentweiche A42** liefert: Modus 2 → SN0..SN3 (`seg & 15`), Modus 0/1 → 0..3.  Der Mapper sitzt *hinter* der Weiche.  **SN6 hat im Normalbetrieb keine besondere Bedeutung** (SN & 15 wie bisher).
-* `cellFor16()` (Debugger, `boot_trace`) liefert im Normalbetrieb bei MAPEN = 1 die abgebildete Zelle ohne Schutz und ohne Nebenwirkung; `cellForSeg16()` ist die reine Segmentweiche.
+* **Segment** (Index) = die Nummer, die die **Segmentweiche A42** liefert: Modus 2 → SN0..SN3 (`seg & 15`), Modus 0/1 → 0..3.  Der Mapper sitzt *hinter* der Weiche.  **SN6 hat im Normalbetrieb keine besondere Bedeutung** (SN & 15 wie bisher); im Systembetrieb schließt SN6 = 1 die Abbildung aus (Tabellenfenster).
+* `cellFor16()` (Debugger, `boot_trace`) liefert für jeden abgebildeten Zyklus die abgebildete Zelle ohne Schutz und ohne Nebenwirkung; `cellForSeg16()` ist die reine Segmentweiche.
 
 ## 5. Tabellenfenster (Segmente 64..127, nur Systembetrieb)
 
@@ -148,7 +167,8 @@ RESET16 verändert die SRAMs nicht (nur Netz-Ein).  Software darf sich auf das M
 
 ## 6. Schutz
 
-Wirkt nur bei `PROTEN = 1` und **abgebildeten** Zugriffen (Normalbetrieb, MAPEN = 1).  Schutzbyte: Bit 0 `V` (0 = ungültig: Zugriff unterdrückt, SEGT),
+Wirkt nur bei `PROTEN = 1` und **abgebildeten** Zugriffen (§4: Normalbetrieb, dazu das Befehlsholen des Systembetriebs in Segment 0; MAPEN = 1).
+Ein Verstoß beim Befehlsholen des Systembetriebs sperrt wie im Normalbetrieb (`FFFFH`, `SEGT`, Fehlerwort mit I = 1).  Schutzbyte: Bit 0 `V` (0 = ungültig: Zugriff unterdrückt, SEGT),
 Bit 1 `W` (0 = Schreiben unterdrückt, SEGT; Lesen ok), Bit 2 `X` (1 = Warnzone: Zugriff ausgeführt, trotzdem SEGT), Bit 3..7 reserviert (werden gespeichert, ohne Wirkung).
 
 * Unterdrücktes Schreiben: Zelle unverändert.  Unterdrücktes **Lesen liefert im Modell `FFFFH`**; auf der Platine ist der Wert **undefiniert** (Pull-up-Netze, vermutlich `FFFFH`) — Software darf sich nicht darauf verlassen.
@@ -173,7 +193,9 @@ Das Emulatormodell der SRAM-Karte hat **keine** RU-Quelle (der Hauptspeicher ist
 
 * `dev em` (k1520dbg): Zeile **Mapper** mit Register (Kontext, MAPEN, PROTEN), SEGT-Zustand und Fehlerwort (R/W, I/D, Segment, Seite, PV/PW/PX).
 * `dev emmap [Kontext] [all]`: dumpt die Einträge eines Kontexts (Vorgabe: der aktuelle); ohne `all` nur Abweichungen vom Anfangsmuster (`FF`/`00`).
-* Speicheransicht/Disassembler am U8001 nutzen `cellFor16` mit dem tatsächlichen N/S → im Normalbetrieb die abgebildete Zelle.  Das Tabellenfenster zeigen sie nicht (dafür `dev emmap`).
+* Speicheransicht/Disassembler am U8001 nutzen `cellFor16` mit dem tatsächlichen N/S → die abgebildete Zelle, wo der Zyklus abgebildet würde.
+  **Im Systembetrieb in Segment 0 bei MAPEN = 1** zeigen Disassembler, Trace und `psa` (Programmraum) daher den abgebildeten Text, Speicherdump und
+  Watch (Datenraum) den physischen Speicher an derselben Adresse; der Assembler des Debuggers schreibt in den Text.  Das Tabellenfenster zeigen sie nicht (dafür `dev emmap`).
 
 ## 9. Abweichungen von der Studie und Entscheidungen
 
@@ -185,10 +207,14 @@ Das Emulatormodell der SRAM-Karte hat **keine** RU-Quelle (der Hauptspeicher ist
 6. **Register im Spezial-E/A statt Standard-E/A mit AD6** (Vorgabe Projektinhaber 2026-12-18; Studie §4.7 Punkt 3 sah AD6 vor): keine Änderung an der A33/A35-Dekodierung.  **Lesepfad** (Studie offen): `SIN` liefert das Fehlerwort (§3.2, Punkt 7).
 7. **Angepasst an `mutos8k-plus doc/plus/em1024_schaltung.md` (2026-12-18), weil die Platine es sonst 3..4 Gehäuse mehr kostet:** (a) `SIN` liefert nur das Fehlerwort, keine Lesewahl/Register-Rücklesen/Offset; (b) Fehlerwort als Rohbits (§3.2); (c) der **letzte** Verstoß gewinnt statt des ersten.  Die Quittung löscht SEGT (Modellannahme); RESET16 löscht den Fehlerlatch nicht.
 8. **Speicher hinter dem Mapper** = DRAM-Modell der EM1024; Timing der Studie §4.8 nicht nachgebildet (ohne Wartetakt).
+9. **Befehlsholen des Systembetriebs in Segment 0 wird abgebildet** (2026-12-23, mutos8k-plus Plan 61 §2.2; vorher lief der Systembetrieb nie durch
+   die Abbildung).  Ein Term mehr in SEGSEL, Platine unverändert.  Original-MUTOS setzt `MAPEN` nie und merkt nichts davon.  Programme, die
+   `MAPEN` setzen, müssen ihren Systemtext in jedem Kontext eintragen (§4); zwei Testprogramme dieses Repos waren anzupassen.
 
 ## 10. Tests
 
-`EMMapper.*` (`tests/unit/cards/test_em_mapper.cpp`): Option aus/an, Dekodierung (Spezial-E/A, Standard-E/A unverändert), Reset, MAPEN = 0, Abbildung mit I/D-Trennung (Kontexte, Segmentweiche Modus 0), Systembetrieb nie abgebildet,
+`EMMapper.*` (`tests/unit/cards/test_em_mapper.cpp`): Option aus/an, Dekodierung (Spezial-E/A, Standard-E/A unverändert), Reset, MAPEN = 0, Abbildung mit I/D-Trennung (Kontexte, Segmentweiche Modus 0), Systemdaten nie abgebildet, Befehlsholen des Systembetriebs (Segment 0, SN4/SN5, andere Segmente, Segmentweiche Modus 0, `LDR`-Schreiben, Schutz),
+Umzug des Systemtexts nach Segment 15 mit anschliessendem Trap aus der Kopie (`Z8001_SystemTextUmzug_MapenNahtlos_TrapAusKopie`),
 Tabellenfenster Schreiben/Lesen (Stapel/Normalbetrieb/Segmente ohne SN6 unberührt, SN4/SN5, Option aus = Spiegelung), Schutz V/W/X mit SEGT/Fehlerwort (letzter gewinnt)/Quittung, SOUT/SIN im Normalbetrieb = Privileged-Trap, U880-Fenster, Save-State, und ein Z8001-Programm
 (`Z8001_Normalbetrieb_CodeUndDatenGetrennt_SegtBeiSchreibschutz`): der System-Teil füllt die Tabelle über Segment 65 und springt per `IRET` in ein nichtsegmentiertes Normalprogramm, das Code
 von einer und Daten von einer anderen Seite holt, `LDR` auf die Code-Seite trifft und dann eine schreibgeschützte Seite beschreibt — der Segmenttrap kommt am Befehlsende, die Routine liest den Latch.

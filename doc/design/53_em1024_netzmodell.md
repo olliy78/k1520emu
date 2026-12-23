@@ -203,6 +203,14 @@ Die Simulation findet nur, was in einem Lauf vorkommt.  Der Nachweis bleibt die 
 * **Fehlerprobe** (60 Vertauschungen, Saat 1, `schattenprobe.py --parallel`): 54 bemerkt.  Die 6 übrigen liegen alle im GIDE/RTC-Block (U602, U603, U604; N5).  Die Lücken aus N3 schließen das Mapperprogramm (Fehlerwort)
   und ein Musterlauf durch das U880-Fenster (U304).
 
+### 8.4 Abbildung des Systembetriebs (2026-12-23)
+
+Netzmodell aus der geänderten `segsel.pld` neu erzeugt (einziger Unterschied: zweiter Produktterm an `MAPACT`; Entwurf 52 §4).  Schattenvergleich
+`em_netz_schatten_{em,em16,mapper}` und `em_netz_mapperprogramm` einschließlich des Umzugsprogramms ohne Abweichung; mit dem alten Netzmodell
+und neuer `EM` werden die neuen Fälle rot.
+Die Prüfprogramme `em_netz_schatten_{adr,abl,abl1024}` ebenfalls ohne Abweichung (am EM256 endet `abl` wie in N4 am gespiegelten Segment).
+Der MUTOS-Boot mit Schatten (`schattenboot.py`) wurde mit dem neuen Netzmodell nicht wiederholt.
+
 ## 9. Fehlerprobe
 
 Ein Test, der nichts findet, sagt nur etwas, wenn er Fehler finden *kann*.  Der Generator bekommt dafür verfälschte Netzlisten (zwei Pins eines Bausteins oder zwei Netze vertauscht).

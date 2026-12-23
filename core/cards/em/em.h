@@ -191,7 +191,7 @@ public:
     /// Segmentweiche A42: 0 = Segment aus A33 Bit 5/6, 1 = INSTR × N/S, 2 = SN0/SN1.
     uint8_t  segMode() const   { return (a33_ & 0x80) ? ((a33_ & 0x40) ? 2 : 1) : 0; }
     /// DRAM-Zelle eines U8001-Speicherzyklus (Segmentweiche + Umschalter A41, §7.3/§7.5),
-    /// mit Mapper: Normalbetrieb hinter der Abbildung (ohne Schutz, ohne Nebenwirkung).
+    /// mit Mapper: abgebildete Zyklen (@ref mapTranslates) hinter der Abbildung (ohne Schutz, ohne Nebenwirkung).
     uint32_t cellFor16(const Z8kBusCycle& c) const;
     /// Wie cellFor16, aber nur Segmentweiche + A41 (ohne Mapper).
     uint32_t cellForSeg16(const Z8kBusCycle& c) const;
@@ -399,9 +399,12 @@ private:
     // U8001-Busrueckrufe
     /// Segmentnummer, die die Segmentweiche A42 liefert (4 Bit; Modus 0/1 nur 0..3).
     uint32_t segment16(const Z8kBusCycle& c) const;
-    /// Mapper: gehoert der Zyklus in den Abbildungspfad (Option, MAPEN, Normalbetrieb, Speicherstatus 8..D)?
+    /// Mapper: gehoert der Zyklus in den Abbildungspfad (Option, MAPEN, Speicherstatus 8..D)?  Normalbetrieb immer,
+    /// Systembetrieb nur beim Befehlsholen (auch LDR/LDAR und PSA) mit SN0..SN3 = SN6 = 0 -- SN4/SN5 gehen nicht
+    /// ein.  Die Bedingung haengt an den SN-Leitungen der CPU, nicht an der Segmentweiche (GAL SEGSEL: MAPACT).
     bool mapTranslates(const Z8kBusCycle& c) const {
-        return map_present_ && (map_reg_ & kMapEn) && !c.system && uint8_t(c.st) >= 8 && uint8_t(c.st) <= 0xD;
+        if (!map_present_ || !(map_reg_ & kMapEn) || uint8_t(c.st) < 8 || uint8_t(c.st) > 0xD) return false;
+        return !c.system || (c.isInstructionFetch() && (c.seg & 0x4F) == 0);
     }
     /// Tabellenfenster: Systembetrieb, Speicherzyklus mit SN6 = 1 (Segment 64..127) -> SRAMs statt Speicher.
     bool mapWindow(const Z8kBusCycle& c) const {
