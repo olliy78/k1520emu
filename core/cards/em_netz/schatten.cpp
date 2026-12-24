@@ -52,6 +52,7 @@ bool Schatten::passt(const EM& em) {
 }
 
 Schatten::Schatten(EM& em, const Zeitoption& zeit) : em_(em), zeit_(zeit) {
+    bestuecke();
     em.setSpiegel(this);
 }
 
@@ -520,10 +521,12 @@ void Schatten::z8k(const Z8kBusCycle& c, bool schreiben, uint16_t wert) {
     if (!laeuft_) { b_.danach += !b_.abgebrochen.empty(); return; }
     // Refresh und interne Zyklen bedient auf der Platine niemand (SRAM); sie entfallen.  Sie trennen aber zwei Zyklen.
     if (c.st == Z8kStatus::Refresh || c.st == Z8kStatus::Internal) return flush();
-    // Die Platine hat den Mapper immer; eine Karte ohne ihn uebergeht diese Zyklen.  Lesen im Tabellenfenster aendert
+    // Die volle Platine hat den Mapper immer; eine Karte ohne ihn uebergeht diese Zyklen.  Die Bestueckung em256 hat
+    // ihn nicht: sie verhaelt sich wie die Karte und wird in allen Zyklen verglichen (auch Segmentspiegelung).  Lesen im Tabellenfenster aendert
     // nichts und wird nur nicht verglichen (der MUTOS-Lader laesst den U8001 kurz mit leerem Resetvektor an, PC = 7F:FFFF).
-    const bool fenster = !em_.mapperPresent() && c.isMemory() && c.system && (c.seg & 0x40);
-    if (schreiben && (fenster || (!em_.mapperPresent() && c.st == Z8kStatus::SpecialIo))) {
+    const bool ohneMapper = !em_.mapperPresent() && !zeit_.em256;
+    const bool fenster = ohneMapper && c.isMemory() && c.system && (c.seg & 0x40);
+    if (schreiben && (fenster || (ohneMapper && c.st == Z8kStatus::SpecialIo))) {
         flush();
         char was[96];
         std::snprintf(was, sizeof was, "Mapper-Zyklus an einer Karte ohne Mapper: %s %02X:%04X = %04X",
@@ -531,7 +534,7 @@ void Schatten::z8k(const Z8kBusCycle& c, bool schreiben, uint16_t wert) {
         return abweg(was);
     }
     if (fenster) ++b_.fenster;
-    if (em_.config().variante == EM::Variante::EM256 && c.isMemory() && em_.segMode() == 2 && !fenster && (c.seg & 0x0C))
+    if (em_.config().variante == EM::Variante::EM256 && !zeit_.em256 && c.isMemory() && em_.segMode() == 2 && !fenster && (c.seg & 0x0C))
         return abweg("EM256 spiegelt Segment 4..15, die Platine hat 1 MB");
     const Offen o{c, schreiben, fenster, wert, soll()};
     if (haelt_) {                                  // der Vorgaenger sieht die SN dieses Zyklus schon in seinem T3

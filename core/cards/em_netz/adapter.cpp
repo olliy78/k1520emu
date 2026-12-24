@@ -14,7 +14,8 @@ const int kST[4] = {23, 22, 21, 20};
 void Adapter::netzEin() {
     zeitWeg();                                     // Hochlaufen und Ruhe wie ohne Zeiten
     p_ = std::make_unique<Platine>();
-    em1024::baue(*p_, {});
+    gebaut_ = best_;
+    em1024::baue(*p_, gebaut_);
     Platine& p = *p_;
     for (int i = 0; i < 8; ++i) s_.d[i] = p.treiber("X1", kD[i]);
     for (int i = 0; i < 16; ++i)

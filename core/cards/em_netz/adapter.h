@@ -40,11 +40,15 @@ struct Zeitoption {
     uint64_t ab = 0;                      ///< Schatten: erster Zyklus mit Zeiten
     uint64_t fensterW = 0, fensterP = 0;  ///< Schatten: alle P Zyklen W Zyklen mit Zeiten (P = 0: ab @c ab immer)
     bool osz = false;                     ///< Oszillator laeuft auch waehrend der U880-Zyklen
+    /// Bestueckung des Netzmodells ("bestueckung=em256", dazu "ram=128|512"): gilt auch ohne Zeiten
+    bool em256 = false, ram512 = false;
     /// ANNAHME, nicht Datenblatt: die Ausgaenge EINES Chips sind gleich schnell bis auf +-n/2 ns (nur Ecken/Zufall);
     /// -1 = aus, jeder Weg wird fuer sich gewuerfelt (strenge Datenblattgrenzen)
     int gleichlauf = -1;
     const Zeittabelle* tabelle = nullptr; ///< nur Tests (verfaelschte Zeiten); nullptr = erzeugte Tabelle, muss lange genug leben
-    /// "lang|kurz|ecken|zufall[,saat=N][,neu=N][,ab=N][,fenster=W/P][,osz][,gleichlauf=NS]"; false + @p fehler bei falscher Schreibweise
+    /// "lang|kurz|ecken|zufall[,saat=N][,neu=N][,ab=N][,fenster=W/P][,osz][,gleichlauf=NS]"; an beliebiger Stelle
+    /// "bestueckung=voll|em256" und "ram=128|512" (nur em256), auch allein (dann ohne Zeiten).
+    /// false + @p fehler bei falscher Schreibweise
     static bool lies(const std::string& text, Zeitoption& o, std::string& fehler);
     std::string text() const;
     /// Aus EM_NETZ_ZEIT (Tests); leer oder fehlend = ohne Zeiten, falsche Schreibweise beendet das Programm
@@ -77,7 +81,11 @@ struct Ablauf {
 class Adapter {
 public:
     Adapter();
+    explicit Adapter(const Optionen& bestueckung);
     ~Adapter();
+
+    /// Bestueckung der Platine; wirkt beim naechsten netzEin()
+    void bestuecke(const Optionen& o) { best_ = o; }
 
     /// Neue Platine, Versorgung an, /RESET, PIO zurueckgesetzt.
     void netzEin();
@@ -141,6 +149,7 @@ private:
     std::map<std::string, Randverstoss> rand_;
 
     Pegel pegelVon(int netz) const { return netz < 0 ? Pegel::U : p_->netz.pegel(netz); }
+    Optionen best_, gebaut_;                      ///< gewuenschte bzw. in p_ gebaute Bestueckung
     std::unique_ptr<Platine> p_;
     struct Pins {
         int d[8], a[16], wr, rd, mreq, iorq, m1, reset, iei;

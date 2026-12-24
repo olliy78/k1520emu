@@ -3,7 +3,7 @@
  * @brief Gleichheitsnachweis (Entwurf 53 N2): eine aufgezeichnete Reizfolge der Python-Platinensimulation
  *        (mutos8k tools/em1024/gleich.py) auf dem Netzmodell abspielen und nach jedem Einschwingen vergleichen.
  *
- * Zeilen:  "NETZE name ..." (Netze der Aufzeichnung) · "B diagnose jp109" (neue Platine) ·
+ * Zeilen:  "NETZE name ..." (Netze der Aufzeichnung) · "B diagnose jp109 [em256 ram512]" (neue Platine) ·
  *          "D ref pin 0|1|z" · "I cs reg wort" (IDE-Register) ·
  *          "S idx ..." (einschwingen; genannt sind die Netze, die sich in der Aufzeichnung seit dem letzten S
  *          umgedreht haben; Anfang: alle 1, GND 0).

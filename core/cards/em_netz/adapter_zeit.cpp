@@ -54,6 +54,7 @@ struct Adapter::Zeitlage {
     int clk = -1;
     uint64_t z8kEnde = 0;                  ///< T1 des Zyklus, der ohne Pause folgen wuerde
     uint64_t dsHoch = 0;                   ///< letztes Ende von /DS
+    uint64_t rdEnde = 0;                   ///< letztes Ende von /RD bzw. /WR des U880
     uint64_t adLos = 0;                    ///< AD mit Schreibdaten bis hierher
     uint64_t snZahl = 0;                   ///< zaehlt die gewuerfelten "undefiniert"-Werte
     int pioce = -1, pioba = -1, piocd = -1, pioiorq = -1, piord = -1, segt = -1;
@@ -61,18 +62,19 @@ struct Adapter::Zeitlage {
 };
 
 Adapter::Adapter() { netzEin(); }   // hier, weil Zeitlage nur hier vollstaendig ist
+Adapter::Adapter(const Optionen& bestueckung) : best_(bestueckung) { netzEin(); }
 Adapter::~Adapter() = default;
 
 void Adapter::zeitWeg() { z_.reset(); }
 
 bool Zeitoption::lies(const std::string& s, Zeitoption& o, std::string& fehler) {
     Zeitoption n;
-    n.an = true;
     size_t von = 0;
-    bool erstes = true;
-    while (von <= s.size()) {
+    bool art = false, bestueckung = false, ram = false, gut = true;
+    std::string w;
+    while (gut && von <= s.size()) {
         const size_t bis = std::min(s.find(',', von), s.size());
-        const std::string w = s.substr(von, bis - von);
+        w = s.substr(von, bis - von);
         von = bis + 1;
         const size_t g = w.find('=');
         const std::string k = w.substr(0, g), v = g == std::string::npos ? "" : w.substr(g + 1);
@@ -81,11 +83,19 @@ bool Zeitoption::lies(const std::string& s, Zeitoption& o, std::string& fehler) 
             z = std::stoull(t);
             return true;
         };
-        bool gut = false;
-        if (erstes) {
+        if (k == "bestueckung") {
+            gut = v == "voll" || v == "em256";
+            n.em256 = v == "em256";
+            bestueckung = true;
+        } else if (k == "ram") {
+            gut = v == "128" || v == "512";
+            n.ram512 = v == "512";
+            ram = true;
+        } else if (!art) {                        // die Betriebsart steht vor allen Angaben zu den Zeiten
+            gut = false;
             const char* const arten[] = {"lang", "kurz", "ecken", "zufall"};
             for (int i = 0; i < 4; ++i)
-                if (w == arten[i]) n.art = static_cast<Betriebsart>(i), gut = true;
+                if (w == arten[i]) n.art = static_cast<Betriebsart>(i), n.an = art = gut = true;
         } else if (k == "saat") gut = zahl(v, n.saat);
         else if (k == "neu") gut = zahl(v, n.neu);
         else if (k == "ab") gut = zahl(v, n.ab);
@@ -98,12 +108,12 @@ bool Zeitoption::lies(const std::string& s, Zeitoption& o, std::string& fehler) 
             uint64_t ns = 0;
             gut = zahl(v, ns) && ns <= 100;
             n.gleichlauf = static_cast<int>(ns);
-        }
-        if (!gut) {
-            fehler = "\"" + w + "\" in \"" + s + "\"; erwartet lang|kurz|ecken|zufall[,saat=N][,neu=N][,ab=N][,fenster=W/P][,osz][,gleichlauf=NS]";
-            return false;
-        }
-        erstes = false;
+        } else gut = false;
+    }
+    if (!gut || !(art || bestueckung) || (ram && !n.em256)) {
+        fehler = "\"" + w + "\" in \"" + s + "\"; erwartet [bestueckung=voll|em256[,ram=128|512],]"
+                 "lang|kurz|ecken|zufall[,saat=N][,neu=N][,ab=N][,fenster=W/P][,osz][,gleichlauf=NS]";
+        return false;
     }
     o = n;
     return true;
@@ -122,7 +132,9 @@ Zeitoption Zeitoption::ausUmgebung() {
 
 std::string Zeitoption::text() const {
     static const char* const arten[] = {"lang", "kurz", "ecken", "zufall"};
-    std::string s = arten[static_cast<int>(art)];
+    std::string s = em256 ? std::string("bestueckung=em256,") + (ram512 ? "ram=512," : "") : "";
+    if (!an) return s.empty() ? s : s.substr(0, s.size() - 1);
+    s += arten[static_cast<int>(art)];
     s += ",saat=" + std::to_string(saat);
     if (neu) s += ",neu=" + std::to_string(neu);
     if (ab) s += ",ab=" + std::to_string(ab);
@@ -142,7 +154,7 @@ void Adapter::stelleZeit(const Zeitoption& o) {
 
 void Adapter::zeitAn() {
     ruhe();
-    const Zeittabelle& tabelle = opt_.tabelle ? *opt_.tabelle : em1024::zeiten();
+    const Zeittabelle& tabelle = opt_.tabelle ? *opt_.tabelle : em1024::zeiten(gebaut_.em256, gebaut_.ram512);
     p_->netz.setzeGleichlauf(opt_.gleichlauf < 0 ? -1 : int64_t(opt_.gleichlauf) * TICKS_JE_NS);
     p_->netz.setzeZeiten(tabelle, opt_.art, opt_.saat);
     p_->netz.setzePruefungen(false);
@@ -313,7 +325,8 @@ Ablauf Adapter::planeU880(uint64_t t0, bool ea, bool schreiben, uint16_t adr, ui
     t0 = std::max(t0, jetzt() + 1);
     a.beginn = t0;
     a.ende = t0 + (ea ? 4 : 3) * TC8;
-    const uint64_t ab = t0 + z.ab;
+    // Adresse: tD(AD) nach T1, aber nicht vor taRD = 130 ns nach dem Ende von /RD, /WR des Vorgaengers (TGL 37271/01 Tab. 10)
+    const uint64_t ab = std::max(t0 + z.ab, z.rdEnde ? z.rdEnde + 1300 : 0);
     for (int i = 0; i < 16; ++i) um(s_.a[i], adr >> i & 1, ab);
     const int req = ea ? s_.iorq : s_.mreq, strobe = schreiben ? s_.wr : s_.rd;
     // Anforderung und Strobe; tam (95) bzw. taIO (300) nach der Adresse
@@ -331,6 +344,7 @@ Ablauf Adapter::planeU880(uint64_t t0, bool ea, bool schreiben, uint16_t adr, ui
     um(strobe, 0, sf);
     um(strobe, 1, te);
     um(req, 1, te);
+    z_->rdEnde = te;
     if (schreiben)
         for (int i = 0; i < 8; ++i) um(s_.d[i], -1, te + z.dlos);        // tdWR (120)
     auto erg = a.ergebnis;
@@ -385,6 +399,7 @@ Ablauf Adapter::planeHolen(uint64_t t0, int byte) {
     if (byte >= 0)
         for (int i = 0; i < 8; ++i) um(s_.d[i], byte >> i & 1, std::max(rd, t0 + 2 * TC8 - 750 - 1900 + z.dholen));
     um(s_.rd, 1, te);
+    z_->rdEnde = te;
     um(s_.m1, 1, te);
     if (byte >= 0)
         for (int i = 0; i < 8; ++i) um(s_.d[i], -1, te + z.dlos - 1200);

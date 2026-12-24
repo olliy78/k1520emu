@@ -161,6 +161,9 @@ if(K1520_EM_NETZ)
     # N6: Adapter mit Buszeiten
     k1520_add_test(em_netz_zeitlauf SRC cards/test_em_netz_zeitlauf.cpp
                    LIBS k1520_em_netz_schatten k1520_k3526 LABELS "${_lbl}" TIMEOUT 300)
+    # Bestueckung em256 (ohne Mapper, Draehte in U502/U504) mit Buszeiten
+    k1520_add_test(em_netz_em256 SRC cards/test_em_netz_em256.cpp
+                   LIBS k1520_em_netz_schatten k1520_k3526 LABELS "${_lbl}" TIMEOUT 600)
     # N5: GIDE und Uhr am Netzmodell
     k1520_add_test(em_netz_gide SRC cards/test_em_netz_gide.cpp
                    LIBS k1520_em_netz_schatten k1520_gide k1520_k3526 LABELS "${_lbl}")

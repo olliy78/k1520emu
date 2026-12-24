@@ -427,9 +427,9 @@ TEST(EmNetzZeitlauf, BefundIdeStecker) {
         EXPECT_EQ(d8(false, 0).daten, 0x34) << art;
         EXPECT_EQ(d8(false, 0).daten, 0x12) << art;
         std::set<std::string> soll;
-        const bool ecken = std::string(art) != "kurz";
+        const bool ecken = std::string(art) != "kurz";    // Ecke 1: bei D1..D4, D6, D7 schaltet U602 spaet genug ab
         for (int i = 0; i < 16; ++i)
-            if (!ecken || (i != 2 && i != 6)) soll.insert("X3 D" + std::to_string(i) + " Daten nach Schreibende");
+            if (!ecken || i == 0 || i == 5 || i > 7) soll.insert("X3 D" + std::to_string(i) + " Daten nach Schreibende");
         for (int i = 0; ecken && i < 8; ++i) soll.insert("U603 B" + std::to_string(i) + " Haltezeit");
         EXPECT_EQ(menge(a), soll) << art;
     }
@@ -439,7 +439,7 @@ TEST(EmNetzZeitlauf, BefundIdeStecker) {
  * @test EmNetzZeitlauf/GleichlaufImChip
  * @brief Trennt bei den Befunden 3 (ATA t4), 4 (U603 Haltezeit) und 5 (SAB1 schaltet die
  *   IDE-Daten vor dem Ende von /IOWR um: ATA t3) den Anteil des unabhaengigen Wuerfelns je Ausgang.  gleichlauf=2 ist eine ANNAHME (ein Tempo je Chip, +-1 ns je Weg), keine Datenblattangabe.
- *   Streng (ohne) muessen alle sichtbar bleiben; Befund 2 (Tabellenpuffer, behoben) darf nie erscheinen.
+ *   Streng (ohne) muessen 3 und 4 sichtbar bleiben; 2 (Tabellenpuffer) und 5 sind behoben und duerfen nie erscheinen.
  */
 TEST(EmNetzZeitlauf, GleichlaufImChip) {
     struct Zahl {
@@ -495,9 +495,12 @@ TEST(EmNetzZeitlauf, GleichlaufImChip) {
                 std::printf("  %-6s %-11s Befund %-16s %3d/%d Wuerfe, schlimmste %.1f ns\n", art, gl ? "gleichlauf2" : "streng",
                             kName[k], befund[k].wuerfe, N, befund[k].wuerfe ? befund[k].schlimmste : 0.0);
             EXPECT_EQ(befund[0].wuerfe, 0) << art;
+            EXPECT_EQ(befund[3].wuerfe, 0) << art;            // behoben: SAB1 haelt sich, bis /NG1 weg ist (gide.pld)
             if (!gl) {
                 EXPECT_GT(befund[1].wuerfe, 0) << art;
-                EXPECT_GT(befund[2].wuerfe + befund[3].wuerfe, 0) << art;
+                // 4: seit der laengeren /IORD (gide.pld) nur noch in den Ecken und unter 1 ns
+                EXPECT_EQ(befund[2].wuerfe > 0, std::string(art) == "ecken") << art;
+                EXPECT_GT(befund[2].schlimmste, -1.0) << art;
             }
         }
 }

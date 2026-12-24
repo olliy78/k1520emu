@@ -1,6 +1,7 @@
 #pragma once
 // --em-schatten (boot_trace, k1520dbg): Netzmodell der EM1024/MMU-Platine neben der Karte EM (Entwurf 53 N4, N5: mit GIDE und Uhr).
 // Die Karte EM bleibt fuehrend; der Bericht kommt beim Abbau der Maschine auf stderr.
+// --em-schatten=bestueckung=em256[,ram=512][,lang,...]: die Platine als EM256 bestueckt (nur mit --em em256).
 // N6: --em-schatten=lang|kurz|ecken|zufall[,saat=N][,neu=N][,ab=N][,fenster=W/P][,osz][,gleichlauf=NS] rechnet mit Laufzeiten.
 #include <cstdio>
 #include <memory>
@@ -30,12 +31,14 @@ inline bool haenge(EM* em, Halter& h, k1520::Gide* gide = nullptr, const char* z
         std::fprintf(stderr, "--em-schatten=: %s\n", fehler.c_str());
         return false;
     }
-    if (!em || !emnetz::Schatten::passt(*em)) {
-        std::fprintf(stderr, "--em-schatten: braucht --em em256 oder em1024 in der Grundeinstellung (A8H)\n");
+    if (!em || !emnetz::Schatten::passt(*em, z)) {
+        std::fprintf(stderr, z.em256 ? "--em-schatten=bestueckung=em256: braucht --em em256 in der Grundeinstellung (A8H)\n"
+                                     : "--em-schatten: braucht --em em256 oder em1024 in der Grundeinstellung (A8H)\n");
         return false;
     }
     h = std::make_unique<emnetz::Schatten>(*em, z);
-    if (gide) {
+    if (gide && z.em256) std::fprintf(stderr, "--em-schatten: GIDE nicht verglichen (die Bestueckung em256 hat keine)\n");
+    else if (gide) {
         if (gide->config().basis == 0xD0 && gide->config().rtc_vorhanden) gide->setSpiegel(h.get());
         else std::fprintf(stderr, "--em-schatten: GIDE nicht verglichen (auf der Platine: Basis D0H mit Uhr)\n");
     }

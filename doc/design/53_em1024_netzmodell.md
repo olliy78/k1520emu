@@ -252,7 +252,7 @@ Der MUTOS-Boot mit Schatten (`schattenboot.py`) wurde mit dem neuen Netzmodell n
 
 ### 8.6 Ergebnisse N6 (2026-12-24)
 
-**Die Platine vom Vormittag des 2026-12-24 bestand N6 nicht** (Befund 1).  Nach der Reparatur ist das Ziel "Einzelzyklen und ein Bootabschnitt ohne Verletzung" für Speicher, E/A und Mapper erreicht; die Schreibbefunde der IDE (3 bis 5) bleiben.
+**Die Platine vom Vormittag des 2026-12-24 bestand N6 nicht** (Befund 1).  Nach der Reparatur ist das Ziel "Einzelzyklen und ein Bootabschnitt ohne Verletzung" für Speicher, E/A und Mapper erreicht; von den Schreibbefunden der IDE ist 5 behoben, 3 und 4 bleiben.
 
 **Bedienung:** `--em-schatten=lang|kurz|ecken|zufall[,saat=N][,neu=N][,ab=N][,fenster=W/P][,osz][,gleichlauf=NS]` (`boot_trace`, `k1520dbg`); dieselbe Syntax in `EM_NETZ_ZEIT` für die Tests.
 `fenster=W/P`: von je P Zyklen laufen W mit Zeiten.  Buszyklen in `adapter_zeit.cpp`, Tests in `test_em_netz_zeitlauf.cpp`.
@@ -263,12 +263,12 @@ Der MUTOS-Boot mit Schatten (`schattenboot.py`) wurde mit dem neuen Netzmodell n
 |---|---|---|---|
 | 1 | SN0..SN3, SN6 gehen ohne Latch vom U8001 in U501 und bestimmten MA12..MA19 | SN gilt nur bis 20 ns nach der steigenden Flanke von **T2** (Nr. 7; Handbuch S. 80, 95, am Scan geprüft); `/DS` beim Schreiben fällt später | **Schaltungsfehler, behoben** |
 | 2 | Tabellenfenster: `/NE245M`, `/NE245P` und `/NWEMAP`, `/NWEPRO` enden mit derselben Flanke von `/DS` | Daten vor dem Schreibende bis -7,0 ns | **behoben** (`mapctl.pld`) |
-| 3 | IDE schreiben: `/NG1` endet eine GAL-Laufzeit nach `/IOWR`, die Daten verschwinden vor ATA t4 = 30 ns | bis -28,7 ns | formal verletzt |
-| 4 | U603, Haltezeit 5 ns beim oberen Byte | bis -3,2 ns | nur, wenn die Ausgänge **eines** GAL unabhängig streuen |
-| 5 | `SAB1` schaltet die IDE-Schreibdaten vor dem Ende von `/IOWR` um (ATA t3) | bis -57,5 ns | wie 4 |
+| 3 | IDE schreiben: `/NG1` endet eine GAL-Laufzeit nach `/IOWR`, die Daten verschwinden vor ATA t4 = 30 ns | bis -28,7 ns, nach der Reparatur von 5 bis -26,9 ns | formal verletzt, siehe unten |
+| 4 | U603, Haltezeit 5 ns beim oberen Byte | bis -3,2 ns; seit dem längeren `/IORD` bis -0,2 ns, nur noch in den Ecken (10 von 200) | nur, wenn die Ausgänge **eines** GAL unabhängig streuen |
+| 5 | `SAB1` schaltet die IDE-Schreibdaten vor dem Ende von `/IOWR` um (ATA t3) | bis -57,5 ns | **behoben** (`gide.pld`) |
 | 6 | U880 schreibt in den Speicher: `/NOEDH`, `/NOEDL` enden mit derselben Flanke wie `/NWEM` | Daten vor dem Schreibende bis -21,5 ns (`zufall,saat=5`) | **behoben** (`ramctl.pld`) |
 
-Mit `gleichlauf=2` (*Annahme:* ein Tempo je Chip, 2 ns Streuung) verschwinden 4 und 5, 2 und 3 bleiben.  Das Datenblatt sichert den Gleichlauf nicht zu.
+Mit `gleichlauf=2` (*Annahme:* ein Tempo je Chip, 2 ns Streuung) verschwinden 4 und 5, 2 und 3 bleiben (gemessen vor den Reparaturen).  Das Datenblatt sichert den Gleichlauf nicht zu.
 Kein Befund ist unterdrückt: Tests verlangen die genaue Menge der Verletzungen.  Als `erwartet` geführt wird nur Set-up/Hold des ungenutzten A-Registers von U602 beim Lesen.
 
 **Reparatur ohne zusätzlichen IC** (mutos8k, 2026-12-24):
@@ -276,6 +276,12 @@ Kein Befund ist unterdrückt: Tests verlangen die genaue Menge der Verletzungen.
 * **Befund 1:** SEGSEL speichert `WIN`, `MAPACT` und `SG0..3` über Rückführung, durchlässig bei `/AS` = L.  U501 Pin 13 bekommt dafür `NAS` statt `M8`; auf der Platine rund 2 mm neue Bahn.
 * **Befunde 2 und 6:** Die Datentreiber halten sich selbst, bis `/WE` weg ist.  Nur GAL-Inhalt.
   Eine erste Fassung für die Tabellen (Treiber beim Schreiben im ganzen Zyklus offen) war falsch: sie ragte in den Nachbarzyklus und störte BD vor dem Schließen von U407/U408 (-2,9 ns).  Der Test `BefundTabelleSchreibenDannLesen` hält das fest.
+* **Befund 5:** `SAB1 = ... + SAB1*/NG1`: der Umschalter des 646 hält sich, bis der Treiber abgeschaltet ist; vorher konnte er noch bei offenem Treiber vom gemerkten Low-Byte auf den laufenden Bus (High-Byte) wechseln.
+  Nur GAL-Inhalt.  `GleichlaufImChip`: 0 von 800 Würfen.
+* **Befund 3 bleibt formal:** t4 = 30 ns gilt für PIO-Modus 0, in Modus 3 und 4 sind es 10 ns (Tabellen von Laufwerks- und CF-Herstellern).  *Abschätzung, nicht gemessen:* nach dem Abschalten treibt niemand die Leitungen,
+  sie halten ihren Pegel über die Kapazität (10 uA Leckstrom an 30 pF: 10 mV in 30 ns; D7 mit 10 kOhm nach Masse: 0,5 V).
+* **Ende des IDE-Lesens** (aus dem Vergleich mit der GIDE-Karte, 8.7): `/IORD` endet jetzt erst, wenn `SAB1` dem Flipflop LH gefolgt ist und `/NG1` aus ist.  `/IORD` ist zugleich `DIR` von U602, der vorher kurz gegen die Platte trieb.  Nur `gide.pld`.
+* **Zeitmodell berichtigt:** der U880 wechselte die Adresse manchmal früher als 130 ns nach `/RD`, `/WR` (`taRD`, TGL 37271/01 Tabelle 10, am Scan geprüft).
 * Gegenprobe für Befund 1: hält man `/AS` an U501 im Test fest auf L, erscheinen die Verletzungen wieder.
 * Nebenwirkung: MA12..MA19 schweben in E/A- und internen Zyklen des U8001.  Kein aktiver Baustein liest sie dann (*aus Netzliste und Gleichungen gelesen*, nicht gemessen).
 
@@ -289,11 +295,41 @@ Umgekehrt fehlte Befund 1 dort: `laufzeit.py` prüft nur, ob SN rechtzeitig komm
 
 **Offen:**
 
-* Überlappungen auf MA* (U306..U308 gegen U407/U408) bis 42 ns und mögliche Spitzen an `NCEH`, `NCEL` (U301) sind gezählt, aber nicht untersucht.
-* **CP/A-Boot, auch ohne Zeiten und schon vor N6:** ab Zyklus 5298963 weichen `/INT` und `/IEO` dauerhaft ab.  CP/A schaltet den Interrupt von PIO B mit überwachten *Ausgangs*bits ein;
-  `Z80PIO` übergeht diese, das Netzmodell nimmt einen veralteten Eingangswert.  Welches Verhalten die echte U855 zeigt, ist nicht nachgelesen; nichts geändert.
+* Überlappungen auf MA* (U306..U308 gegen U407/U408) bis 86,7 ns (`EmNetzEm256`; MUTOS-Boot 80,5 ns; rechnerisch rund 90 ns = U204 32 + 74HCT244 53 + Last), nur beim Prozessorwechsel und nur mit schnellstem gegen langsamsten Baustein.  *Abschätzung:* unkritisch; die Versorgung bei der Inbetriebnahme mit dem Oszilloskop ansehen.
 * Die ATA-Haltezeit t6 (5 ns) steht als Konstante in `bausteine.cpp`, nicht in `laufzeiten.json`.
-* Tempo: mit Zeiten etwa 13 000 bis 15 000 U880- und 9 000 bis 10 000 U8001-Zyklen je Sekunde, ohne etwa das Vier- bis Fünffache.
+
+**Geklärt danach (2026-12-24):**
+
+* **Spitzen an `NCEH`, `NCEL` (U301) sind harmlos** (*aus den Gleichungen gelesen*): solange `/WE` aktiv ist, ändert sich keines der Signale, aus denen sie gebildet werden; außerhalb sind sie nur ein kurzer Lesezugriff.
+* **PIO Modus 3, überwachte Ausgangsbits:** CP/A gibt den Interrupt von PIO B mit solchen Bits frei; `EM` und Netzmodell wichen dort ab Zyklus 5298963 dauerhaft bei `/INT` und `/IEO` ab (7,1 Mio. Abweichungen).
+  Die U855 überwacht die Port-*Leitungen* (Zilog, Z80 PIO User's Manual, 5.3: "data on the port data lines"; U855 "Kanalleitungen"), also auch Ausgänge mit ihrem Ausgaberegister; MAME rechnet ebenso.
+  `Z80PIO` (gemeinsam für alle Maschinen) ließ das Ausgaberegister weg, beide Seiten fragten einen Eingangswert ab.  Jetzt zählt es mit; Schreiben auf den Port fordert nur beim Wechsel falsch nach wahr an.
+  CP/A bootet danach ohne Abweichung, ohne und mit Zeiten (8.850.373 Zyklen, davon 178.000 mit Zeiten).
+* **Uhr:** der Adressvorlauf beim Lesen (50 ns) bleibt Annahme, im Datenblatt der RTC 72421 steht dort die Schreibtabelle.  Der verwandte Epson R6242 verlangt 20 ns, die Annahme ist also wohl vorsichtig.
+
+**Tempo:** mit Zeiten etwa 13 000 bis 15 000 U880- und 9 000 bis 10 000 U8001-Zyklen je Sekunde, ohne etwa das Vier- bis Fünffache.
+
+### 8.7 Vergleich mit der GIDE-Karte und Bestückung `em256` (2026-12-24)
+
+**GIDE-Karte** (Tilmann Reh 1995, GAL-Gleichungen und Schaltplan öffentlich, nicht im Repo; eigene Simulation beider Schaltungen, je 2000 Folgen):
+
+* Logik über alle 256 Tore und 3262 zufällige Zugriffe gleich, mit einer Ausnahme: nach einer ungeraden Zahl von Datenbytes schreibt das Original das gemerkte Byte statt des neuen Werts in ein Task-File-Register.  `SAB1` verhindert das bei uns.
+* Schreiben: auch das Original garantiert ATA t4 = 30 ns nicht (dort im schlechtesten Fall 0, bei uns 3 ns).
+* Lesen: dort war das Original besser.  Nach der Änderung an `gide.pld`: Kollision U602 gegen Platte mit Gleichlauf keine (vorher bis 16 ns), ohne Gleichlauf bis 24 ns und selten (158 statt 1707 von 2000); oberes Byte 8,5 statt 5,6 ns.
+* *Angenommen:* Zeiten der Platte (Daten 5 bis 30 ns nach `/IORD` losgelassen) und Mindestzeiten der 74HCT646 (0, im Datenblatt nicht genannt).
+
+**Bestückung `em256`** (mutos8k `em1024mmu/doc/em256.md`): `--em-schatten=bestueckung=em256[,ram=512][,lang|...]`, nur mit `--em em256`; ebenso `EM_NETZ_ZEIT`.
+Eigene GAL-Programme, Drähte statt U502/U504, 128K-RAM, ohne Mapper und IDE.  Die Spiegelung der Segmente 4..15 wird hier verglichen.  Die Karte `EM256` ist das Soll.
+
+| Lauf (128K, ohne und mit Zeiten `zufall,saat=3,fenster=2000/60000,neu=500`) | Zyklen | davon mit Zeiten |
+|---|---|---|
+| `em256adr` | 17.757.250 | 592.000 |
+| `em16abl` | 17.019.568 | 568.000 |
+| `em256ful` | 61.658.354 | 2.056.000 |
+| MUTOS bis zur Shell | 94.429.002 | 3.148.000 |
+
+Überall 0 Abweichungen, 0 Konflikte, 0 Verletzungen.  `EmNetzEm256.*`: `lang`, `kurz`, je 200 Würfe `ecken` und `zufall`, 128K und 512K; Gegenproben (SEGSEL ohne Speicherung, späte Freigabe) schlagen an.
+Echte Software mit 512K-RAM in dieser Bestückung ist nicht gelaufen.  MA16..19 schweben in U8001-Zyklen ohne Speicherzugriff, die RAMs sind dann nicht gewählt.
 
 ## 9. Fehlerprobe
 

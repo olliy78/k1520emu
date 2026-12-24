@@ -19,6 +19,8 @@ namespace emnetz {
 struct Optionen {
     bool diagnose = false;        ///< GAL mode_diag im Sockel MODE
     bool jp109Gekreuzt = false;   ///< JP109: MDI/MDO getauscht
+    bool em256 = false;           ///< Bestueckung em256: ohne Mapper und GIDE, Draehte in U502/U504 (mutos8k em256.md)
+    bool ram512 = false;          ///< nur mit em256: 2 x 512K x 8 statt 2 x 128K x 8 (JP301 1-2)
 };
 
 struct Platine {

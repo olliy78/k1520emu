@@ -54,12 +54,16 @@ public:
     /// Haengt sich an die Karte.  Nur EM256/EM1024 an A8H; der Vergleich beginnt mit dem naechsten powerOn().
     explicit Schatten(EM& em, const Zeitoption& zeit = {});
     static bool passt(const EM& em);
+    /// Wie oben; die Bestueckung em256 verhaelt sich nur wie die Karte EM256
+    static bool passt(const EM& em, const Zeitoption& zeit) {
+        return passt(em) && (!zeit.em256 || em.config().variante == EM::Variante::EM256);
+    }
 
     const Befunde& befunde() const { return b_; }
     /// Hauptspeicher, Attributspeicher und Tabellen vollstaendig vergleichen.
     void pruefeSpeicher();
     /// Vor powerOn()
-    void zeitoption(const Zeitoption& z) { zeit_ = z; }
+    void zeitoption(const Zeitoption& z) { zeit_ = z; bestuecke(); }
     Adapter& adapter() { return a_; }
     bool laeuft() const { return laeuft_; }
 
@@ -113,6 +117,12 @@ private:
         Soll soll;
     };
     bool zeitFaellig() const;
+    void bestuecke() {                             ///< Bestueckung aus der Zeitoption an den Adapter (wirkt bei netzEin)
+        Optionen o;
+        o.em256 = zeit_.em256;
+        o.ram512 = zeit_.ram512;
+        a_.bestuecke(o);
+    }
     void schalte();                                ///< vor jedem Zyklus: Fenster, neu wuerfeln
     void flush();                                  ///< zurueckgehaltenen U8001-Zyklus fahren
     void sammle();                                 ///< Befunde der Zeitpruefungen aus Kern und Adapter holen

@@ -117,6 +117,17 @@ if(K1520_EM_NETZ)
                              DEFS LOG_LEVEL=2
                                   "EM16ABL_COM=\"${CMAKE_SOURCE_DIR}/tests/fixtures/cpm/em16abl.com\""
                                   "EM256FUL_COM=\"${CMAKE_SOURCE_DIR}/tests/fixtures/cpm/em256ful.com\"")
+    # dieselben gegen die Bestueckung em256 (ohne Mapper, Segment 4..15 spiegelt: voller Vergleich), ohne und mit Zeiten
+    foreach(_p adr abl)
+        foreach(_z "ohne|bestueckung=em256" "zeit|bestueckung=em256,zufall,saat=3,fenster=2000/60000,neu=500")
+            string(REPLACE "|" ";" _z "${_z}")
+            list(GET _z 0 _n)
+            list(GET _z 1 _e)
+            add_test(NAME "em_netz_schatten_${_p}_em256_${_n}" COMMAND k1520_test_em_netz_schatten_${_p})
+            set_tests_properties("em_netz_schatten_${_p}_em256_${_n}" PROPERTIES ENVIRONMENT "EM_NETZ_ZEIT=${_e}"
+                                 LABELS "${_lbl_netz}" TIMEOUT 3600)
+        endforeach()
+    endforeach()
     # im Ausbau der Platine (1 MB, Mapper) reicht der Vergleich bis zum Ende; dauert bis 45 min (gemessen unter Last)
     k1520_add_test(em_netz_schatten_abl1024 SRC test_em16_abl.cpp ../unit/cards/em_netz_schattenlauf.cpp
                              LIBS ${_libs} k1520_fs k1520_em_netz_schatten LABELS "${_lbl_netz}" TIMEOUT 3600

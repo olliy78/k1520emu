@@ -47,6 +47,10 @@ Nachspiel nachspielen(std::istream& ein, unsigned meldungenHoechstens) {
         } else if (was == "B") {
             Optionen o;
             z >> o.diagnose >> o.jp109Gekreuzt;
+            int em256 = 0, ram512 = 0;                 // fehlen in aelteren Reizfolgen
+            z >> em256 >> ram512;
+            o.em256 = em256 != 0;
+            o.ram512 = ram512 != 0;
             p = std::make_unique<Platine>();
             em1024::baue(*p, o);
             p->einschalten();

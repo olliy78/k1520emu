@@ -30,9 +30,10 @@ const auto* const g_wache = ::testing::AddGlobalTestEnvironment(new Wache);
 struct Anhaengen {
     Anhaengen() {
         EM::setNeuHaken([](EM& em) {
-            if (!emnetz::Schatten::passt(em)) return;
+            const emnetz::Zeitoption zeit = emnetz::Zeitoption::ausUmgebung();   // EM_NETZ_ZEIT wie --em-schatten=
+            if (!emnetz::Schatten::passt(em, zeit)) return;
             ++g_karten;
-            auto s = std::make_unique<emnetz::Schatten>(em, emnetz::Zeitoption::ausUmgebung());   // EM_NETZ_ZEIT wie --em-schatten=
+            auto s = std::make_unique<emnetz::Schatten>(em, zeit);
             s->beimEnde = [](const emnetz::Befunde& b) {
                 if (std::getenv("EM_NETZ_BERICHT")) std::printf("%s", b.bericht().c_str());
                 if (!b.gut()) ADD_FAILURE() << b.bericht();
