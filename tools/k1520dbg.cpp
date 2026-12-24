@@ -5084,7 +5084,7 @@ int main(int argc, char** argv){
             if (!em) fprintf(stderr,"  (kein EM)\n");
             else if (t.size()>1 && t[1]=="aus"){ em->clearFaults(); fprintf(stderr,"  Fehler entfernt\n"); }
             else if (t.size()<2 || !em->setFault(t[1], t.size()>2?(uint32_t)parseNum(t[2]):0))
-                fprintf(stderr,"  ? emstoer dbit|abit|sg|att|b0h|pioa0|pioa1|map|prot|segtoff|flt|a33|a35|st8|mreg [WERT] | aus\n");
+                fprintf(stderr,"  ? emstoer dbit|abit|sg|att|b0h|pioa0|pioa1|map|prot|segtoff|flt|a33|a35|st8|mreg|mapsys|mapsn [WERT] | aus\n");
             else fprintf(stderr,"  Fehler eingebaut: %s\n", t[1].c_str());
         }
         else if (cmd=="emmsg"){

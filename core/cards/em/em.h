@@ -352,7 +352,8 @@ public:
     /// `b0h` m: Bits m von B0H lesen invertiert; `pioa0`/`pioa1` m: Bits m von PIO A klemmen; `map`/`prot` n:
     /// Bit n des Mapper-RAM klemmt auf 0; `segtoff`: Verstoesse setzen SEGT nicht; `flt` m: Bits m des
     /// Fehlerworts invertiert; `a33`/`a35`/`st8` m: Bits m klemmen auf 0; `mreg`: RESET16 loescht das
-    /// Mapperregister nicht.  false = unbekannter Name.
+    /// Mapperregister nicht; `mapsys`: SEGSEL ohne den Systemterm von MAPACT (GAL-Stand vor 2026-12-23);
+    /// `mapsn` n: SEGSEL sieht die Leitung SNn (0..3, 6) im Systemterm nicht.  false = unbekannter Name.
     bool setFault(const std::string& name, uint32_t value);
     void clearFaults() { flt_ = Faults{}; }
 
@@ -439,7 +440,7 @@ private:
     /// ein.  Die Bedingung haengt an den SN-Leitungen der CPU, nicht an der Segmentweiche (GAL SEGSEL: MAPACT).
     bool mapTranslates(const Z8kBusCycle& c) const {
         if (!map_present_ || !(map_reg_ & kMapEn) || uint8_t(c.st) < 8 || uint8_t(c.st) > 0xD) return false;
-        return !c.system || (c.isInstructionFetch() && (c.seg & 0x4F) == 0);
+        return !c.system || (c.isInstructionFetch() && (c.seg & flt_.map_sn) == 0 && !flt_.map_sys_off);
     }
     /// Tabellenfenster: Systembetrieb, Speicherzyklus mit SN6 = 1 (Segment 64..127) -> SRAMs statt Speicher.
     bool mapWindow(const Z8kBusCycle& c) const {
@@ -465,7 +466,8 @@ private:
         uint32_t cell_and = ~0u;                           ///< Adress-/Segmentleitungen
         uint16_t data_and = 0xFFFF, a33_and = 0xFF, a35_and = 0xFF, st8_and = 0xFF, flt_xor = 0;
         uint8_t  att_xor = 0, b0h_xor = 0, pa_and = 0xFF, pa_or = 0, map_and = 0xFF, prot_and = 0xFF;
-        bool     segt_off = false, mreg_stuck = false;
+        bool     segt_off = false, mreg_stuck = false, map_sys_off = false;
+        uint8_t  map_sn = 0x4F;              ///< SN-Leitungen im Systemterm von MAPACT
     } flt_;
     uint32_t dramCell(uint32_t cell) const { return cell & flt_.cell_and; }
     void     write16(const Z8kBusCycle& c, uint16_t v);
