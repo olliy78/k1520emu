@@ -138,6 +138,31 @@ Zwei Werkzeuge, eine Datenquelle `em1024mmu/schaltung/laufzeiten.json` (mutos8k)
 
 Die Simulation findet nur, was in einem Lauf vorkommt.  Der Nachweis bleibt die Rechnung.
 
+### 7.1 Umsetzung N6 (Festlegungen, 2026-12-24)
+
+**Betriebsarten.**  Statt „zwischen kleinster und größter Zeit unbestimmt“ rechnet der Kern mit **bestimmten** Zeiten und wählt sie verschieden:
+`lang` (alle größten), `kurz` (alle kleinsten), `ecken` (je Ausgang und Weg gewürfelt: kleinste oder größte), `zufall` (gleichverteilt dazwischen).  Gewürfelt wird je
+Netz-Ein und auf Wunsch alle N Zyklen neu, mit Startzahl.  Grund: ein unbestimmter Pegel zwischen min und max macht aus jeder Taktflanke eine unklare Flanke und aus jeder Verzweigung,
+die sich wieder trifft, eine unbestimmte Summe; das gäbe Fehlalarme ohne Ende.  So ist jeder Befund ein Fall, den die Datenblätter zulassen.  Der Nachweis für den schlechtesten Fall bleibt `laufzeit.py`.
+Unbestimmt wird nur, was das Datenblatt selbst offen lässt: SRAM-Daten zwischen Adresswechsel plus Haltezeit und Zugriffszeit.
+
+**Kern.**
+* Zeiteinheit 0,1 ns.  Ohne Zeittabelle bleibt alles wie bisher (Einheitsverzögerung, dieselben Ergebnisse, gleiche Geschwindigkeit).
+* **Transportverzögerung mit mehreren ausstehenden Änderungen je Treiber:** eine neue Änderung zum Zeitpunkt T verdrängt nur ausstehende mit Zeit >= T.  Kurze Impulse bleiben sichtbar.
+* **Fälligkeit eines Ausgangs** = größtes (letzte Änderung des Eingangs + Weg vom Eingang) über die Wege, die zur Art der Änderung gehören (Abschalten nur `er`/`ohz`, sonst Daten- und Freigabewege),
+  mindestens jetzt + kleinster Schritt.  Beispiel SRAM: `/CE` fällt bei 0, `/OE` bei 10: fällig bei max(0+55, 10+30).  Die Wege beschreibt jeder Baustein als Liste (Eingang, Name in `laufzeiten.json`), nicht im Code verstreut.
+* `laufe(bis)` rechnet bis zu einem Zeitpunkt, `beruhige()` bis zur Ruhe.  Äußere Treiber können auf einen Zeitpunkt vorgemerkt werden.
+* **Prüfungen in den Bausteinen** (nur mit Zeiten): Setz- und Haltezeit an Takt- und Latchflanken, kleinste Impulsbreite an Takt, LE, `/MR`; SRAM `tAS`, `tWP`, `tDW`, `tDH`, Adresswechsel im Schreibimpuls; RTC und IDE ebenso.
+  Ein Verstoß wird gemeldet (Zeit, Baustein, Pin, Netz, Soll, Ist), gerechnet wird mit dem Nennverhalten weiter.
+* **Überlappung:** Dauer, in der zwei starke Treiber verschiedene Pegel treiben, je Netz mit größter Dauer und den Treibern.  Eigene Liste, kein Verstoß; wird einzeln beurteilt.
+* **Schaltspitzen im GAL** (Term A geht aus, Term B an): Beim Eingangswechsel wird die Summe zusätzlich mit unbestimmten wechselnden Eingängen gerechnet; ist sie dann unbestimmt, obwohl sie vorher und nachher gleich ist,
+  und speist der Ausgang einen Takt-, Latch- oder Schreibeingang, steht das in einer Hinweisliste.
+
+**Adapter mit Buszeiten.**  Dieselbe Schnittstelle wie `Adapter`, aber Zyklen in Nanosekunden: Takt aus dem Oszillator läuft durch, U8001-Zyklen schließen ohne Pause aneinander an (T1 nach T3), U880-Zyklen nach TGL 37271/01.
+CPU-Ausgänge kommen je nach Betriebsart so früh oder so spät, wie das Datenblatt erlaubt; gelesene Daten müssen von der Setzzeit bis zum Ende stehen.  Am Rand geprüft: Daten, `/WAIT`, `/SEGT`, `/RDY`, PIO-Setzzeiten, ATA.
+
+**Gegenproben.**  (1) Die in `lang` beobachteten Ankunftszeiten dürfen die von `laufzeit.py` nie überschreiten; täten sie es, fehlte dort ein Weg.  (2) Verfälschte Zeiten (ein Baustein zu langsam) müssen auffallen.
+
 ## 8. Stufen
 
 | Stufe | Projekt | Inhalt | Fertig, wenn |
