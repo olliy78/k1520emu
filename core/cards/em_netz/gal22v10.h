@@ -10,6 +10,7 @@
 #pragma once
 
 #include <cstdint>
+#include <string>
 #include <vector>
 
 #include "kern.h"
@@ -48,9 +49,23 @@ public:
     /// Flipflop eines registrierten Ausgangs (Pin 14..23)
     Pegel zustand(int pin) const;
 
+    std::string pinName(int pin) const override { return std::to_string(chip(pin)); }
+    void wege(std::vector<Weg>& w) const override;
+    bool istTaktEingang(int pin) const override { return pin == 0 && registriert_; }
+
+protected:
+    void holeGrenzen() override;
+
 private:
     static int index(int pin) { return pin < 12 ? pin - 1 : pin - 2; }
-    Pegel term(const GalTerm& t, uint32_t h, uint32_t l) const;
+    static int chip(int i) { return i < 11 ? i + 1 : i + 2; }
+    void pruefeRegister();
+    void sucheSpitzen(uint32_t h, uint32_t l, uint32_t hAlt, uint32_t lAlt, uint32_t rhAlt, uint32_t rlAlt);
+    bool registriert_ = false;
+    uint32_t daten_ = 0;                     ///< Pins in den D-Termen der Register
+    uint32_t speist_ = 0;                    ///< Ausgaenge (Pinbits), die Takt-, Latch- oder Schreibeingaenge speisen
+    int64_t su_ = -1, h_ = -1, tw_ = -1;
+    uint64_t flanke_ = 0;
     const GalProgramm& prog_;
     uint32_t regH_ = 0, regL_;               ///< Zustand der Flipflops (Einschalten: alle L)
 };

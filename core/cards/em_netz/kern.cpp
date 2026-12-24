@@ -1,5 +1,7 @@
 #include "kern.h"
 
+#include <algorithm>
+#include <functional>
 #include <utility>
 
 namespace emnetz {
@@ -33,9 +35,8 @@ void Baustein::loslassen(int pin) { netz_.loslassen(treiber_[static_cast<size_t>
 void Baustein::anstossen() { netz_.vormerken(*this); }
 
 int Netzwerk::neuesNetz(const std::string& name) {
-    Netz n;
-    n.name = name;
-    netze_.push_back(std::move(n));
+    netze_.emplace_back();
+    namen_.push_back(name);
     ersatz_.push_back(static_cast<int>(ersatz_.size()));
     return static_cast<int>(netze_.size() - 1);
 }
@@ -70,15 +71,60 @@ int Netzwerk::neuerTreiber(int n, const std::string& bezeichnung, Baustein* b, i
 void Netzwerk::treibe(int id, Pegel p, Staerke s) {
     Treiber& t = treiber_[static_cast<size_t>(id)];
     if (s == Staerke::Keine) p = Pegel::U;
-    if (t.sollStaerke == s && t.soll == p) return;
+    if (!mitZeiten_ && (warte_.empty() || warte_[static_cast<size_t>(id)].empty())) {
+        if (t.sollStaerke == s && t.soll == p) return;
+        t.soll = p;
+        t.sollStaerke = s;
+        if (t.faellig == zeit_ + 1) return;   // steht schon in der Liste
+        t.faellig = zeit_ + 1;
+        naechste_.push_back(id);
+        return;
+    }
+    // Ein Baustein, der beim selben Ergebnis bleibt, verschiebt nichts; ein Aussentreiber gilt ab sofort.
+    if (t.baustein && t.sollStaerke == s && t.soll == p) return;
+    plane(id, p, s, mitZeiten_ && t.baustein ? faelligkeit(t, p, s) : zeit_ + 1);
+}
+
+void Netzwerk::treibeUm(int id, Pegel p, Staerke s, uint64_t um) {
+    plane(id, s == Staerke::Keine ? Pegel::U : p, s, std::max(um, zeit_ + 1));
+}
+
+void Netzwerk::plane(int id, Pegel p, Staerke s, uint64_t um) {
+    if (warte_.size() < treiber_.size()) warte_.resize(treiber_.size());
+    Treiber& t = treiber_[static_cast<size_t>(id)];
+    auto& w = warte_[static_cast<size_t>(id)];
+    if (t.faellig) {                          // Aenderung der Einheitsverzoegerung uebernehmen
+        w.push_back({t.faellig, t.soll, t.sollStaerke});
+        schlange_.push_back(t.faellig << ID_BITS | static_cast<uint64_t>(id));
+        std::push_heap(schlange_.begin(), schlange_.end(), std::greater<>());
+        t.faellig = 0;
+    }
+    while (!w.empty() && w.back().zeit >= um) w.pop_back();
     t.soll = p;
     t.sollStaerke = s;
-    const uint32_t d = laufzeiten_ && t.baustein ? laufzeiten_->verzoegerung(*t.baustein, t.pin, p) : 1;
-    const uint64_t faellig = zeit_ + (d ? d : 1);
-    if (t.faellig == faellig) return;         // steht schon in der Liste
-    t.faellig = faellig;                      // ueberholt eine noch ausstehende Aenderung
-    if (faellig == zeit_ + 1) naechste_.push_back(id);
-    else spaeter_.emplace(faellig, id);
+    const Pegel davor = w.empty() ? t.wert : w.back().wert;
+    const Staerke davorS = w.empty() ? t.staerke : w.back().staerke;
+    if (davor == p && davorS == s) return;
+    w.push_back({um, p, s});
+    schlange_.push_back(um << ID_BITS | static_cast<uint64_t>(id));
+    std::push_heap(schlange_.begin(), schlange_.end(), std::greater<>());
+}
+
+uint64_t Netzwerk::faelligkeit(const Treiber& t, Pegel p, Staerke s) const {
+    const Baustein& b = *t.baustein;
+    uint64_t um = zeit_ + 1;
+    if (b.ab_.empty()) return um;
+    const bool aus = s == Staerke::Keine;
+    for (uint32_t i = b.ab_[static_cast<size_t>(t.pin)]; i < b.ab_[static_cast<size_t>(t.pin) + 1]; ++i) {
+        const auto& g = b.boegen_[i];
+        if (g.abschalten != aus) continue;
+        if (g.wennNetz >= 0 && netze_[static_cast<size_t>(g.wennNetz)].wert == g.nichtBei) continue;
+        const uint64_t ein = netze_[static_cast<size_t>(g.netz)].wechsel;
+        if (!ein) continue;
+        const uint32_t d = aus || p == Pegel::L ? g.d[0] : p == Pegel::H ? g.d[1] : std::min(g.d[0], g.d[1]);
+        um = std::max(um, ein + d);
+    }
+    return um;
 }
 
 void Netzwerk::zaehle(Netz& n, Pegel p, Staerke s, int d) {
@@ -95,7 +141,19 @@ Pegel Netzwerk::aufloesen(const Netz& n) {
     return Pegel::U;
 }
 
-bool Netzwerk::beruhige(unsigned grenze) {
+inline void Netzwerk::uebernimm(int id, Pegel p, Staerke s) {
+    Treiber& t = treiber_[static_cast<size_t>(id)];
+    Netz& n = netze_[static_cast<size_t>(t.netz)];
+    const bool vorKonflikt = n.stark[0] && n.stark[1];
+    zaehle(n, t.wert, t.staerke, -1);
+    t.wert = p;
+    t.staerke = s;
+    zaehle(n, t.wert, t.staerke, +1);
+    konflikte_ += static_cast<int>(n.stark[0] && n.stark[1]) - static_cast<int>(vorKonflikt);
+    if (!n.geaendert) { n.geaendert = true; betroffen_.push_back(t.netz); }
+}
+
+bool Netzwerk::rechne(uint64_t bis, unsigned grenze) {
     schwingt_.clear();
     ++delta_;                                  // Flanken des letzten Laufs sind vorbei
     for (unsigned lauf = 0;; ++lauf) {
@@ -108,45 +166,59 @@ bool Netzwerk::beruhige(unsigned grenze) {
             b->auswerten();
         }
         arbeit_.clear();
-        if (naechste_.empty() && spaeter_.empty()) return true;
+        const uint64_t nah = naechste_.empty() ? NIE : zeit_ + 1;
+        const uint64_t fern = schlange_.empty() ? NIE : schlange_.front() >> ID_BITS;
+        const uint64_t um = std::min(nah, fern);
+        if (um == NIE || um > bis) {
+            if (bis != NIE && bis > zeit_) zeit_ = bis;
+            return true;
+        }
         if (lauf >= grenze) {
             schwingt_ = "schwingt";
-            for (int id : naechste_) schwingt_ += " " + netze_[static_cast<size_t>(treiber_[static_cast<size_t>(id)].netz)].name;
+            for (int id : naechste_) schwingt_ += " " + namen_[static_cast<size_t>(treiber_[static_cast<size_t>(id)].netz)];
+            for (uint64_t e : schlange_)
+                schwingt_ += " " + namen_[static_cast<size_t>(treiber_[static_cast<size_t>(e & ((1u << ID_BITS) - 1))].netz)];
             naechste_.clear();
-            spaeter_.clear();
+            schlange_.clear();
+            for (auto& w : warte_) w.clear();
             for (Treiber& t : treiber_) { t.faellig = 0; t.soll = t.wert; t.sollStaerke = t.staerke; }
             return false;
         }
         // Zeit weiterstellen
-        jetzt_.swap(naechste_);
-        naechste_.clear();
-        zeit_ = jetzt_.empty() ? spaeter_.begin()->first : zeit_ + 1;
-        while (!spaeter_.empty() && spaeter_.begin()->first == zeit_) {
-            jetzt_.push_back(spaeter_.begin()->second);
-            spaeter_.erase(spaeter_.begin());
-        }
+        jetzt_.clear();
+        if (nah == um) jetzt_.swap(naechste_);
+        zeit_ = um;
         ++delta_;
         betroffen_.clear();
         for (int id : jetzt_) {
             Treiber& t = treiber_[static_cast<size_t>(id)];
             if (t.faellig != zeit_) continue;  // ueberholt
             t.faellig = 0;
-            Netz& n = netze_[static_cast<size_t>(t.netz)];
-            const bool vorKonflikt = n.stark[0] && n.stark[1];
-            zaehle(n, t.wert, t.staerke, -1);
-            t.wert = t.soll;
-            t.staerke = t.sollStaerke;
-            zaehle(n, t.wert, t.staerke, +1);
-            konflikte_ += static_cast<int>(n.stark[0] && n.stark[1]) - static_cast<int>(vorKonflikt);
-            if (!n.geaendert) { n.geaendert = true; betroffen_.push_back(t.netz); }
+            uebernimm(id, t.soll, t.sollStaerke);
+        }
+        while (!schlange_.empty() && schlange_.front() >> ID_BITS == zeit_) {
+            const int id = static_cast<int>(schlange_.front() & ((1u << ID_BITS) - 1));
+            std::pop_heap(schlange_.begin(), schlange_.end(), std::greater<>());
+            schlange_.pop_back();
+            auto& w = warte_[static_cast<size_t>(id)];
+            if (w.empty() || w.front().zeit != zeit_) continue;   // verdraengt
+            const Aenderung a = w.front();
+            w.erase(w.begin());
+            uebernimm(id, a.wert, a.staerke);
         }
         for (int i : betroffen_) {
             Netz& n = netze_[static_cast<size_t>(i)];
             n.geaendert = false;
+            if (mitZeiten_) {
+                const bool k = n.stark[0] && n.stark[1];
+                if (k != (n.konfliktSeit != 0)) ueberlappung(i, k);
+            }
             const Pegel neu = aufloesen(n);
             if (neu == n.wert) continue;
             n.alt = n.wert;
             n.stempel = delta_;
+            n.wechselVor = n.wechsel;
+            n.wechsel = zeit_;
             n.wert = neu;
             for (Baustein* b : n.leser) vormerken(*b);
         }
@@ -169,7 +241,7 @@ std::vector<std::string> Netzwerk::konflikte() const {
     if (!konflikte_) return aus;
     for (size_t i = 0; i < netze_.size(); ++i) {
         const Netz& n = netze_[i];
-        if (n.stark[0] && n.stark[1]) aus.push_back(n.name + ":" + treiberText(static_cast<int>(i)));
+        if (n.stark[0] && n.stark[1]) aus.push_back(namen_[i] + ":" + treiberText(static_cast<int>(i)));
     }
     return aus;
 }

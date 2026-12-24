@@ -9,6 +9,7 @@
 #pragma once
 
 #include <memory>
+#include <string>
 #include <vector>
 
 #include "../../primitives/z80_pio.h"
@@ -22,6 +23,9 @@ public:
     void auswerten() override;
 
     Z80PIO& pio() { return pio_; }
+    std::string pinName(int pin) const override;
+    void wege(std::vector<Weg>& w) const override;
+    bool istTaktEingang(int pin) const override { return pin == IORQ; }
 
 private:
     enum { CE, CD, BA, IORQ, RD, M1, IEI, IEO, INT, D0 = 9, PA0 = 17, PB0 = 25 };

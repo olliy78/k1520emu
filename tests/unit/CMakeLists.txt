@@ -145,6 +145,7 @@ k1520_add_test(em_diag SRC cards/test_em_diag.cpp LIBS k1520_em k1520_k3526 LABE
 if(K1520_EM_NETZ)
     k1520_add_test(em_netz_kern      SRC cards/test_em_netz_kern.cpp      LIBS k1520_em_netz LABELS "${_lbl}")
     k1520_add_test(em_netz_bausteine SRC cards/test_em_netz_bausteine.cpp LIBS k1520_em_netz LABELS "${_lbl}")
+    k1520_add_test(em_netz_zeit      SRC cards/test_em_netz_zeit.cpp      LIBS k1520_em_netz LABELS "${_lbl}")
     k1520_add_test(em_netz_platine   SRC cards/test_em_netz_platine.cpp   LIBS k1520_em_netz LABELS "${_lbl}"
                    DEFS "EM_NETZ_REIZE=\"${CMAKE_SOURCE_DIR}/tests/fixtures/em_netz/reize.txt\"")
     # Schattenlauf: dieselben EM-Faelle mit dem Netzmodell daneben

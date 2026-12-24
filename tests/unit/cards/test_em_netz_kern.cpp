@@ -3,7 +3,7 @@
  * @brief Unit-Tests: Simulationskern des Netzmodells (doc/design/53_em1024_netzmodell.md §3.3).
  *
  * Soll: die vier Regeln des Entwurfs — Konflikt, unbestimmter Pegel, Pull, Schwingen — und die
- * Einheitsverzoegerung bzw. Laufzeiten je Ausgang.
+ * Einheitsverzoegerung (Laufzeiten: test_em_netz_zeit.cpp).
  */
 #include <gtest/gtest.h>
 
@@ -144,28 +144,6 @@ TEST(EmNetzKern, EinheitsverzoegerungUndFlankeMitDenDatenVonVorher) {
         n.treibe(t, Pegel::L);
         n.beruhige();
     }
-}
-
-/** Jeder Ausgang braucht 7 Zeiteinheiten (Haken fuer die Laufzeiten aus Stufe N6). */
-struct Sieben : Laufzeiten {
-    uint32_t verzoegerung(const Baustein&, int, Pegel) override { return 7; }
-};
-
-TEST(EmNetzKern, LaufzeitenJeAusgang) {
-    Netzwerk n;
-    const int a = n.neuesNetz("A"), b = n.neuesNetz("B"), c = n.neuesNetz("C");
-    n.neu<Inverter>("I1", std::vector<int>{a, b});
-    n.neu<Inverter>("I2", std::vector<int>{b, c});
-    const int t = n.neuerTreiber(a, "t");
-    Sieben lz;
-    n.setzeLaufzeiten(&lz);
-    n.treibe(t, Pegel::L);
-    n.beruhige();
-    const uint64_t vorher = n.zeit();
-    n.treibe(t, Pegel::H);
-    n.beruhige();
-    EXPECT_EQ(n.pegel(c), Pegel::H);
-    EXPECT_EQ(n.zeit() - vorher, 1u + 7u + 7u);   // Aussentreiber 1, zwei Glieder je 7
 }
 
 }  // namespace

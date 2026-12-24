@@ -402,7 +402,7 @@ if(BUILD_K1520)
     # Nur fuer Tests und Debugger, NICHT Teil von libk1520core.
     option(K1520_EM_NETZ "Netzmodell der EM1024/MMU bauen" ON)
     if(K1520_EM_NETZ)
-        add_library(k1520_em_netz STATIC core/cards/em_netz/kern.cpp core/cards/em_netz/bausteine.cpp
+        add_library(k1520_em_netz STATIC core/cards/em_netz/kern.cpp core/cards/em_netz/zeit.cpp core/cards/em_netz/bausteine.cpp
                     core/cards/em_netz/gal22v10.cpp core/cards/em_netz/u855.cpp core/cards/em_netz/em1024_netz.gen.cpp
                     core/cards/em_netz/nachspiel.cpp)
         target_link_libraries(k1520_em_netz PUBLIC k1520_pio k1520_logger)

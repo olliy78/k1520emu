@@ -18,6 +18,37 @@ U855::U855(Netzwerk& n, std::string name, std::vector<int> netze) : Baustein(n, 
     }
 }
 
+std::string U855::pinName(int pin) const {
+    static const char* const n[] = {"/CE", "C/D", "B/A", "/IORQ", "/RD", "/M1", "IEI", "IEO", "/INT"};
+    if (pin <= INT) return n[pin];
+    const std::string k = std::to_string((pin - D0) % 8);
+    return (pin < PA0 ? "D" : pin < PB0 ? "PA" : "PB") + k;
+}
+
+// Werte wie in laufzeit.py; Quittung (/M1 L) kommt ueber "inta", ein Lesen ueber "rd"
+void U855::wege(std::vector<Weg>& w) const {
+    for (int k = 0; k < 8; ++k) {
+        for (const int s : {CE, CD, BA, IORQ, RD}) w.push_back({D0 + k, s, "rd", false, M1, 0});
+        w.push_back({D0 + k, IORQ, "inta", false, M1, 1});
+        for (const int s : {CE, IORQ, RD}) w.push_back({D0 + k, s, "rdz", true});
+        for (const int pin : {PA0 + k, PB0 + k}) {
+            w.push_back({pin, IORQ, "pd"});
+            w.push_back({pin, IORQ, "rdz", true});
+        }
+    }
+    w.push_back({IEO, M1, "m1_ieo"});
+    w.push_back({IEO, IEI, "iei_ieo"});
+    for (const int s : {IORQ, M1, IEI}) {
+        w.push_back({INT, s, "pd"});
+        w.push_back({INT, s, "rdz", true});
+    }
+    for (int pin = PA0; pin < PB0 + 8; ++pin) {
+        w.push_back({IEO, pin, "pd"});
+        w.push_back({INT, pin, "pd"});
+        w.push_back({INT, pin, "rdz", true});
+    }
+}
+
 bool U855::bus(int ab, unsigned& w, bool alt) const {
     w = 0;
     bool gueltig = true;

@@ -47,6 +47,6 @@ struct Zeittabelle {
     int anzahlNetze;
     uint32_t nsJePf;             ///< Zuschlag oberhalb von lastPf, in Zehntel-ns je pF
 };
-// Zuschlag eines Ausgangs (nur auf die groesste Zeit): max(0, pf - lastPf) * nsJePf + weg, wie laufzeit.py Board.derating()
+// Zuschlag eines Ausgangs in Ticks (nur auf die groesste Zeit): max(0, pf - lastPf) * nsJePf / 10 + weg, wie laufzeit.py Board.derating()
 
 }  // namespace emnetz

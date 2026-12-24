@@ -18,6 +18,11 @@ Flanke flanke(Pegel alt, Pegel neu) {
 /// Nach einer unklaren Uebernahme: nur gleich gebliebene Werte sind noch bekannt
 Pegel gemischt(Pegel a, Pegel b) { return a == b ? a : Pegel::U; }
 
+/// Weg fuer das Abschalten
+Weg ab(int aus, int ein, const char* name) { return {aus, ein, name, true}; }
+/// Flankenweg: gilt nur nach der steigenden Flanke (die fallende aendert nichts)
+Weg takt(int aus, int ein, const char* name = "co") { return {aus, ein, name, false, ein, 0}; }
+
 }  // namespace
 
 // ─── 74x245 ──────────────────────────────────────────────────────────────────
@@ -29,6 +34,23 @@ Treiber245::Treiber245(Netzwerk& n, std::string name, std::vector<int> netze) : 
         eingang(10 + k);
         ausgang(2 + k, nr("A", k));
         ausgang(10 + k, nr("B", k));
+    }
+}
+
+std::string Treiber245::pinName(int pin) const {
+    return pin == 0 ? "DIR" : pin == 1 ? "/OE" : pin < 10 ? nr("A", pin - 2) : nr("B", pin - 10);
+}
+
+void Treiber245::wege(std::vector<Weg>& w) const {
+    for (int k = 0; k < 8; ++k) {
+        const int a = 2 + k, b = 10 + k;
+        for (const auto& [aus, ein] : {std::pair{b, a}, std::pair{a, b}}) {
+            w.push_back({aus, ein, "pd"});
+            for (const int s : {0, 1}) {          // DIR, /OE
+                w.push_back({aus, s, "ea"});
+                w.push_back(ab(aus, s, "er"));
+            }
+        }
     }
 }
 
@@ -64,6 +86,22 @@ Treiber244::Treiber244(Netzwerk& n, std::string name, std::vector<int> netze, bo
     }
 }
 
+std::string Treiber244::pinName(int pin) const {
+    const std::string h = std::to_string(pin / 9 + 1);
+    const int i = pin % 9;
+    return i == 0 ? "/" + h + "OE" : h + (i < 5 ? nr("A", i - 1) : nr("Y", i - 5));
+}
+
+void Treiber244::wege(std::vector<Weg>& w) const {
+    for (int h = 0; h < 2; ++h)
+        for (int k = 0; k < 4; ++k) {
+            const int y = 9 * h + 5 + k;
+            w.push_back({y, 9 * h + 1 + k, "pd"});
+            w.push_back({y, 9 * h, "ea"});
+            w.push_back(ab(y, 9 * h, "er"));
+        }
+}
+
 void Treiber244::auswerten() {
     for (int h = 0; h < 2; ++h) {
         const Pegel oe = lies(9 * h);
@@ -88,8 +126,38 @@ Latch573::Latch573(Netzwerk& n, std::string name, std::vector<int> netze) : Baus
     }
 }
 
+std::string Latch573::pinName(int pin) const {
+    return pin == 0 ? "/OE" : pin == 1 ? "LE" : pin < 10 ? nr("D", pin - 2) : nr("Q", pin - 10);
+}
+
+void Latch573::wege(std::vector<Weg>& w) const {
+    for (int k = 0; k < 8; ++k) {
+        const int q = 10 + k;
+        w.push_back({q, 2 + k, "pd", false, 1, 0});   // nur bei offenem Latch
+        w.push_back({q, 1, "le", false, 1, 0});
+        w.push_back({q, 0, "ea"});
+        w.push_back(ab(q, 0, "er"));
+    }
+}
+
+void Latch573::holeGrenzen() {
+    su_ = grenze("su");
+    h_ = grenze("h");
+    tw_ = grenze("tw");
+    flanke_ = 0;
+}
+
 void Latch573::auswerten() {
     const Pegel oe = lies(0), le = lies(1), leAlt = vorher(1);
+    if (zeiten()) {
+        pruefePuls(1, tw_);
+        if (leAlt == Pegel::H && le == Pegel::L) {
+            flanke_ = jetzt();
+            for (int k = 0; k < 8; ++k) pruefeSetz(2 + k, su_);
+        }
+        if (le == Pegel::L)
+            for (int k = 0; k < 8; ++k) pruefeHalt(2 + k, flanke_, h_);
+    }
     for (int k = 0; k < 8; ++k) {
         if (le == Pegel::H) wert_[k] = lies(2 + k);
         else if (le == Pegel::L && leAlt != Pegel::L) wert_[k] = leAlt == Pegel::H ? vorher(2 + k) : gemischt(wert_[k], vorher(2 + k));
@@ -111,7 +179,45 @@ Register8::Register8(Netzwerk& n, std::string name, std::vector<int> netze, bool
     }
 }
 
+std::string Register8::pinName(int pin) const {
+    return pin == 0 ? (reset_ ? "/MR" : "/OE") : pin == 1 ? "CLK" : pin < 10 ? nr("D", pin - 2) : nr("Q", pin - 10);
+}
+
+void Register8::wege(std::vector<Weg>& w) const {
+    for (int k = 0; k < 8; ++k) {
+        const int q = 10 + k;
+        w.push_back(takt(q, 1));
+        if (reset_) w.push_back({q, 0, "mr", false, 0, 1});
+        else {
+            w.push_back({q, 0, "ea"});
+            w.push_back(ab(q, 0, "er"));
+        }
+    }
+}
+
+void Register8::holeGrenzen() {
+    su_ = grenze("su");
+    h_ = grenze("h");
+    tw_ = grenze("tw");
+    twr_ = reset_ ? grenze("twr") : -1;
+    flanke_ = 0;
+}
+
+void Register8::pruefe() {
+    pruefePuls(1, tw_);
+    if (reset_) {
+        pruefePuls(0, twr_, true);
+        if (lies(0) == Pegel::L) { flanke_ = 0; return; }   // der Takt ist gesperrt
+    }
+    if (vorher(1) == Pegel::L && lies(1) == Pegel::H) {
+        flanke_ = jetzt();
+        for (int k = 0; k < 8; ++k) pruefeSetz(2 + k, su_);
+    }
+    for (int k = 0; k < 8; ++k) pruefeHalt(2 + k, flanke_, h_);
+}
+
 void Register8::auswerten() {
+    if (zeiten()) pruefe();
     const Pegel st = lies(0);                // /OE bzw. /MR
     const Flanke f = flanke(vorher(1), lies(1));
     for (int k = 0; k < 8; ++k) {
@@ -134,9 +240,47 @@ Flipflop74::Flipflop74(Netzwerk& n, std::string name, std::vector<int> netze) : 
     }
 }
 
+std::string Flipflop74::pinName(int pin) const {
+    static const char* const n[] = {"/R", "D", "C", "/S", "Q", "/Q"};
+    const std::string h = std::to_string(pin / 6 + 1), s = n[pin % 6];
+    return s[0] == '/' ? "/" + h + s.substr(1) : h + s;
+}
+
+void Flipflop74::wege(std::vector<Weg>& w) const {
+    for (int k = 0; k < 2; ++k) {
+        const int b = 6 * k;
+        for (const int q : {b + 4, b + 5}) {
+            w.push_back(takt(q, b + 2));
+            for (const int s : {b, b + 3}) w.push_back({q, s, "sr", false, s, 1});
+        }
+    }
+}
+
+void Flipflop74::holeGrenzen() {
+    su_ = grenze("su");
+    h_ = grenze("h");
+    tw_ = grenze("tw");
+    twr_ = grenze("twr");
+    flanke_[0] = flanke_[1] = 0;
+}
+
+void Flipflop74::pruefe(int k) {
+    const int b = 6 * k;
+    pruefePuls(b, twr_, true);
+    pruefePuls(b + 3, twr_, true);
+    pruefePuls(b + 2, tw_);
+    if (lies(b) != Pegel::H || lies(b + 3) != Pegel::H) { flanke_[k] = 0; return; }
+    if (vorher(b + 2) == Pegel::L && lies(b + 2) == Pegel::H) {
+        flanke_[k] = jetzt();
+        pruefeSetz(b + 1, su_);
+    }
+    pruefeHalt(b + 1, flanke_[k], h_);
+}
+
 void Flipflop74::auswerten() {
     for (int k = 0; k < 2; ++k) {
         const int b = 6 * k;
+        if (zeiten()) pruefe(k);
         const Pegel r = lies(b), s = lies(b + 3);
         const Flanke f = flanke(vorher(b + 2), lies(b + 2));
         Pegel& q = wert_[k];
@@ -167,8 +311,44 @@ Treiber646::Treiber646(Netzwerk& n, std::string name, std::vector<int> netze) : 
     }
 }
 
+std::string Treiber646::pinName(int pin) const {
+    static const char* const n[] = {"/OE", "DIR", "SAB", "SBA", "CPAB", "CPBA"};
+    return pin < 6 ? n[pin] : pin < 14 ? nr("A", pin - 6) : nr("B", pin - 14);
+}
+
+void Treiber646::wege(std::vector<Weg>& w) const {
+    for (int seite = 0; seite < 2; ++seite)       // 0: A -> B
+        for (int k = 0; k < 8; ++k) {
+            const int quelle = (seite ? 14 : 6) + k, ziel = (seite ? 6 : 14) + k, sel = 2 + seite;
+            w.push_back({ziel, quelle, "pd", false, sel, 1});
+            w.push_back({ziel, 4 + seite, "co", false, 4 + seite, 0});
+            w.push_back({ziel, sel, "sel"});
+            for (const int s : {0, 1}) {          // /OE, DIR
+                w.push_back({ziel, s, "ea"});
+                w.push_back(ab(ziel, s, "er"));
+            }
+        }
+}
+
+void Treiber646::holeGrenzen() {
+    su_ = grenze("su");
+    h_ = grenze("h");
+    tw_ = grenze("tw");
+    flanke_[0] = flanke_[1] = 0;
+}
+
 void Treiber646::auswerten() {
     const Pegel oe = lies(0), dir = lies(1);
+    if (zeiten())
+        for (int seite = 0; seite < 2; ++seite) {
+            const int b = seite ? 14 : 6;
+            pruefePuls(4 + seite, tw_);
+            if (vorher(4 + seite) == Pegel::L && lies(4 + seite) == Pegel::H) {
+                flanke_[seite] = jetzt();
+                for (int k = 0; k < 8; ++k) pruefeSetz(b + k, su_);
+            }
+            for (int k = 0; k < 8; ++k) pruefeHalt(b + k, flanke_[seite], h_);
+        }
     for (int seite = 0; seite < 2; ++seite) {
         const Flanke f = flanke(vorher(4 + seite), lies(4 + seite));
         if (f == Flanke::Nein) continue;
@@ -219,8 +399,56 @@ bool Sram::adresse(bool alt, uint32_t& a) const {
     return true;
 }
 
+std::string Sram::pinName(int pin) const {
+    return pin < bits_ ? nr("A", pin) : pin == bits_ ? "/CE" : pin == bits_ + 1 ? "/OE" : pin == bits_ + 2 ? "/WE" : nr("DQ", pin - bits_ - 3);
+}
+
+void Sram::wege(std::vector<Weg>& w) const {
+    const int ce = bits_, oe = bits_ + 1, we = bits_ + 2;
+    for (int k = 0; k < 8; ++k) {
+        const int q = bits_ + 3 + k;
+        for (int a = 0; a < bits_; ++a) w.push_back({q, a, "aa"});
+        w.push_back({q, ce, "ace"});
+        w.push_back({q, oe, "oe"});
+        w.push_back({q, we, "oe"});               // Ausgang wieder an nach dem Schreiben
+        for (const int s : {ce, oe, we}) w.push_back(ab(q, s, "ohz"));
+    }
+}
+
+void Sram::holeGrenzen() {
+    as_ = grenze("as");
+    wp_ = grenze("wp");
+    dw_ = grenze("dw");
+    dh_ = grenze("dh");
+    beginn_ = ende_ = 0;
+}
+
+void Sram::pruefe() {
+    const int ce = bits_, we = bits_ + 2, dq = bits_ + 3;
+    const bool war = vorher(ce) == Pegel::L && vorher(we) == Pegel::L, ist = lies(ce) == Pegel::L && lies(we) == Pegel::L;
+    if (ist && !war) {
+        beginn_ = jetzt();
+        ende_ = 0;
+        for (int a = 0; a < bits_; ++a)
+            if (as_ >= 0 && alter(a) < static_cast<uint64_t>(as_)) melde(a, Pruefart::AdresseSetz, as_, alter(a));
+    }
+    if (ist && war && beginn_)
+        for (int a = 0; a < bits_; ++a)
+            if (geaendert(a)) melde(a, Pruefart::AdresseImSchreiben, 0, jetzt() - beginn_);
+    if (war && !ist && beginn_) {
+        if (wp_ >= 0 && jetzt() - beginn_ < static_cast<uint64_t>(wp_)) melde(we, Pruefart::SchreibPuls, wp_, jetzt() - beginn_);
+        for (int k = 0; k < 8; ++k)
+            if (dw_ >= 0 && alterVorher(dq + k) < static_cast<uint64_t>(dw_))
+                melde(dq + k, Pruefart::DatenSetz, dw_, alterVorher(dq + k));
+        ende_ = jetzt();
+    }
+    if (!ist)
+        for (int k = 0; k < 8; ++k) pruefeHalt(dq + k, ende_, dh_, Pruefart::DatenHalt);
+}
+
 void Sram::auswerten() {
     const int ce = bits_, oe = bits_ + 1, we = bits_ + 2, dq = bits_ + 3;
+    if (zeiten()) pruefe();
     if (vorher(ce) == Pegel::L && vorher(we) == Pegel::L && (lies(ce) != Pegel::L || lies(we) != Pegel::L)) {
         uint32_t a;
         if (adresse(true, a)) {
@@ -241,10 +469,14 @@ void Sram::auswerten() {
     const bool sicher = c == Pegel::L && o == Pegel::L && w == Pegel::H;
     uint32_t a = 0;
     const bool gueltig = sicher && adresse(false, a);
+    // Neuer Zugriff: die Daten sind bis zur Zugriffszeit unbestimmt, auch wenn sie gleich bleiben
+    bool zugriff = zeiten() && (geaendert(ce) || geaendert(oe) || geaendert(we));
+    for (int i = 0; zeiten() && !zugriff && i < bits_; ++i) zugriff = geaendert(i);
     for (int k = 0; k < 8; ++k) {
-        if (aus) loslassen(dq + k);
-        else if (gueltig && (maske_[a] >> k & 1)) setze(dq + k, emnetz::pegel(daten_[a] >> k & 1));
-        else setze(dq + k, Pegel::U);
+        if (aus) { loslassen(dq + k); continue; }
+        const Pegel v = gueltig && (maske_[a] >> k & 1) ? emnetz::pegel(daten_[a] >> k & 1) : Pegel::U;
+        if (zugriff) setzeFenster(dq + k, v);
+        else setze(dq + k, v);
     }
 }
 
@@ -254,8 +486,50 @@ Rtc72421::Rtc72421(Netzwerk& n, std::string name, std::vector<int> netze) : Baus
     for (int k = 0; k < 4; ++k) ausgang(8 + k, nr("D", k));
 }
 
+std::string Rtc72421::pinName(int pin) const {
+    static const char* const n[] = {"/CS0", "CS1", "/RD", "/WR"};
+    return pin < 4 ? n[pin] : pin < 8 ? nr("A", pin - 4) : nr("D", pin - 8);
+}
+
+void Rtc72421::wege(std::vector<Weg>& w) const {
+    for (int d = 8; d < 12; ++d) {
+        for (int e = 0; e < 8; ++e)
+            if (e != 3) w.push_back({d, e, "rd"});
+        for (const int s : {0, 1, 2}) w.push_back(ab(d, s, "er"));
+    }
+}
+
+void Rtc72421::holeGrenzen() {
+    ds_ = grenze("ds");
+    dh_ = grenze("dh");
+    ar_ = grenze("ar");
+    ww_ = grenze("ww");
+    beginn_ = ende_ = 0;
+}
+
+void Rtc72421::pruefe() {
+    const int cs0 = 0, cs1 = 1, rd = 2, wr = 3, a0 = 4, d0 = 8;
+    const bool war = vorher(cs0) == Pegel::L && vorher(wr) == Pegel::L, ist = lies(cs0) == Pegel::L && lies(wr) == Pegel::L;
+    if (ist && !war) { beginn_ = jetzt(); ende_ = 0; }
+    if (war && !ist && beginn_) {
+        if (ww_ >= 0 && jetzt() - beginn_ < static_cast<uint64_t>(ww_)) melde(wr, Pruefart::SchreibPuls, ww_, jetzt() - beginn_);
+        for (int k = 0; k < 4; ++k)
+            if (ds_ >= 0 && alterVorher(d0 + k) < static_cast<uint64_t>(ds_))
+                melde(d0 + k, Pruefart::DatenSetz, ds_, alterVorher(d0 + k));
+        ende_ = jetzt();
+    }
+    if (!ist)
+        for (int k = 0; k < 4; ++k) pruefeHalt(d0 + k, ende_, dh_, Pruefart::DatenHalt);
+    const bool liest = lies(cs0) == Pegel::L && lies(cs1) == Pegel::H && lies(rd) == Pegel::L;
+    const bool las = vorher(cs0) == Pegel::L && vorher(cs1) == Pegel::H && vorher(rd) == Pegel::L;
+    if (liest && !las)
+        for (int k = 0; k < 4; ++k)
+            if (ar_ >= 0 && alter(a0 + k) < static_cast<uint64_t>(ar_)) melde(a0 + k, Pruefart::AdresseSetz, ar_, alter(a0 + k));
+}
+
 void Rtc72421::auswerten() {
     const int cs0 = 0, cs1 = 1, rd = 2, wr = 3, a0 = 4, d0 = 8;
+    if (zeiten()) pruefe();
     if (vorher(cs0) == Pegel::L && vorher(wr) == Pegel::L && (lies(cs0) != Pegel::L || lies(wr) != Pegel::L)) {
         ++schreibzyklen_;
         unsigned a = 0, d = 0;
@@ -291,8 +565,51 @@ IdeAttrappe::IdeAttrappe(Netzwerk& n, std::string name, std::vector<int> netze) 
     for (int k = 0; k < 16; ++k) ausgang(7 + k, nr("D", k));
 }
 
+std::string IdeAttrappe::pinName(int pin) const {
+    static const char* const n[] = {"/IORD", "/IOWR", "/CS0", "/CS1", "DA0", "DA1", "DA2"};
+    return pin < 7 ? n[pin] : nr("D", pin - 7);
+}
+
+void IdeAttrappe::wege(std::vector<Weg>& w) const {
+    // Nur die Obergrenze ist bekannt; das Abschalten hat keinen Wert (naechster Schritt)
+    for (int d = 7; d < 23; ++d) w.push_back({d, 0, "data_after_iord", false, -1, 0, true});
+}
+
+void IdeAttrappe::holeGrenzen() {
+    t1_ = grenze("t1");
+    t2_ = grenze("t2");
+    t2reg_ = grenze("t2_reg");
+    t3_ = grenze("t3");
+    t4_ = grenze("t4");
+    ende_ = 0;
+}
+
+void IdeAttrappe::pruefe() {
+    const int cs0 = 2, cs1 = 3, da = 4, d0 = 7;
+    for (int strobe = 0; strobe < 2; ++strobe) {
+        if (!geaendert(strobe)) continue;
+        if (lies(strobe) == Pegel::L) {
+            if (t1_ < 0) continue;
+            for (const int p : {cs0, cs1, da, da + 1, da + 2})
+                if (alter(p) < static_cast<uint64_t>(t1_)) melde(p, Pruefart::AdresseSetz, t1_, alter(p));
+        } else if (vorher(strobe) == Pegel::L) {
+            // 16 bit nur am Datenregister
+            const bool daten = vorher(cs0) == Pegel::L && vorher(da) == Pegel::L && vorher(da + 1) == Pegel::L && vorher(da + 2) == Pegel::L;
+            pruefePuls(strobe, daten ? t2_ : t2reg_, true);
+            if (strobe == 1) {
+                for (int k = 0; k < 16; ++k)
+                    if (t3_ >= 0 && alterVorher(d0 + k) < static_cast<uint64_t>(t3_))
+                        melde(d0 + k, Pruefart::DatenSetz, t3_, alterVorher(d0 + k));
+                ende_ = jetzt();
+            }
+        }
+    }
+    for (int k = 0; k < 16; ++k) pruefeHalt(d0 + k, ende_, t4_, Pruefart::DatenHalt);
+}
+
 void IdeAttrappe::auswerten() {
     const int iord = 0, iowr = 1, cs0 = 2, cs1 = 3, da = 4, d0 = 7;
+    if (zeiten()) pruefe();
     const auto gruppe = [this](bool alt, unsigned& cs, unsigned& reg) {
         const Pegel c0 = alt ? vorher(cs0) : lies(cs0), c1 = alt ? vorher(cs1) : lies(cs1);
         if (c0 != Pegel::L && c1 != Pegel::L) return false;
