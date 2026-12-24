@@ -49,7 +49,7 @@ struct Rig {
         const auto pfad = (dir / "platte.img").string();
         EXPECT_TRUE(AtaGeraet::abbildAnlegen(pfad, 256, &f)) << f;
         EXPECT_TRUE(gide->platte().abbildOeffnen(pfad, AtaGeraet::Geometrie(), &f)) << f;
-        schatten = std::make_unique<emnetz::Schatten>(*em);
+        schatten = std::make_unique<emnetz::Schatten>(*em, emnetz::Zeitoption::ausUmgebung());
         schatten->beimEnde = [this](const emnetz::Befunde& b) { befunde = b; };
         gide->setSpiegel(schatten.get());
         em->powerOn();
@@ -228,9 +228,11 @@ TEST(EmNetzGide, ResetMittenImWort) {
     Rig r;
     auto& a = r.schatten->adapter();
     EXPECT_EQ(a.pegel("X3", "1"), Pegel::H);
-    a.platine().treibe("X1", "A20", Pegel::L); a.platine().netz.beruhige();
+    // Der Puls braucht eine Breite: mit Zeiten (EM_NETZ_ZEIT) waere er sonst kuerzer als /MR es verlangt
+    const auto halte = [&a] { a.platine().netz.laufe(a.platine().netz.zeit() + 5000); a.platine().netz.beruhige(); };
+    a.platine().treibe("X1", "A20", Pegel::L); halte();
     EXPECT_EQ(a.pegel("X3", "1"), Pegel::L);
-    a.platine().treibe("X1", "A20", Pegel::H); a.platine().netz.beruhige();
+    a.platine().treibe("X1", "A20", Pegel::H); halte();
 
     r.taskFile(1); r.out(0xF, 0x20); ASSERT_TRUE(r.warteDrq());
     r.in(8);

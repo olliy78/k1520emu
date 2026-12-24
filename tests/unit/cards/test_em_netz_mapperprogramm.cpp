@@ -57,7 +57,7 @@ void pruefeTabellenSeitenSchutz(uint32_t saat) {
         ops.attachToBus(bus);
         em.attachToBus();
         ASSERT_TRUE(emnetz::Schatten::passt(em));
-        schatten = std::make_unique<emnetz::Schatten>(em);
+        schatten = std::make_unique<emnetz::Schatten>(em, emnetz::Zeitoption::ausUmgebung());
         schatten->beimEnde = [&](const emnetz::Befunde& b) {
             ende = true; gut = b.gut(); bericht = b.bericht(); zyklen = b.zyklen; abbruch = b.abgebrochen;
         };
@@ -203,7 +203,7 @@ TEST(EmNetzMapperprogramm, FensterMusterGeradeUndUngerade) {
         EM em(bus, cfg);
         ops.attachToBus(bus);
         em.attachToBus();
-        schatten = std::make_unique<emnetz::Schatten>(em);
+        schatten = std::make_unique<emnetz::Schatten>(em, emnetz::Zeitoption::ausUmgebung());
         schatten->beimEnde = [&](const emnetz::Befunde& b) { gut = b.gut(); bericht = b.bericht(); zyklen = b.zyklen; };
         em.powerOn();
         bus.ioWrite(kPBc, 0xCF); bus.ioWrite(kPBc, 0x80);

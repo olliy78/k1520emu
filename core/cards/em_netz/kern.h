@@ -14,7 +14,9 @@
  */
 #pragma once
 
+#include <algorithm>
 #include <cstddef>
+#include <functional>
 #include <cstdint>
 #include <map>
 #include <memory>
@@ -96,6 +98,8 @@ protected:
     bool steigend(int pin) const { return vorher(pin) == Pegel::L && lies(pin) == Pegel::H; }
     void setze(int pin, Pegel p);            ///< stark treiben (U = treibt Unbekanntes)
     void loslassen(int pin);                 ///< hochohmig
+    /// Wie loslassen(), mit Zeiten erst @p t Ticks spaeter (Haltezeit eines Ausgangs, fuer den die Tabelle keinen Wert hat)
+    void loslassenNach(int pin, uint64_t t);
     /// Wie setze(), aber mit Zeiten erst unbestimmt ab der kleinsten und @p p ab der groessten Zeit der Wege
     void setzeFenster(int pin, Pegel p);
     void anstossen();                        ///< im naechsten Lauf neu auswerten (Inhalt von aussen geaendert)
@@ -121,6 +125,10 @@ private:
     std::vector<Bogen> boegen_;              ///< nach Ausgang geordnet
     std::vector<uint32_t> ab_;               ///< Ausgang p: boegen_[ab_[p] .. ab_[p+1]); leer ohne Zeiten
     const Zeitgruppe* gruppe_ = nullptr;
+
+public:
+    /// Wert der gebundenen Zeitgruppe (groesste Zeit), 0 ohne Zeiten
+    uint32_t grenzwert(const char* name) const;
 };
 
 class Netzwerk {
@@ -166,7 +174,12 @@ public:
     /// Zeitpunkt der letzten Aenderung eines Netzes, 0 = noch nie (seit setzeZeiten)
     uint64_t wechselZeit(int n) const { return netze_[static_cast<size_t>(netz(n))].wechsel; }
     const std::string& schwingtBei() const { return schwingt_; }
-
+    /**
+     * Unbestimmtes Netz (nur mit Zeiten): bis wann kommt noch ein bestimmter Wert an?  Gesucht wird an den
+     * Treibern und rueckwaerts durch die treibenden Bausteine (SRAM in der Zugriffszeit hinter einem 245).
+     * 0 = da kommt nichts, der Wert bleibt offen.
+     */
+    uint64_t kommtNoch(int n) const;
     Pegel pegel(int n) const { return netze_[static_cast<size_t>(netz(n))].wert; }
     Pegel vorher(int n) const {
         const Netz& x = netze_[static_cast<size_t>(netz(n))];
@@ -186,8 +199,16 @@ public:
     /// Laufzeiten neu waehlen (Ecken, Zufall), nur in Ruhe
     void wuerfle(uint64_t startzahl);
     bool mitZeiten() const { return mitZeiten_; }
+    /// Zurueck zur Einheitsverzoegerung: erst alles Ausstehende ausrechnen.  Die Befunde bleiben; setzeZeiten() kann folgen.
+    void verlasseZeiten();
     /// Zeitpruefungen und Befundlisten an/aus (Einschaltphase); vorhandene Befunde bleiben
     void setzePruefungen(bool an) { pruefen_ = an; }
+    /// Annahme "Gleichlauf im Chip": Ticks Streuung zwischen den Ausgaengen eines Bausteins, < 0 = aus.
+    /// Wirkt ab dem naechsten setzeZeiten()/wuerfle().
+    void setzeGleichlauf(int64_t ticks) { gleichlauf_ = ticks; }
+    /// Erwartete Verletzungen: sagt @p f ja, wird nur unter erwartet() gezaehlt ("Teil Pin Art")
+    void setzeAusnahme(std::function<bool(const std::string& teil, const std::string& pin, Pruefart)> f) { ausnahme_ = std::move(f); }
+    const std::map<std::string, uint64_t>& erwartet() const { return erwartet_; }
     void loescheBefunde();
 
     uint64_t anzahlVerstoesse() const { return verstoesseZahl_; }
@@ -263,8 +284,11 @@ private:
     bool mitZeiten_ = false, pruefen_ = true;
     Betriebsart art_ = Betriebsart::Lang;
     uint64_t startzahl_ = 0;
+    int64_t gleichlauf_ = -1;
     std::map<std::tuple<const Baustein*, int, Pruefart>, Verstossort> verstoesse_;
     uint64_t verstoesseZahl_ = 0;
+    std::function<bool(const std::string&, const std::string&, Pruefart)> ausnahme_;
+    std::map<std::string, uint64_t> erwartet_;
     struct Konfliktnetz {
         Ueberlappung laengste;
         std::string treiber;                  ///< Treiber der laufenden Ueberlappung

@@ -1,0 +1,579 @@
+/**
+ * @file test_em_netz_zeitlauf.cpp
+ * @brief Netzmodell mit Buszeiten (Entwurf 53 Abschnitt 7.1, N6): Adapter in den vier Betriebsarten, Randpruefungen,
+ *   ueberlappende Zyklen beider Prozessoren und der Befund "SN ohne Latch".
+ *
+ * Soll der Daten ist derselbe Ablauf ohne Zeiten.
+ */
+#include <gtest/gtest.h>
+
+#include <chrono>
+#include <cstdio>
+#include <deque>
+#include <set>
+#include <string>
+#include <vector>
+
+#include "core/cards/em_netz/adapter.h"
+#include "core/cards/em_netz/em1024_zeiten.gen.h"
+
+using namespace emnetz;
+
+namespace {
+
+Zeitoption zeit(const std::string& s) {
+    Zeitoption o;
+    std::string f;
+    EXPECT_TRUE(Zeitoption::lies(s, o, f)) << f;
+    return o;
+}
+
+void aus(Adapter& a, int tor, int wert, int hoch = 0) { a.u880(true, true, uint16_t(hoch << 8 | tor), uint8_t(wert)); a.nachlauf(); }
+
+/// PIO programmieren, Fenster Seite 4 frei, U8001 noch im Reset (8-Bit-Betrieb)
+void pio8(Adapter& a) {
+    aus(a, 0xAA, 0xCF); aus(a, 0xAA, 0xFF); aus(a, 0xAB, 0xCF); aus(a, 0xAB, 0x80);
+    aus(a, 0xA9, 0x30);                   // RESET16 | /TRQ8, /RAMEN = 0
+    aus(a, 0xAF, 0x08, 0x40);
+}
+/// U8001 freigeben (16-Bit-Betrieb)
+void pio16(Adapter& a) {
+    aus(a, 0xA9, 0x28);                   // /TRQ8 | /STOP
+    a.takte(8);
+    a.nachlauf();
+}
+
+Z8kBusCycle zyklus(Z8kStatus st, int seg, int addr, bool wort = true) {
+    Z8kBusCycle c{};
+    c.st = st;
+    c.seg = uint8_t(seg);
+    c.addr = uint16_t(addr);
+    c.system = true;
+    c.word = wort;
+    return c;
+}
+
+struct Gelesen {
+    std::string was;
+    uint16_t daten, bekannt;
+};
+
+/// Von jeder Zyklusart etwas; zurueck kommt alles Gelesene
+std::vector<Gelesen> ablauf(Adapter& a) {
+    std::vector<Gelesen> r;
+    const auto g = [&r](const std::string& was, const Wert& w, uint16_t maske = 0xFFFF) {
+        r.push_back({was, uint16_t(w.daten & w.bekannt & maske), uint16_t(w.bekannt & maske)});
+    };
+    pio8(a);
+    for (int i = 0; i < 16; ++i) a.u880(false, true, uint16_t(0x4000 + i), uint8_t(0x5B * i + 3));
+    for (int i = 0; i < 16; ++i) g("MR " + std::to_string(i), a.u880(false, false, uint16_t(0x4000 + i), 0).wert);
+    a.m1();
+    g("IN A9", a.u880(true, false, 0x00A9, 0).wert);
+    g("IN AC", a.u880(true, false, 0x00AC, 0).wert);
+    g("IN B0", a.u880(true, false, 0x00B0, 0).wert);
+    a.reti();
+    g("INTA", a.quittung());
+    a.reset();
+    pio8(a);
+    pio16(a);
+    using S = Z8kStatus;
+    const S daten = static_cast<S>(8);
+    for (int i = 0; i < 8; ++i) a.z8k(zyklus(daten, 0, 0x1000 + 2 * i), true, uint16_t(0x9E37 * (i + 1)));
+    a.z8k(zyklus(daten, 0, 0x1001, false), true, 0x4242);
+    a.z8k(zyklus(daten, 0, 0x1004, false), true, 0x6969);
+    for (int i = 0; i < 8; ++i) g("ZR " + std::to_string(i), a.z8k(zyklus(daten, 0, 0x1000 + 2 * i), false, 0).wert);
+    g("ZRB gerade", a.z8k(zyklus(daten, 0, 0x1004, false), false, 0).wert, 0xFF00);
+    g("ZRB ungerade", a.z8k(zyklus(daten, 0, 0x1001, false), false, 0).wert, 0x00FF);
+    // Tabellenfenster (Segment 64): Seiten- und Schutztabelle
+    for (int i = 0; i < 4; ++i) a.z8k(zyklus(daten, 0x40, 0x1000 + 0x800 * i), true, uint16_t(0x1203 + 0x1100 * i));
+    for (int i = 0; i < 4; ++i) g("TAB " + std::to_string(i), a.z8k(zyklus(daten, 0x40, 0x1000 + 0x800 * i), false, 0).wert);
+    a.z8k(zyklus(S::Io, 0, 0x0080), true, 0x00C0);                       // A33: Segmentweiche Modus 2
+    g("SIN", a.z8k(zyklus(S::SpecialIo, 0, 0x0000), false, 0).wert, 0);  // Fehlerwort ohne Verstoss: unbestimmt
+    g("IN 80", a.z8k(zyklus(S::Io, 0, 0x0080), false, 0).wert, 0xFF00);
+    a.z8k(zyklus(S::SpecialIo, 0, 0x0000), true, 0x0000);                // Mapperregister
+    a.z8k(zyklus(S::NviAck, 0, 0), false, 0);
+    g("ZR Segment 1", a.z8k(zyklus(daten, 1, 0x1000), false, 0).wert, 0);  // nur fahren
+    for (int i = 0; i < 4; ++i) g("ZR nach Modus 2 " + std::to_string(i), a.z8k(zyklus(daten, 0, 0x1000 + 2 * i), false, 0).wert);
+    a.nachlauf();
+    return r;
+}
+
+std::string verletzt(Adapter& a) {
+    std::string s;
+    for (const auto& [n, v] : a.randverstoesse()) s += "Rand " + n + " " + std::to_string(v.schlimmste) + " " + v.erster + "\n";
+    for (const auto& o : a.platine().netz.verstoesse())
+        s += o.erster.teil + " " + o.erster.pin + " " + text(o.erster.art) + " " + std::to_string(o.anzahl) + "x\n";
+    return s;
+}
+
+std::vector<std::string> zeilen(const std::string& s) {
+    std::vector<std::string> r;
+    for (size_t a = 0; a < s.size();) {
+        const size_t e = s.find('\n', a);
+        r.push_back(s.substr(a, e - a));
+        a = e + 1;
+    }
+    return r;
+}
+/// Alle Verletzungen als Menge "Teil Pin Art" bzw. "Rand Name"
+std::set<std::string> menge(Adapter& a) {
+    std::set<std::string> s;
+    for (const auto& [n, v] : a.randverstoesse()) s.insert("Rand " + n);
+    for (const auto& o : a.platine().netz.verstoesse()) s.insert(o.erster.teil + " " + o.erster.pin + " " + text(o.erster.art));
+    return s;
+}
+bool istTabellenbefund(const std::string& z) {
+    return (z.rfind("U505 DQ", 0) == 0 || z.rfind("U506 DQ", 0) == 0) && z.find("Daten vor Schreibende") != std::string::npos;
+}
+
+double reserveNs(Adapter& a, const char* name) {
+    const auto i = a.reserven().find(name);
+    return i == a.reserven().end() ? -1e9 : double(i->second.wert) / TICKS_JE_NS;
+}
+
+}  // namespace
+
+/**
+ * @test EmNetzZeitlauf/AlleZyklenInVierBetriebsarten
+ * @brief Jede Zyklusart liefert mit Zeiten dieselben Daten wie ohne.  Lang und Kurz verletzen nichts.  Ecken und
+ *   Zufall treffen den BEFUND "Tabellenpuffer und /WE aus demselben GAL" (siehe BefundTabellenPuffer): dort sind
+ *   nur diese Verletzungen zugelassen, und die zurueckgelesenen Tabellenworte werden nicht verglichen.
+ */
+TEST(EmNetzZeitlauf, AlleZyklenInVierBetriebsarten) {
+    Adapter ohne;
+    const auto soll = ablauf(ohne);
+    for (const char* art : {"lang", "kurz", "ecken", "zufall"}) {
+        Adapter a;
+        a.stelleZeit(zeit(std::string(art) + ",sn=latch"));
+        a.netzEin();
+        const auto ist = ablauf(a);
+        ASSERT_EQ(ist.size(), soll.size());
+        const bool wurf = std::string(art) == "ecken" || std::string(art) == "zufall";
+        for (size_t i = 0; i < soll.size(); ++i) {
+            if (wurf && soll[i].was.rfind("TAB", 0) == 0) continue;
+            EXPECT_EQ(ist[i].bekannt, soll[i].bekannt) << art << " " << soll[i].was;
+            EXPECT_EQ(ist[i].daten, soll[i].daten) << art << " " << soll[i].was;
+        }
+        if (!wurf) EXPECT_EQ(verletzt(a), "") << art;
+        else
+            for (const std::string& z : zeilen(verletzt(a))) EXPECT_TRUE(istTabellenbefund(z)) << art << ": " << z;
+        for (const auto& [n, r] : a.reserven()) std::printf("  %-6s Reserve %-10s %8.1f ns\n", art, n.c_str(), double(r.wert) / TICKS_JE_NS);
+    }
+}
+
+/**
+ * @test EmNetzZeitlauf/ReserveGegenHandrechnung
+ * @brief Wege ohne Bausteine: /IORQ und /RD gehen direkt an die PIO.  tc = 407 ns, tsc(IR) = 250 ns, tsc(RD) = 240 ns.
+ *   Lang: Adresse 230 ns nach T1, /IORQ taIO = 300 ns danach (530 > tc), /RD bei tc: 814 - 250 - 530 = 34 und
+ *   814 - 240 - 407 = 167.  Kurz: Adresse bei 0, /IORQ bei tc: 814 - 250 - 407 = 157.
+ */
+TEST(EmNetzZeitlauf, ReserveGegenHandrechnung) {
+    for (const bool lang : {true, false}) {
+        Adapter a;
+        a.stelleZeit(zeit(lang ? "lang" : "kurz"));
+        a.netzEin();
+        a.loescheRandbefunde();
+        a.u880(true, false, 0x00A8, 0);
+        EXPECT_DOUBLE_EQ(reserveNs(a, "K-PIO-IORQ"), lang ? 34.0 : 157.0);
+        EXPECT_DOUBLE_EQ(reserveNs(a, "K-PIO-RD"), 167.0);
+    }
+}
+
+/**
+ * @test EmNetzZeitlauf/ZuLangsamerBausteinFaelltAuf
+ * @brief Verfaelschte Zeittabelle: die Haupt-SRAMs haben 600 ns Zugriffszeit.  Der Lesezyklus beider Prozessoren
+ *   muss als Randverstoss gemeldet werden.
+ */
+TEST(EmNetzZeitlauf, ZuLangsamerBausteinFaelltAuf) {
+    const Zeittabelle& echt = em1024::zeiten();
+    std::deque<std::vector<Zeitwert>> werte;
+    std::deque<Zeitgruppe> gruppen;
+    std::vector<Teilzeit> teile(echt.teile, echt.teile + echt.anzahlTeile);
+    for (Teilzeit& t : teile) {
+        if (std::string(t.ref) != "U302" && std::string(t.ref) != "U303") continue;
+        werte.emplace_back(t.gruppe->werte, t.gruppe->werte + t.gruppe->anzahl);
+        for (Zeitwert& w : werte.back())
+            if (std::string(w.name) == "aa" || std::string(w.name) == "ace" || std::string(w.name) == "oe") w.max = 600 * TICKS_JE_NS;
+        gruppen.push_back({t.gruppe->name, t.gruppe->lastPf, werte.back().data(), t.gruppe->anzahl});
+        t.gruppe = &gruppen.back();
+    }
+    Zeittabelle falsch = echt;
+    falsch.teile = teile.data();
+    Zeitoption o = zeit("lang,sn=latch");
+    o.tabelle = &falsch;
+    Adapter a;
+    a.stelleZeit(o);
+    a.netzEin();
+    ablauf(a);
+    EXPECT_GT(a.randverstoesse().count("Z-RD"), 0u) << verletzt(a);
+    EXPECT_GT(a.randverstoesse().count("K-RD") + a.randverstoesse().count("K-RD-H"), 0u) << verletzt(a);
+}
+
+/**
+ * @test EmNetzZeitlauf/EaDerAchtBitSeiteMittenInSpeicherzyklen
+ * @brief Der U880 liest Tore, waehrend der U8001 Speicher liest: jede Phasenlage, Daten beider Seiten richtig.
+ */
+TEST(EmNetzZeitlauf, EaDerAchtBitSeiteMittenInSpeicherzyklen) {
+    for (const char* art : {"lang", "kurz"}) {
+        Adapter a;
+        a.stelleZeit(zeit(std::string(art) + ",sn=latch"));
+        a.netzEin();
+        pio8(a);
+        pio16(a);
+        const auto daten = static_cast<Z8kStatus>(8);
+        a.z8k(zyklus(daten, 0, 0x1000), true, 0x1234);
+        a.z8k(zyklus(daten, 0, 0x1002), true, 0xFEDC);
+        a.nachlauf();
+        const Wert b = a.u880(true, false, 0x00A9, 0).wert, c = a.u880(true, false, 0x00AC, 0).wert;
+        a.nachlauf();
+        a.loescheRandbefunde();
+        a.platine().netz.loescheBefunde();
+        for (int phase = 0; phase < 4070; phase += 137) {
+            const bool zwei = phase / 137 & 1;
+            const uint64_t t = a.jetzt() + 1;
+            Ablauf z1 = a.planeZ8k(t, zyklus(daten, 0, 0x1000), false, 0);
+            Ablauf u = a.planeU880(t + uint64_t(phase), true, false, zwei ? 0x00AC : 0x00A9, 0);
+            a.fahre({&z1, &u});
+            Ablauf z2 = a.planeZ8k(a.jetzt() + 1, zyklus(daten, 0, 0x1002), false, 0);
+            a.fahre({&z2});
+            EXPECT_EQ(z1.ergebnis->wert.daten, 0x1234) << art << " Phase " << phase;
+            EXPECT_EQ(z2.ergebnis->wert.daten, 0xFEDC) << art << " Phase " << phase;
+            const Wert& soll = zwei ? c : b;
+            EXPECT_EQ(u.ergebnis->wert.bekannt, soll.bekannt) << art << " Phase " << phase;
+            EXPECT_EQ(u.ergebnis->wert.daten, soll.daten) << art << " Phase " << phase;
+            a.nachlauf();
+        }
+        EXPECT_EQ(verletzt(a), "") << art;
+    }
+}
+
+// --- Befunde der PLATINE ------------------------------------------------------
+// Jeder Fall verlangt GENAU die bekannte Menge von Verletzungen (Teil, Pin, Art): kommt eine dazu ODER fehlt eine,
+// wird er rot.  Nach einer Korrektur der Platine ist die Menge zu aendern.
+
+namespace {
+/// Sequenz Segment 1 schreiben, Segment 2 lesen ohne Pause; zurueck: was danach in Segment 2 steht
+uint16_t segmentwechsel(Adapter& a) {
+    a.netzEin();
+    pio8(a);
+    pio16(a);
+    a.z8k(zyklus(Z8kStatus::Io, 0, 0x0080), true, 0x00C0);          // Segmentweiche Modus 2: SG = SN
+    const auto daten = static_cast<Z8kStatus>(8);
+    a.z8k(zyklus(daten, 1, 0x1000), true, 0x1111);
+    a.z8k(zyklus(daten, 2, 0x1000), true, 0x2222);
+    a.nachlauf();
+    a.loescheRandbefunde();
+    a.platine().netz.loescheBefunde();
+    const Z8kBusCycle danach = zyklus(daten, 2, 0x1000);
+    a.z8k(zyklus(daten, 1, 0x1000), true, 0xAAAA, &danach);
+    a.z8k(danach, false, 0);
+    a.nachlauf();
+    return a.z8k(danach, false, 0).wert.daten;
+}
+}  // namespace
+
+/**
+ * @test EmNetzZeitlauf/BefundSnOhneLatch
+ * @brief BEFUND (N6): SN0..SN6 gelten laut Datenblatt (Nr. 6/7) von Tn+130 ns bis T2+20 ns; die Platine fuehrt sie
+ *   ungelatcht ueber SEGSEL auf MA12..19.  Die Adresse der Speicher wechselt im Zyklus selbst.  Mit dem
+ *   VORGESCHLAGENEN Latch (sn=latch, nicht Stand der Platine) ist der Ablauf sauber.
+ */
+TEST(EmNetzZeitlauf, BefundSnOhneLatch) {
+    for (const char* art : {"lang", "kurz"}) {
+        Adapter a;
+        a.stelleZeit(zeit(art));
+        const uint16_t ohne = segmentwechsel(a);
+        std::printf("  %s ohne Latch: Segment 2 danach %04X (Soll 2222)\n", art, ohne);
+        // Das Komplement der SN (falscher Wert bei Lang/Kurz) legt das Tabellenfenster an: der Mapper wird beschrieben
+        EXPECT_EQ(menge(a), (std::set<std::string>{
+                                "U505 A0 Adresswechsel beim Schreiben", "U505 A1 Adresswechsel beim Schreiben",
+                                "U506 A12 Adresswechsel beim Schreiben", "U506 A4 Adresswechsel beim Schreiben"}))
+            << art;
+        Adapter b;
+        b.stelleZeit(zeit(std::string(art) + ",sn=latch"));
+        EXPECT_EQ(segmentwechsel(b), 0x2222) << art;
+        EXPECT_EQ(menge(b), (std::set<std::string>{})) << art;
+    }
+}
+
+/** @test EmNetzZeitlauf/SnLatchReserven @brief Vorschlag SN-Latch: kleinste Setz- und Haltereserve ueber viele Wuerfe. */
+TEST(EmNetzZeitlauf, SnLatchReserven) {
+    double su = 1e9, h = 1e9;
+    Adapter a;
+    a.stelleZeit(zeit("ecken,sn=latch"));
+    a.netzEin();
+    pio8(a);
+    pio16(a);
+    const auto daten = static_cast<Z8kStatus>(8);
+    for (int saat = 1; saat <= 200; ++saat) {
+        a.wuerfle(uint64_t(saat));
+        a.loescheRandbefunde();
+        a.z8k(zyklus(daten, saat & 1, 0x1000), false, 0);
+        a.nachlauf();
+        su = std::min(su, reserveNs(a, "Z-SNL-SU"));
+        h = std::min(h, reserveNs(a, "Z-SNL-H"));
+    }
+    std::printf("  SN-Latch (ecken, 200 Wuerfe): Setzen %.1f ns, Halten %.1f ns\n", su, h);
+    EXPECT_GE(su, 0.0);
+    EXPECT_GE(h, 0.0);
+}
+
+/**
+ * @test EmNetzZeitlauf/BefundTabellenPuffer
+ * @brief BEFUND (N6): MAPCTL nimmt mit demselben /DS die Freigabe der Tabellenpuffer (NE245P/M) und das Schreibende
+ *   (NWEPRO/NWEMAP) zurueck.  Laut Datenblatt darf der Ausgang zum Puffer frueher wechseln und der Puffer sofort
+ *   abschalten: die Daten fehlen dann vor dem Ende von /WE.
+ */
+TEST(EmNetzZeitlauf, BefundTabellenPuffer) {
+    std::set<std::string> alle;
+    for (int saat = 1; saat <= 8; ++saat) {
+        Adapter a;
+        a.stelleZeit(zeit("zufall,sn=latch,saat=" + std::to_string(saat)));
+        a.netzEin();
+        pio8(a);
+        pio16(a);
+        a.z8k(zyklus(static_cast<Z8kStatus>(8), 0x40, 0x1000), true, 0x1203);
+        a.nachlauf();
+        for (const std::string& z : menge(a)) alle.insert(z);
+    }
+    std::set<std::string> soll;
+    for (const char* p : {"U505 DQ0", "U505 DQ3", "U506 DQ0", "U506 DQ1", "U506 DQ2", "U506 DQ6", "U506 DQ7"})
+        soll.insert(std::string(p) + " Daten vor Schreibende");
+    EXPECT_EQ(alle, soll);
+}
+
+/**
+ * @test EmNetzZeitlauf/BefundIdeStecker
+ * @brief BEFUND (N6): nach /IOWR nimmt GIDE /NG1 die Freigabe der 646 schon nach einer GAL-Laufzeit zurueck (ATA t4 =
+ *   30 ns).  Dazu U603 Haltezeit (Ecken: /NIORD vor dem Pin LH desselben GAL gezogen, ohne Gleichlauf im Chip).
+ */
+TEST(EmNetzZeitlauf, BefundIdeStecker) {
+    for (const char* art : {"kurz", "ecken,saat=1"}) {
+        Adapter a;
+        a.stelleZeit(zeit(art));
+        a.netzEin();
+        a.loescheRandbefunde();
+        a.platine().netz.loescheBefunde();
+        auto* ide = a.platine().teil<IdeAttrappe>("X3");
+        a.u880(true, true, 0x00D9, 0);                                  // loescht LH (wie das erste Taskfile-Register)
+        a.nachlauf();
+        const auto d8 = [&](bool schreiben, uint8_t wert) {
+            ide->erwarte(0, 0, 0x1234);
+            const Wert w = a.u880(true, schreiben, 0x00D8, wert).wert;
+            a.m1();
+            a.nachlauf();
+            return w;
+        };
+        for (int i = 0; i < 4; ++i) d8(true, uint8_t(i & 1 ? 0x5A : 0xA5));
+        EXPECT_EQ(d8(false, 0).daten, 0x34) << art;
+        EXPECT_EQ(d8(false, 0).daten, 0x12) << art;
+        std::set<std::string> soll;
+        const bool ecken = std::string(art) != "kurz";
+        for (int i = 0; i < 16; ++i)
+            if (!ecken || (i != 2 && i != 6)) soll.insert("X3 D" + std::to_string(i) + " Daten nach Schreibende");
+        for (int i = 0; ecken && i < 8; ++i) soll.insert("U603 B" + std::to_string(i) + " Haltezeit");
+        EXPECT_EQ(menge(a), soll) << art;
+    }
+}
+
+/**
+ * @test EmNetzZeitlauf/GleichlaufImChip
+ * @brief Trennt bei den Befunden 2 (Tabellenpuffer), 3 (ATA t4), 4 (U603 Haltezeit) und 5 (SAB1 schaltet die
+ *   IDE-Daten vor dem Ende von /IOWR um: ATA t3) den Anteil des unabhaengigen Wuerfelns je Ausgang.  gleichlauf=2 ist eine ANNAHME (ein Tempo je Chip, +-1 ns je Weg), keine Datenblattangabe.
+ *   Streng (ohne) muessen alle sichtbar bleiben.
+ */
+TEST(EmNetzZeitlauf, GleichlaufImChip) {
+    struct Zahl {
+        int wuerfe = 0;
+        double schlimmste = 1e9;
+    };
+    for (const char* art : {"zufall", "ecken"})
+        for (const bool gl : {false, true}) {
+            Zahl befund[4];
+            Adapter a;
+            a.stelleZeit(zeit(std::string(art) + ",sn=latch" + (gl ? ",gleichlauf=2" : "")));
+            a.netzEin();
+            pio8(a);
+            pio16(a);
+            auto* ide = a.platine().teil<IdeAttrappe>("X3");
+            constexpr int N = 200;
+            for (int saat = 1; saat <= N; ++saat) {
+                a.pruefungen(false);
+                a.wuerfle(uint64_t(saat));
+                a.u880(true, true, 0x00D9, 0);
+                a.nachlauf();
+                a.pruefungen(true);
+                a.platine().netz.loescheBefunde();
+                a.loescheRandbefunde();
+                a.z8k(zyklus(static_cast<Z8kStatus>(8), 0x40, 0x1000), true, uint16_t(saat & 1 ? 0x1203 : 0x2FFC));
+                a.nachlauf();
+                for (int i = 0; i < 4; ++i) {
+                    ide->erwarte(0, 0, 0x1234);
+                    a.u880(true, true, 0x00D8, uint8_t(i & 1 ? 0x5A : 0xA5));
+                    a.m1();
+                    a.nachlauf();
+                }
+                for (int i = 0; i < 2; ++i) {
+                    ide->erwarte(0, 0, 0x1234);
+                    a.u880(true, false, 0x00D8, 0);
+                    a.m1();
+                    a.nachlauf();
+                }
+                bool da[4] = {};
+                for (const auto& o : a.platine().netz.verstoesse()) {
+                    const Verstoss& e = o.erster;
+                    const std::string art_ = text(e.art);
+                    const int k = istTabellenbefund(e.teil + " " + e.pin + " " + art_) ? 0
+                                  : e.teil == "X3" ? (art_ == "Daten nach Schreibende" ? 1 : 3) : e.teil == "U603" ? 2 : -1;
+                    if (k < 0) continue;
+                    da[k] = true;
+                    befund[k].schlimmste = std::min(befund[k].schlimmste, (double(o.kleinstes) - double(e.soll)) / TICKS_JE_NS);
+                }
+                for (int k = 0; k < 4; ++k) befund[k].wuerfe += da[k];
+            }
+            static const char* const kName[4] = {"2 Tabellenpuffer", "3 ATA t4", "4 U603 Haltezeit", "5 ATA t3 (SAB1)"};
+            for (int k = 0; k < 4; ++k)
+                std::printf("  %-6s %-11s Befund %-16s %3d/%d Wuerfe, schlimmste %.1f ns\n", art, gl ? "gleichlauf2" : "streng",
+                            kName[k], befund[k].wuerfe, N, befund[k].wuerfe ? befund[k].schlimmste : 0.0);
+            if (!gl) {
+                EXPECT_GT(befund[0].wuerfe, 0) << art;
+                EXPECT_GT(befund[1].wuerfe, 0) << art;
+                EXPECT_GT(befund[2].wuerfe + befund[3].wuerfe, 0) << art;
+            }
+        }
+}
+
+/**
+ * @test EmNetzZeitlauf/ReserveTabelle
+ * @brief Alle abgetasteten Randpruefungen in Lang mit dem vorgeschlagenen SN-Latch: nichts negativ.  Die Zeilen
+ *   "lang Reserve" liest mutos8k tools/em1024/reserven.py (Gegenprobe zur statischen Rechnung).
+ */
+TEST(EmNetzZeitlauf, ReserveTabelle) {
+    Adapter a;
+    a.stelleZeit(zeit("lang,sn=latch"));
+    a.netzEin();
+    ablauf(a);
+    a.u880(true, true, 0x00D9, 0);
+    auto* ide = a.platine().teil<IdeAttrappe>("X3");
+    for (int i = 0; i < 4; ++i) {
+        ide->erwarte(0, 0, 0x1234);
+        a.u880(true, false, 0x00D8, 0);
+        a.m1();
+    }
+    a.u880(true, false, 0x00D5, 0);
+    a.nachlauf();
+    EXPECT_TRUE(a.randverstoesse().empty());
+    for (const auto& [n, r] : a.reserven()) std::printf("  lang Reserve %-10s %8.1f ns\n", n.c_str(), double(r.wert) / TICKS_JE_NS);
+}
+
+// --- Fehlersonde -------------------------------------------------------------
+namespace {
+/// Meldet das Netzmodell etwas, wenn bei den Bausteinen @p refs die Werte @p namen um @p ns langsamer sind?
+std::string sonde(const std::set<std::string>& refs, const std::set<std::string>& namen, unsigned ns) {
+    const Zeittabelle& echt = em1024::zeiten();
+    std::deque<std::vector<Zeitwert>> werte;
+    std::deque<Zeitgruppe> gruppen;
+    std::vector<Teilzeit> teile(echt.teile, echt.teile + echt.anzahlTeile);
+    for (Teilzeit& t : teile) {
+        if (!refs.count(t.ref)) continue;
+        werte.emplace_back(t.gruppe->werte, t.gruppe->werte + t.gruppe->anzahl);
+        for (Zeitwert& w : werte.back())
+            if (namen.count(w.name)) w.max += ns * TICKS_JE_NS;
+        gruppen.push_back({t.gruppe->name, t.gruppe->lastPf, werte.back().data(), t.gruppe->anzahl});
+        t.gruppe = &gruppen.back();
+    }
+    Zeittabelle falsch = echt;
+    falsch.teile = teile.data();
+    Zeitoption o = zeit("lang,sn=latch");
+    o.tabelle = &falsch;
+    Adapter a;
+    a.stelleZeit(o);
+    ablauf(a);
+    // dazu ein Zugriff ueber den Mapper (MAPEN): Datenseite 1 des Segments 0 steht seit ablauf() in der Tabelle
+    const auto daten = static_cast<Z8kStatus>(8);
+    a.z8k(zyklus(Z8kStatus::SpecialIo, 0, 0x0000), true, 0x0010);
+    a.z8k(zyklus(daten, 0, 0x1004), true, 0x5AA5);
+    a.z8k(zyklus(daten, 0, 0x1004), false, 0);
+    a.z8k(zyklus(daten, 0, 0x1004), false, 0);
+    a.nachlauf();
+    const auto m = menge(a);
+    return m.empty() ? "" : *m.begin() + " (" + std::to_string(m.size()) + ")";
+}
+}  // namespace
+
+/**
+ * @test EmNetzZeitlauf/Fehlersonde
+ * @brief Je ein Baustein (-gruppe) wird langsamer gemacht: kleinste Zusatzzeit, ab der das Modell meldet; 1 ns
+ *   darunter bleibt es still.  mutos8k tools/em1024/reserven.py --sonde stellt die statische Schwelle daneben.
+ */
+TEST(EmNetzZeitlauf, Fehlersonde) {
+    struct Fall {
+        const char* name;
+        std::set<std::string> refs, werte;
+    };
+    const Fall faelle[] = {{"SRAM U302/U303 aa,ace", {"U302", "U303"}, {"aa", "ace"}},
+                           {"SRAM U302/U303 oe", {"U302", "U303"}, {"oe"}},
+                           {"GAL U301 pd", {"U301"}, {"pd"}},
+                           {"GAL U501 pd", {"U501"}, {"pd"}},
+                           {"Adress-Latch U407/U408 pd,le", {"U407", "U408"}, {"pd", "le"}},
+                           {"Puffer U405/U406 pd", {"U405", "U406"}, {"pd"}},
+                           {"Mapper-SRAM U505 aa,ace", {"U505"}, {"aa", "ace"}},
+                           {"Mapper-SRAM U506 aa,ace", {"U506"}, {"aa", "ace"}}};
+    ASSERT_EQ(sonde({}, {}, 0), "");
+    for (const Fall& f : faelle) {
+        unsigned still = 0, laut = 1024;
+        ASSERT_NE(sonde(f.refs, f.werte, laut), "") << f.name;
+        while (laut - still > 1) {
+            const unsigned m = (laut + still) / 2;
+            (sonde(f.refs, f.werte, m).empty() ? still : laut) = m;
+        }
+        const std::string was = sonde(f.refs, f.werte, laut);
+        EXPECT_EQ(sonde(f.refs, f.werte, laut - 1), "") << f.name;
+        std::printf("SONDE %s; +%u ns; %s\n", f.name, laut, was.c_str());
+    }
+}
+
+/** @test EmNetzZeitlauf/Zeitoption @brief Syntax von --em-schatten= und EM_NETZ_ZEIT. */
+TEST(EmNetzZeitlauf, Zeitoption) {
+    Zeitoption o = zeit("zufall,saat=7,neu=100,ab=5,fenster=10/1000");
+    EXPECT_TRUE(o.an);
+    EXPECT_EQ(o.saat, 7u);
+    EXPECT_EQ(o.neu, 100u);
+    EXPECT_EQ(o.ab, 5u);
+    EXPECT_EQ(o.fensterW, 10u);
+    EXPECT_EQ(o.fensterP, 1000u);
+    EXPECT_EQ(zeit(o.text()).text(), o.text());
+    o = zeit("kurz,sn=latch,gleichlauf=2");
+    EXPECT_TRUE(o.snLatch);
+    EXPECT_EQ(o.gleichlauf, 2);
+    EXPECT_EQ(zeit(o.text()).text(), o.text());
+    std::string f;
+    for (const char* s : {"lang,gleichlauf=x", "lang,sn=t1", "", "mittel", "lang,saat=", "lang,saat=x", "kurz,fenster=10", "kurz,fenster=20/10", "lang,foo=1"}) {
+        f.clear();
+        EXPECT_FALSE(Zeitoption::lies(s, o, f)) << s;
+        EXPECT_FALSE(f.empty()) << s;
+    }
+}
+
+/**
+ * @test EmNetzZeitlauf/Geschwindigkeit
+ * @brief Nur zur Kenntnis: Zyklen je Sekunde mit und ohne Zeiten.
+ */
+TEST(EmNetzZeitlauf, Geschwindigkeit) {
+    for (const bool mit : {false, true}) {
+        Adapter a;
+        if (mit) a.stelleZeit(zeit("lang,sn=latch"));
+        a.netzEin();
+        pio8(a);
+        const auto messe = [&](const char* was, int n, auto f) {
+            const auto t = std::chrono::steady_clock::now();
+            for (int i = 0; i < n; ++i) f(i);
+            const double s = std::chrono::duration<double>(std::chrono::steady_clock::now() - t).count();
+            std::printf("  %s %s: %.0f Zyklen/s\n", mit ? "mit Zeiten " : "ohne Zeiten", was, n / s);
+        };
+        messe("U880 Speicher", 20000, [&](int i) { a.u880(false, i & 1, uint16_t(0x4000 + (i >> 1 & 0xFF)), uint8_t(i)); });
+        pio16(a);
+        const auto daten = static_cast<Z8kStatus>(8);
+        messe("U8001 Speicher", 20000, [&](int i) { a.z8k(zyklus(daten, 0, 0x1000 + (i & 0x1FE)), !(i & 1), uint16_t(i * 77)); });
+    }
+}

@@ -440,6 +440,9 @@ void Sram::pruefe() {
         for (int k = 0; k < 8; ++k)
             if (dw_ >= 0 && alterVorher(dq + k) < static_cast<uint64_t>(dw_))
                 melde(dq + k, Pruefart::DatenSetz, dw_, alterVorher(dq + k));
+            // Daten im Schreibimpuls weggenommen: auch wenn das laenger als tDW her ist, stehen sie am Ende nicht
+            else if (dw_ >= 0 && vorher(dq + k) == Pegel::U && alterVorher(dq + k) < jetzt() - beginn_)
+                melde(dq + k, Pruefart::DatenSetz, dw_, 0);
         ende_ = jetzt();
     }
     if (!ist)
@@ -560,6 +563,11 @@ Oszillator::Oszillator(Netzwerk& n, std::string name, std::vector<int> netze) : 
     ausgang(0, "OUT");
 }
 
+namespace {
+/// ATA-3 t6: die Platte haelt die Daten nach /IORD mindestens 5 ns (steht noch nicht in laufzeiten.json)
+constexpr uint64_t kAtaHalten = 50;
+}  // namespace
+
 IdeAttrappe::IdeAttrappe(Netzwerk& n, std::string name, std::vector<int> netze) : Baustein(n, std::move(name), std::move(netze)) {
     for (int i = 0; i < 23; ++i) eingang(i);
     for (int k = 0; k < 16; ++k) ausgang(7 + k, nr("D", k));
@@ -640,7 +648,8 @@ void IdeAttrappe::auswerten() {
         const bool treffer = ok && cs == cs_ && reg == regnr_;
         const int breite = treffer && cs == 0 && reg == 0 ? 16 : 8;     // D8..D15 treibt die Platte nur am Datenregister
         for (int k = 0; k < 16; ++k) {
-            if (!aktiv || (ok && k >= breite)) loslassen(d0 + k);
+            if (!aktiv) loslassenNach(d0 + k, kAtaHalten);
+            else if (ok && k >= breite) loslassen(d0 + k);
             else setze(d0 + k, treffer ? emnetz::pegel(antwort_ >> k & 1) : Pegel::U);
         }
         return;
@@ -659,7 +668,7 @@ void IdeAttrappe::auswerten() {
     const uint16_t u = liest ? unbekannt_[{cs, reg}] : 0;
     for (int k = 0; k < 16; ++k) {
         if (liest) setze(d0 + k, (u >> k & 1) ? Pegel::U : emnetz::pegel(w >> k & 1));
-        else loslassen(d0 + k);
+        else loslassenNach(d0 + k, kAtaHalten);
     }
 }
 

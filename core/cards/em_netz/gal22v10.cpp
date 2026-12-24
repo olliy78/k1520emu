@@ -117,7 +117,9 @@ void Gal22V10::wege(std::vector<Weg>& w) const {
             if (prog_.mitReset) pins(prog_.reset.ein1 | prog_.reset.ein0, [&](int e) { w.push_back({aus, e, "pd"}); });
         } else {
             pins(ein, [&](int e) { w.push_back({aus, e, "pd"}); });
-            if (reg || a.oe.reg1 || a.oe.reg0) w.push_back({aus, 0, "co", false, 0, 0});   // aus dem Flipflop zurueck
+            // aus dem Flipflop zurueck: Takt bis Flipflop (hoechstens co) UND noch einmal durch die Matrix (pd).  Nur "co"
+            // liesse solche Ausgaenge vor dem registrierten Pin desselben GAL wechseln (LH/SAB1/NIORD).
+            if (reg || a.oe.reg1 || a.oe.reg0) w.push_back({aus, 0, "co", false, 0, 0, false, "pd"});
         }
     }
 }

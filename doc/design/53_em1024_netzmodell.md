@@ -1,6 +1,6 @@
 # Entwurf 53: Netzmodell der EM1024/MMU — die Platine Baustein für Baustein im Emulator
 
-Stand 2026-12-23, **N0 bis N5 umgesetzt** (Ergebnisse in 8.1 bis 8.5), N6 offen.  Baut auf `42_em1024.md` (EM1024) und `52_em1024_mapper.md` (Mapper) auf.
+Stand 2026-12-24, **N0 bis N6 umgesetzt** (Ergebnisse in 8.1 bis 8.6).  **N6 fand einen Schaltungsfehler: SN ohne Latch (8.6), Reparatur offen.**  Baut auf `42_em1024.md` (EM1024) und `52_em1024_mapper.md` (Mapper) auf.
 Schaltung: Projekt mutos8k, `em1024mmu/` (Netzliste `schaltung/em1024mmu.net`, GAL-Quellen `gal/*.pld`).
 
 ## 1. Ziel
@@ -249,6 +249,42 @@ Netzmodell aus der geänderten `segsel.pld` neu erzeugt (einziger Unterschied: z
 und neuer `EM` werden die neuen Fälle rot.
 Die Prüfprogramme `em_netz_schatten_{adr,abl,abl1024}` ebenfalls ohne Abweichung (am EM256 endet `abl` wie in N4 am gespiegelten Segment).
 Der MUTOS-Boot mit Schatten (`schattenboot.py`) wurde mit dem neuen Netzmodell nicht wiederholt, ebenso die GIDE-Laeufe aus 8.4.
+
+### 8.6 Ergebnisse N6 (2026-12-24)
+
+**Die gezeichnete Platine besteht N6 nicht.**  Das Ziel "Einzelzyklen und ein Bootabschnitt ohne Verletzung" ist nur mit dem nachgebildeten SN-Latch (`sn=latch`, ein Vorschlag, nicht der Stand der Platine) erreicht.
+
+**Bedienung:** `--em-schatten=lang|kurz|ecken|zufall[,saat=N][,neu=N][,ab=N][,fenster=W/P][,osz][,sn=latch][,gleichlauf=NS]` (`boot_trace`, `k1520dbg`); dieselbe Syntax in `EM_NETZ_ZEIT` für die Tests.
+`fenster=W/P`: von je P Zyklen laufen W mit Zeiten.  Buszyklen in `adapter_zeit.cpp`, Tests in `test_em_netz_zeitlauf.cpp`.
+
+**Befunde** (*gemessen* im Modell; Grenzen aus den Datenblättern):
+
+| Nr. | Befund | Größe | Bewertung |
+|---|---|---|---|
+| 1 | SN0..SN3, SN6 gehen ohne Latch vom U8001 in U501 und bestimmen MA12..MA19 | SN gilt nur bis 20 ns nach der steigenden Flanke von **T2** (Nr. 7; Handbuch S. 80, 95, am Scan geprüft); `/DS` beim Schreiben fällt später | **Schaltungsfehler** |
+| 2 | Tabellenfenster: `/NE245M`, `/NE245P` und `/NWEMAP`, `/NWEPRO` enden mit derselben Flanke von `/DS` | Daten vor dem Schreibende bis -7,0 ns | formal verletzt; *vermutet:* die Leitungskapazität hält den Wert |
+| 3 | IDE schreiben: `/NG1` endet eine GAL-Laufzeit nach `/IOWR`, die Daten verschwinden vor ATA t4 = 30 ns | bis -28,7 ns | formal verletzt |
+| 4 | U603, Haltezeit 5 ns beim oberen Byte | bis -3,2 ns | nur, wenn die Ausgänge **eines** GAL unabhängig streuen |
+| 5 | `SAB1` schaltet die IDE-Schreibdaten vor dem Ende von `/IOWR` um (ATA t3) | bis -57,5 ns | wie 4 |
+
+Mit `gleichlauf=2` (*Annahme:* ein Tempo je Chip, 2 ns Streuung) verschwinden 4 und 5, 2 und 3 bleiben.  Das Datenblatt sichert den Gleichlauf nicht zu.
+Kein Befund ist unterdrückt: Tests verlangen die genaue Menge der Verletzungen.  Als `erwartet` geführt wird nur Set-up/Hold des ungenutzten A-Registers von U602 beim Lesen.
+
+**Mit `sn=latch`** (74HCT573, `LE` = `AS`, Zeiten aus der Tabelle): kleinste Haltereserve des Latches 9,4 ns (200 Würfe `ecken`), Setzzeit mindestens 179,7 ns.
+MUTOS auf EM1024 mit Mapper bis zur Shell und `ls -l /`, je einmal `lang` und `zufall` mit `fenster=2000/200000`: 94,4 Mio. Zyklen, davon **946 000 (1 %) mit Zeiten**, 0 Verletzungen, 0 Abweichungen.
+
+**Gegenprobe zu `laufzeit.py`** (`mutos8k: tools/em1024/reserven.py`): 17 Prüfungen verglichen (`Z-WAIT` nicht abgetastet), gemessene Reserve nie kleiner als die statische, mit sechs erklärten Ausnahmen:
+fünfmal 1,3 bis 3 ns (zwei Grenzen der Busnorm widersprechen sich um 3 ns), einmal `K-IO-RDY` 18,3 ns (OUT-Zyklus, den `laufzeit.py` nicht prüft).
+**Fehlersonde** (`--sonde`): acht verlangsamte Bausteingruppen werden alle gemeldet, immer erst später als von der statischen Rechnung.  Der Zeitlauf ersetzt sie nicht.
+Umgekehrt fehlte Befund 1 dort: `laufzeit.py` prüft nur, ob SN rechtzeitig kommt, nicht, wie lange es steht.
+
+**Offen:**
+
+* Überlappungen auf MA* (U306..U308 gegen U407/U408) bis 42 ns und mögliche Spitzen an `NCEH`, `NCEL` (U301) sind gezählt, aber nicht untersucht.
+* **CP/A-Boot, auch ohne Zeiten und schon vor N6:** ab Zyklus 5298963 weichen `/INT` und `/IEO` dauerhaft ab.  CP/A schaltet den Interrupt von PIO B mit überwachten *Ausgangs*bits ein;
+  `Z80PIO` übergeht diese, das Netzmodell nimmt einen veralteten Eingangswert.  Welches Verhalten die echte U855 zeigt, ist nicht nachgelesen; nichts geändert.
+* Die ATA-Haltezeit t6 (5 ns) steht als Konstante in `bausteine.cpp`, nicht in `laufzeiten.json`.
+* Tempo: mit Zeiten etwa 13 000 bis 15 000 U880- und 9 000 bis 10 000 U8001-Zyklen je Sekunde, ohne etwa das Vier- bis Fünffache.
 
 ## 9. Fehlerprobe
 

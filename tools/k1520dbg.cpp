@@ -229,6 +229,7 @@ int main(int argc, char** argv){
     bool skip_selftest = false;   // --skip-selftest: K8915 ohne ROM-Selbsttest (wie ein Warmstart)
     const char* em_opt = nullptr; // --em none|em064|em256: A5120.16 mit Erweiterungsmodul
     bool em_schatten = false;
+    const char* em_schatten_zeit = nullptr;   // --em-schatten=lang|...
     const char* em_zufall_opt = nullptr; // --em-zufall SAAT: Einschaltzustand des EM zufaellig
     const char* ausf_opt = nullptr; // --ausfuehrung neu|alt|kmbg: A5120-Ausfuehrung (Entwurf 30, AP A6)
     const char* lw_opt = nullptr;   // --laufwerke P0,P1,…: Laufwerksprofile ab A: (A5120)
@@ -283,6 +284,7 @@ int main(int argc, char** argv){
         else if (!strcmp(argv[i],"--console")) start_console=true;
         else if (!strcmp(argv[i],"--em") && i+1<argc) em_opt=argv[++i];
         else if (!strcmp(argv[i],"--em-schatten")) em_schatten=true;
+        else if (!strncmp(argv[i],"--em-schatten=",14)) em_schatten=true, em_schatten_zeit=argv[i]+14;
         else if (!strcmp(argv[i],"--em-zufall") && i+1<argc) em_zufall_opt=argv[++i];
         else if (!strcmp(argv[i],"--ausfuehrung") && i+1<argc) ausf_opt=argv[++i];
         else if (!strcmp(argv[i],"--laufwerke") && i+1<argc) lw_opt=argv[++i];
@@ -479,7 +481,7 @@ int main(int argc, char** argv){
           if (!ptape_out.empty() && !m.base().k6022()->stanzerBinden(ptape_out, K6022::Format::Roh, err)){ fprintf(stderr,"--ptape-out: %s\n",err.c_str()); return 2; } } }
     if (em_schatten){
         auto* a5 = dynamic_cast<A5120Machine*>(&m.base());
-        if (!emschatten::haenge(a5 ? a5->em() : nullptr, schatten, m.base().gide())) return 2;
+        if (!emschatten::haenge(a5 ? a5->em() : nullptr, schatten, m.base().gide(), em_schatten_zeit)) return 2;
     }
     m.powerOn();
     dbgm::WavWaechter wav_waechter(m.base(), sound_opt);   // --wav: stoppt beim Programmende

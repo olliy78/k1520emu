@@ -11,12 +11,13 @@ const int kSN[7] = {26, 25, 37, 24, 42, 46, 47};
 const int kST[4] = {23, 22, 21, 20};
 }  // namespace
 
-Adapter::Adapter() { netzEin(); }
-
 void Adapter::netzEin() {
+    zeitWeg();                                     // Hochlaufen und Ruhe wie ohne Zeiten
     p_ = std::make_unique<Platine>();
     em1024::baue(*p_, {});
     Platine& p = *p_;
+    latch_ = opt_.snLatch;
+    if (latch_) baueSnLatch();
     for (int i = 0; i < 8; ++i) s_.d[i] = p.treiber("X1", kD[i]);
     for (int i = 0; i < 16; ++i)
         s_.a[i] = p.treiber("X1", std::string(i % 2 ? "C" : "A") + std::to_string(i < 8 ? 19 - i / 2 : 18 - i / 2));
@@ -24,7 +25,11 @@ void Adapter::netzEin() {
     s_.iorq = p.treiber("X1", "C24"); s_.m1 = p.treiber("X1", "A26"); s_.reset = p.treiber("X1", "A20");
     s_.iei = p.treiber("X1", "C10");
     for (int i = 0; i < 16; ++i) s_.ad[i] = p.treiber("U401", std::to_string(kAD[i]));
-    for (int i = 0; i < 7; ++i) s_.sn[i] = p.treiber("U401", std::to_string(kSN[i]));
+    for (int i = 0; i < 7; ++i) {
+        const int q = !latch_ ? -1 : i < 4 ? i : i == 6 ? 4 : -1;
+        s_.sn[i] = q < 0 ? p.treiber("U401", std::to_string(kSN[i]))
+                         : p.netz.neuerTreiber(sn_d_[q], "U401.SN" + std::to_string(i));
+    }
     for (int i = 0; i < 4; ++i) s_.st[i] = p.treiber("U401", std::to_string(kST[i]));
     s_.as = p.treiber("U401", "34"); s_.ds = p.treiber("U401", "19"); s_.zmreq = p.treiber("U401", "18");
     s_.rw = p.treiber("U401", "30"); s_.ns = p.treiber("U401", "31"); s_.bw = p.treiber("U401", "32");
@@ -45,11 +50,32 @@ void Adapter::netzEin() {
     setze(s_.iei, false);                          // /IEI: PIO freigegeben
     cpuRuhe();
     ruhe();
+    if (latch_) {                                  // wie die CPU im Hochlauf: ein /AS-Impuls fuellt den Latch
+        setze(s_.as, false); ruhe();
+        setze(s_.as, true); ruhe();
+    }
     reset();
     takte(1);
+    if (opt_.an) {
+        zeitAn();
+        const bool p = pruefen_;
+        pruefungen(false);                         // waehrend /RESET nicht pruefen
+        reset();
+        nachlauf();
+        pruefungen(p);
+    }
 }
 
 void Adapter::reset() {
+    if (z_) {
+        const uint64_t t = jetzt() + 100, tc = 4070;
+        um(s_.reset, 0, t);
+        um(s_.reset, 1, t + 3 * tc);
+        um(s_.m1, 0, t + 4 * tc);                  // /M1 allein setzt die PIO zurueck
+        um(s_.m1, 1, t + 5 * tc);
+        p_->netz.laufe(t + 6 * tc);
+        return;
+    }
     setze(s_.reset, false); ruhe();
     setze(s_.reset, true); ruhe();
     setze(s_.m1, false); ruhe();                   // /M1 allein setzt die PIO zurueck
@@ -68,6 +94,11 @@ Wert Adapter::lies(const int* netze, int n) const {
 }
 
 Abtastung Adapter::u880(bool ea, bool schreiben, uint16_t adr, uint8_t data) {
+    if (z_) {
+        Ablauf a = planeU880(jetzt() + 1, ea, schreiben, adr, data);
+        fahre({&a});
+        return *a.ergebnis;
+    }
     for (int i = 0; i < 16; ++i) setze(s_.a[i], adr >> i & 1);
     ruhe();
     if (schreiben) {
@@ -89,6 +120,11 @@ Abtastung Adapter::u880(bool ea, bool schreiben, uint16_t adr, uint8_t data) {
 }
 
 void Adapter::m1() {
+    if (z_) {
+        Ablauf a = planeHolen(jetzt() + 1, -1);
+        fahre({&a});
+        return;
+    }
     // Mit /RD: /M1 allein hiesse Ruecksetzen der PIO.  Der Datenbus bleibt frei (Befehlsbyte unbekannt).
     setze(s_.m1, false); ruhe();
     setze(s_.rd, false); ruhe();
@@ -97,6 +133,13 @@ void Adapter::m1() {
 }
 
 void Adapter::reti() {
+    if (z_) {
+        for (const int b : {0xED, 0x4D}) {
+            Ablauf a = planeHolen(jetzt() + 1, b);
+            fahre({&a});
+        }
+        return;
+    }
     for (const uint8_t b : {0xED, 0x4D}) {
         setze(s_.m1, false); ruhe();
         for (int i = 0; i < 8; ++i) setze(s_.d[i], b >> i & 1);
@@ -108,6 +151,11 @@ void Adapter::reti() {
 }
 
 Wert Adapter::quittung() {
+    if (z_) {
+        Ablauf a = planeQuittung(jetzt() + 1);
+        fahre({&a});
+        return a.ergebnis->wert;
+    }
     setze(s_.m1, false); ruhe();
     setze(s_.iorq, false); ruhe();
     const Wert w = lies(s_.dnetz, 8);
@@ -117,11 +165,18 @@ Wert Adapter::quittung() {
 }
 
 void Adapter::iei(bool iei) {
+    if (z_ && pegelVon(p_->netzVon("X1", "C10")) == emnetz::pegel(!iei)) return;   // nachlauf() braeche den Anschluss
     setze(s_.iei, !iei);
     ruhe();
 }
 
 void Adapter::takte(int n) {
+    if (z_) {
+        const uint64_t bis = jetzt() + uint64_t(n) * 2500;
+        planeOsz(bis);
+        p_->netz.laufe(bis);
+        return;
+    }
     for (int t = 0; t < n; ++t)
         for (int i = 0; i < 4; ++i) {
             setze(s_.osz, true); ruhe();
@@ -150,14 +205,24 @@ void Adapter::cpuRuhe() {
 void Adapter::cpuPins(bool mo, bool busack, bool normal) {
     // µ0 am Pin ist aktiv L
     if (!mo == mo_ && busack == busack_ && normal == normal_) return;
+    const bool nurNs = !mo == mo_ && busack == busack_;
     mo_ = !mo;
     busack_ = busack;
     normal_ = normal;
+    if (z_ && nurNs) {                             // die uebrigen Ausgaenge bleiben, wie sie sind
+        if (!busack_) setze(s_.ns, normal_);
+        return;
+    }
     cpuRuhe();
     ruhe();
 }
 
-Abtastung Adapter::z8k(const Z8kBusCycle& c, bool schreiben, uint16_t wert) {
+Abtastung Adapter::z8k(const Z8kBusCycle& c, bool schreiben, uint16_t wert, const Z8kBusCycle* naechster) {
+    if (z_) {
+        Ablauf a = planeZ8k(jetzt() + 1, c, schreiben, wert, naechster);
+        fahre({&a});
+        return *a.ergebnis;
+    }
     const int status = static_cast<int>(c.st);
     for (int i = 0; i < 4; ++i) setze(s_.st[i], status >> i & 1);
     for (int i = 0; i < 7; ++i) setze(s_.sn[i], c.seg >> i & 1);

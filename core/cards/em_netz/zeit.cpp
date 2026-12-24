@@ -86,6 +86,16 @@ void Baustein::setzeFenster(int pin, Pegel p) {
     netz_.plane(t, p, Staerke::Stark, p == Pegel::U ? frueh : std::max(frueh, spaet));
 }
 
+void Baustein::loslassenNach(int pin, uint64_t t) {
+    if (!netz_.mitZeiten_) { loslassen(pin); return; }
+    netz_.treibeUm(treiber_[static_cast<size_t>(pin)], Pegel::U, Staerke::Keine, netz_.zeit_ + t);
+}
+
+uint32_t Baustein::grenzwert(const char* name) const {
+    const Zeitwert* w = gruppe_ ? wertVon(*gruppe_, name) : nullptr;
+    return w ? w->max : 0;
+}
+
 bool Baustein::speistTakt(int pin) const { return netz_.speistTakt(netzVon(pin)); }
 void Baustein::meldeSpitze(int pin) { netz_.meldeSpitze(*this, pin); }
 
@@ -138,8 +148,12 @@ void Netzwerk::setzeZeiten(const Zeittabelle& tab, Betriebsart art, uint64_t sta
                 if (l.pf > lastPf) zuschlag = (l.pf - lastPf) * tab.nsJePf / 10;
                 zuschlag += l.weg;
             }
+            const Zeitwert* p = w.plus ? wertVon(*b.gruppe_, w.plus) : nullptr;
+            if (w.plus && !p)
+                throw std::runtime_error("Zeittabelle: " + b.name() + " (" + b.gruppe_->name + "): Wert \"" + w.plus + "\" fehlt");
             b.boegen_.push_back({b.netzVon(w.ein), w.wennPin < 0 ? -1 : b.netzVon(w.wennPin), w.nichtBei ? Pegel::H : Pegel::L,
-                                 w.abschalten, w.name, w.minNull ? 0 : z->min, z->max + zuschlag, {0, 0}});
+                                 w.abschalten, w.name, w.minNull ? 0 : z->min + (p ? p->min : 0),
+                                 z->max + (p ? p->max : 0) + zuschlag, {0, 0}});
             ++b.ab_[static_cast<size_t>(w.aus) + 1];
         }
         for (size_t i = 1; i < b.ab_.size(); ++i) b.ab_[i] += b.ab_[i - 1];
@@ -151,6 +165,15 @@ void Netzwerk::setzeZeiten(const Zeittabelle& tab, Betriebsart art, uint64_t sta
     waehle();
     for (auto& b : bausteine_)
         if (b->gruppe_) b->holeGrenzen();
+}
+
+void Netzwerk::verlasseZeiten() {
+    if (!mitZeiten_) return;
+    beruhige(1000000);
+    mitZeiten_ = false;
+    for (auto& w : warte_) w.clear();
+    schlange_.clear();
+    for (Netz& n : netze_) n.konfliktSeit = 0;
 }
 
 void Netzwerk::wuerfle(uint64_t startzahl) {
@@ -174,6 +197,13 @@ void Netzwerk::waehle() {
                              : art_ == Betriebsart::Kurz  ? lo
                              : art_ == Betriebsart::Ecken ? (z & 1 ? hi : lo)
                                                           : lo + static_cast<uint32_t>(z % (hi - lo + 1u));
+                    if (gleichlauf_ >= 0 && (art_ == Betriebsart::Ecken || art_ == Betriebsart::Zufall)) {
+                        // Ein Tempo je Chip (0..1000 zwischen kleinster und groesster Zeit), dazu die Streuung je Weg
+                        const uint64_t tempo = art_ == Betriebsart::Ecken ? (mische(teil) & 1) * 1000 : mische(teil) % 1001;
+                        const int64_t streu = static_cast<int64_t>(z % (static_cast<uint64_t>(gleichlauf_) + 1)) - gleichlauf_ / 2;
+                        const int64_t v = static_cast<int64_t>(lo + (hi - lo) * tempo / 1000) + streu;
+                        g.d[r] = static_cast<uint32_t>(std::clamp<int64_t>(v, lo, hi));
+                    }
                 }
             }
     }
@@ -182,6 +212,10 @@ void Netzwerk::waehle() {
 // ─── Befunde ─────────────────────────────────────────────────────────────────
 void Netzwerk::melde(const Baustein& b, int pin, Pruefart art, uint32_t soll, uint32_t ist) {
     if (!pruefen_) return;
+    if (ausnahme_ && ausnahme_(b.name(), b.pinName(pin), art)) {
+        ++erwartet_[b.name() + " " + b.pinName(pin) + " " + text(art)];
+        return;
+    }
     ++verstoesseZahl_;
     Verstossort& o = verstoesse_[{&b, pin, art}];
     if (!o.anzahl++) {
@@ -250,9 +284,36 @@ std::vector<Spitze> Netzwerk::spitzen() const {
     return aus;
 }
 
+uint64_t Netzwerk::kommtNoch(int start) const {
+    uint64_t spaetestens = 0;
+    std::vector<int> offen{netz(start)}, gesehen{netz(start)};
+    for (size_t i = 0; i < offen.size() && i < 64; ++i)
+        for (int id : netze_[static_cast<size_t>(offen[i])].treiber) {
+            const Treiber& t = treiber_[static_cast<size_t>(id)];
+            if (static_cast<size_t>(id) < warte_.size())
+                for (const Aenderung& a : warte_[static_cast<size_t>(id)])
+                    if (a.wert != Pegel::U) spaetestens = std::max(spaetestens, a.zeit);
+            if (!t.baustein || t.staerke != Staerke::Stark || t.wert != Pegel::U) continue;
+            const Baustein& b = *t.baustein;
+            if (b.ab_.empty()) continue;
+            // nur die unbestimmten Eingaenge, die laut Zeittabelle auf DIESEN Ausgang wirken: sonst holt ein anderer
+            // Ausgang desselben GAL seine Eingaenge mit herein (SEGTQ wechselt mit jedem Takt)
+            for (uint32_t i2 = b.ab_[static_cast<size_t>(t.pin)]; i2 < b.ab_[static_cast<size_t>(t.pin) + 1]; ++i2) {
+                const int m = b.boegen_[i2].netz;
+                if (m < 0 || netze_[static_cast<size_t>(m)].wert != Pegel::U ||
+                    std::find(gesehen.begin(), gesehen.end(), m) != gesehen.end())
+                    continue;
+                gesehen.push_back(m);
+                offen.push_back(m);
+            }
+        }
+    return spaetestens;
+}
+
 void Netzwerk::loescheBefunde() {
     verstoesse_.clear();
     verstoesseZahl_ = 0;
+    erwartet_.clear();
     spitzen_.clear();
     for (auto& [i, k] : ueberlappt_) k.laengste = {};
 }

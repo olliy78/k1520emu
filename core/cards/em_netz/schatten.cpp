@@ -27,6 +27,22 @@ std::string Befunde::bericht() const {
     for (const auto& [ort, n] : unbestimmt)
         s << "  unbestimmt " << ort << ": " << n << " (erstes: " << erstesUnbestimmt.at(ort) << ")\n";
     for (const auto& m : meldungen) s << m << "\n";
+    if (!zeit.empty()) {
+        s << "  Zeiten " << zeit << ": " << zeitzyklen << " Zyklen mit Zeiten, " << verstoesse.size() << " Orte mit Verletzung\n";
+        const auto ns = [](int64_t t) {
+            char b[24];
+            std::snprintf(b, sizeof b, "%.1f ns", double(t) / TICKS_JE_NS);
+            return std::string(b);
+        };
+        for (const auto& [ort, v] : verstoesse)
+            s << "  VERLETZT " << ort << ": " << v.anzahl << "x, schlimmste " << ns(v.schlimmste) << "; erster (Zyklus " << v.zyklus
+              << "): " << v.erster << "\n";
+        for (const auto& [ort, anzahl] : erwartet) s << "  erwartet " << ort << ": " << anzahl << "x\n";
+        for (const auto& [netz, u] : ueberlappungen)
+            s << "  Ueberlappung " << netz << ": " << u.anzahl << "x, laengste " << ns(int64_t(u.dauer)) << " bei" << u.treiber << "\n";
+        for (const auto& [ort, n] : spitzen) s << "  Spitze moeglich " << ort << ": " << n << "\n";
+        for (const auto& [name, r] : reserven) s << "  Reserve " << name << ": " << ns(r.wert) << " (" << r.anzahl << " Messungen)\n";
+    }
     return s.str();
 }
 
@@ -35,7 +51,74 @@ bool Schatten::passt(const EM& em) {
            em.config().lesart == EM::A22Lesart::ZyklusAdresse && em.config().a53_vorlast == 11;   // Vorlast fest im GAL MODE
 }
 
-Schatten::Schatten(EM& em) : em_(em) { em.setSpiegel(this); }
+Schatten::Schatten(EM& em, const Zeitoption& zeit) : em_(em), zeit_(zeit) {
+    if (zeit_.snLatch) {                       // die Platine mit dem vorgeschlagenen Latch bauen, noch ohne Zeiten
+        Zeitoption aus = zeit_;
+        aus.an = false;
+        a_.stelleZeit(aus);
+    }
+    em.setSpiegel(this);
+}
+
+// --- Zeiten ------------------------------------------------------------------
+
+bool Schatten::zeitFaellig() const {
+    if (!zeit_.an || b_.zyklen < zeit_.ab) return false;
+    return !zeit_.fensterP || (b_.zyklen - zeit_.ab) % zeit_.fensterP < zeit_.fensterW;
+}
+
+void Schatten::schalte() {
+    if (!zeit_.an) return;
+    const bool soll = zeitFaellig();
+    if (soll != a_.mitZeiten()) {
+        flush();
+        if (!soll) sammle();
+        Zeitoption o = zeit_;
+        o.an = soll;
+        o.saat = zeit_.saat + wuerfe_;
+        a_.stelleZeit(o);
+        konflikte_ = a_.platine().netz.anzahlKonflikte();
+        seitWurf_ = 0;
+    } else if (soll && zeit_.neu && seitWurf_ >= zeit_.neu) {
+        flush();
+        a_.wuerfle(zeit_.saat + ++wuerfe_);
+        seitWurf_ = 0;
+    }
+}
+
+void Schatten::sammle() {
+    if (!zeit_.an) return;
+    Netzwerk& n = a_.platine().netz;
+    const auto dazu = [this](std::map<std::string, Zeitverstoss>& m, const std::string& ort, uint64_t anzahl, int64_t reserve,
+                             const std::string& erster) {
+        Zeitverstoss& v = m[ort];
+        if (!v.anzahl) v.erster = erster, v.zyklus = b_.zyklen, v.schlimmste = reserve;
+        v.anzahl += anzahl;
+        v.schlimmste = std::min(v.schlimmste, reserve);
+    };
+    for (const auto& o : n.verstoesse()) {
+        const Verstoss& e = o.erster;
+        const std::string ort = e.teil + " " + e.pin + " " + text(e.art);
+        const std::string was = "Netz " + e.netz + ", Soll " + std::to_string(e.soll / TICKS_JE_NS) + " ns, t=" + std::to_string(e.zeit);
+        dazu(b_.verstoesse, ort, o.anzahl, int64_t(o.kleinstes) - int64_t(e.soll), was);
+    }
+    for (const auto& [name, v] : a_.randverstoesse()) dazu(b_.verstoesse, "Rand " + name, v.anzahl, v.schlimmste, v.erster);
+    for (const auto& [ort, anzahl] : n.erwartet()) b_.erwartet[ort] += anzahl;
+    for (const auto& u : n.ueberlappungen()) {
+        Ueberlappung& m = b_.ueberlappungen[u.netz];
+        const uint64_t anzahl = m.anzahl + u.anzahl;
+        if (u.dauer > m.dauer) m = u;
+        m.anzahl = anzahl;
+    }
+    for (const auto& s : n.spitzen()) b_.spitzen[s.teil + " " + s.pin + " " + s.netz] += s.anzahl;
+    for (const auto& [name, r] : a_.reserven()) {
+        Reserve& m = b_.reserven[name];
+        if (!m.anzahl || r.wert < m.wert) m.wert = r.wert, m.zeit = r.zeit;
+        m.anzahl += r.anzahl;
+    }
+    n.loescheBefunde();
+    a_.loescheRandbefunde();
+}
 
 // ─── Speicher ────────────────────────────────────────────────────────────────
 
@@ -145,6 +228,8 @@ void Schatten::tabellen(F f) {
 
 void Schatten::pruefeSpeicher() {
     if (!laeuft_) return;
+    flush();
+    a_.nachlauf();
     const char* const* v = kHauptD;
     for (int chip = 0; chip < 2; ++chip) {
         const Ram r = ram(chip ? "U303" : "U302", kHaupt), d = ram(chip ? "U303" : "U302", v);
@@ -211,23 +296,33 @@ void Schatten::vergleiche(const char* ort, uint16_t em, const Wert& netz, uint16
     }
 }
 
-void Schatten::angleichen() {
+void Schatten::angleichen(bool reset16) {
     // /RESET16 erreicht den U8001 erst ueber das Flipflop U404 im CPU-Takt.
-    if (reset16_ != em_.reset16()) a_.takte(3);
-    reset16_ = em_.reset16();
+    if (reset16_ != reset16) a_.takte(3);
+    reset16_ = reset16;
 }
 
-void Schatten::pegelVergleich() {
-    a_.iei(em_.pio().debugState().iei);          // die Kette stellt IEI auch ohne Meldung (Ruecksetzen)
-    angleichen();
+Schatten::Soll Schatten::soll() const {
+    Soll s;
+    s.iei = em_.pio().debugState().iei;
+    s.reset16 = em_.reset16();
+    const bool low[] = {em_.pio().hasInterrupt(), em_.getIEO(), em_.viPending(), em_.nviLine(), em_.segtPending(),
+                        em_.reset16(), em_.stop16(), em_.busRq16(), em_.trq8()};
+    static_assert(sizeof low == sizeof s.low);
+    std::memcpy(s.low, low, sizeof low);
+    return s;
+}
+
+void Schatten::pegelVergleich(const Soll& sl) {
+    a_.iei(sl.iei);          // die Kette stellt IEI auch ohne Meldung (Ruecksetzen)
+    angleichen(sl.reset16);
     // Laeuft nach jedem Zyklus: Pins nur einmal nachschlagen, danach gelten die Netznummern.
     static constexpr struct { const char *name, *ref, *pin; } kPegel[] = {
         {"/INT", "X1", "C23"}, {"/IEO", "X1", "A10"},      // am Bus negiert
         {"/VI", "U401", "12"}, {"/NVI", "U401", "13"}, {"/SEGT", "U401", "14"}, {"/RESET16", "U401", "16"},
         {"/STOP", "U401", "7"}, {"/BUSREQ", "U401", "27"}, {"/MI", "U401", "8"}};
-    const bool low[] = {em_.pio().hasInterrupt(), em_.getIEO(), em_.viPending(), em_.nviLine(), em_.segtPending(),
-                        em_.reset16(), em_.stop16(), em_.busRq16(), em_.trq8()};
-    static_assert(std::size(kPegel) == std::size(low));
+    static_assert(std::size(kPegel) == std::size(decltype(sl.low){}));
+    const bool* const low = sl.low;
     if (pegelnetz_.empty())
         for (const auto& p : kPegel) pegelnetz_.push_back(a_.netz(p.ref, p.pin));
     for (size_t i = 0; i < std::size(kPegel); ++i) {
@@ -240,10 +335,13 @@ void Schatten::pegelVergleich() {
 
 void Schatten::nach(const char* art, uint32_t adr, uint16_t wert, uint8_t st) {
     ++b_.zyklen;
+    if (a_.mitZeiten()) ++b_.zeitzyklen, ++seitWurf_;
     spur_[spurn_++ % spur_.size()] = {art, adr, wert, st};
     if (a_.schwingt()) b_.schwingt = true;
     const int k = a_.platine().netz.anzahlKonflikte();
-    if (k != konflikte_) {
+    // Mit Zeiten ist eine gerade laufende Uebergabe kein Konflikt: sie steht mit ihrer Dauer unter den Ueberlappungen.
+    if (a_.mitZeiten()) konflikte_ = k;
+    else if (k != konflikte_) {
         if (k > konflikte_) {
             b_.konflikte += uint64_t(k - konflikte_);
             if (b_.meldungen.size() < kMeldungen)
@@ -256,7 +354,17 @@ void Schatten::nach(const char* art, uint32_t adr, uint16_t wert, uint8_t st) {
 // ─── Zyklen ──────────────────────────────────────────────────────────────────
 
 void Schatten::netzEin() {
+    haelt_ = false;
     b_ = {};
+    if (zeit_.an) b_.zeit = zeit_.text();
+    seitWurf_ = wuerfe_ = 0;
+    mo_ = busack_ = false;
+    Zeitoption o = zeit_;
+    o.an = zeitFaellig();
+    Zeitoption aus = zeit_;                       // ohne Zeiten, aber mit sn=latch
+    aus.an = false;
+    a_.stelleZeit(aus);                           // die alte Platine verfaellt
+    if (o.an) a_.stelleZeit(o);                   // netzEin() faehrt ohne Zeiten hoch und schaltet dann um
     a_.netzEin();
     lhNachReset_ = true;                          // beim Hochlaufen sieht das GAL Taktflanken mit beliebiger Adresse
     lhnetz_ = a_.netz("U601", "19");
@@ -273,6 +381,8 @@ void Schatten::netzEin() {
 
 void Schatten::reset() {
     if (!laeuft_) return;
+    flush();
+    schalte();
     a_.reset();
     lhNachReset_ = true;
     nach("reset", 0, 0);
@@ -280,6 +390,8 @@ void Schatten::reset() {
 
 void Schatten::speicher(uint16_t adr, bool schreiben, uint8_t data, bool em_treibt) {
     if (!laeuft_) { b_.danach += !b_.abgebrochen.empty(); return; }
+    flush();
+    schalte();
     const Abtastung a = a_.u880(false, schreiben, adr, data);
     nach(schreiben ? "MW" : "MR", adr, data);
     const bool memdi = a.memdi == Pegel::L;
@@ -294,7 +406,10 @@ void Schatten::speicher(uint16_t adr, bool schreiben, uint8_t data, bool em_trei
 
 void Schatten::ea(uint16_t adr, bool schreiben, uint8_t data) {
     if (!laeuft_) { b_.danach += !b_.abgebrochen.empty(); return; }
+    flush();
+    schalte();
     const Abtastung a = a_.u880(true, schreiben, adr, data);
+    a_.nachlauf();                                // Wirkungen an den Pegeln kommen nach dem Zyklus an
     nach(schreiben ? "OUT" : "IN", adr, data);
     const uint8_t tor = uint8_t(adr);
     if (a.rdy != Pegel::L) abweichung("/RDY (E/A) an Tor " + hex(tor, 2) + ": Netz " + zeichen(a.rdy));
@@ -320,12 +435,17 @@ void Schatten::gide(uint16_t adr, bool schreiben, uint8_t data, const k1520::Gid
     auto* uhr = a_.platine().teil<Rtc72421>("U604");
     const unsigned tor = adr & 0x0F, reg = adr >> 8 & 0x0F;
     const bool uhrtor = tor == 5;
+    flush();
+    schalte();
+    a_.nachlauf();
+    ide = a_.platine().teil<IdeAttrappe>("X3");
     ide->erwarte(z.cs1, z.reg, z.wert);
     // Alle anderen Register der Uhr tragen das Gegenteil: ein falsch adressiertes faellt damit auf.
     if (uhrtor)
         for (unsigned r = 0; r < 16; ++r) uhr->schreibe(r, uint8_t(r == reg && !schreiben ? data : ~data));
     const unsigned uhrVorher = uhr->schreibzyklen();
     const Abtastung a = a_.u880(true, schreiben, adr, data);
+    a_.nachlauf();
     nach(schreiben ? "GOUT" : "GIN", adr, data);
     ++b_.gide;
     const std::string ort = (schreiben ? "GIDE OUT " : "GIDE IN ") + hex(adr & 0xFF, 2);
@@ -369,6 +489,8 @@ void Schatten::gide(uint16_t adr, bool schreiben, uint8_t data, const k1520::Gid
 
 void Schatten::m1() {
     if (!laeuft_) return;
+    flush();
+    schalte();
     a_.m1();
     nach("M1", 0, 0);
     pegelVergleich();
@@ -376,31 +498,40 @@ void Schatten::m1() {
 
 void Schatten::reti() {
     if (!laeuft_) return;
+    flush();
+    schalte();
     a_.reti();
+    a_.nachlauf();
     nach("RETI", 0, 0);
     pegelVergleich();
 }
 
 void Schatten::quittung(uint8_t vektor) {
     if (!laeuft_) return;
+    flush();
+    schalte();
     const Wert w = a_.quittung();
+    a_.nachlauf();
     nach("INTA", 0, vektor);
     vergleiche("Vektor PIO", vektor, w, 0xFF);
     pegelVergleich();
 }
 
 void Schatten::iei(bool iei) {
-    if (laeuft_) a_.iei(iei);      // vor dem folgenden Zyklus
+    if (!laeuft_) return;
+    flush();
+    a_.iei(iei);                   // vor dem folgenden Zyklus
 }
 
 void Schatten::z8k(const Z8kBusCycle& c, bool schreiben, uint16_t wert) {
     if (!laeuft_) { b_.danach += !b_.abgebrochen.empty(); return; }
-    // Refresh und interne Zyklen bedient auf der Platine niemand (SRAM); sie entfallen.
-    if (c.st == Z8kStatus::Refresh || c.st == Z8kStatus::Internal) return;
+    // Refresh und interne Zyklen bedient auf der Platine niemand (SRAM); sie entfallen.  Sie trennen aber zwei Zyklen.
+    if (c.st == Z8kStatus::Refresh || c.st == Z8kStatus::Internal) return flush();
     // Die Platine hat den Mapper immer; eine Karte ohne ihn uebergeht diese Zyklen.  Lesen im Tabellenfenster aendert
     // nichts und wird nur nicht verglichen (der MUTOS-Lader laesst den U8001 kurz mit leerem Resetvektor an, PC = 7F:FFFF).
     const bool fenster = !em_.mapperPresent() && c.isMemory() && c.system && (c.seg & 0x40);
     if (schreiben && (fenster || (!em_.mapperPresent() && c.st == Z8kStatus::SpecialIo))) {
+        flush();
         char was[96];
         std::snprintf(was, sizeof was, "Mapper-Zyklus an einer Karte ohne Mapper: %s %02X:%04X = %04X",
                       fenster ? "Speicher" : "SOUT", c.seg, c.addr, wert);
@@ -409,7 +540,32 @@ void Schatten::z8k(const Z8kBusCycle& c, bool schreiben, uint16_t wert) {
     if (fenster) ++b_.fenster;
     if (em_.config().variante == EM::Variante::EM256 && c.isMemory() && em_.segMode() == 2 && !fenster && (c.seg & 0x0C))
         return abweg("EM256 spiegelt Segment 4..15, die Platine hat 1 MB");
-    const Abtastung a = a_.z8k(c, schreiben, wert);
+    const Offen o{c, schreiben, fenster, wert, soll()};
+    if (haelt_) {                                  // der Vorgaenger sieht die SN dieses Zyklus schon in seinem T3
+        haelt_ = false;
+        const Offen vor = offen_;
+        fahreZ8k(vor, c.isMemory() ? &o.c : nullptr);
+    }
+    schalte();
+    if (a_.mitZeiten() && c.isMemory()) {
+        offen_ = o;
+        haelt_ = true;
+    } else
+        fahreZ8k(o, nullptr);
+}
+
+void Schatten::flush() {
+    if (!haelt_) return;
+    haelt_ = false;
+    fahreZ8k(offen_, nullptr);
+}
+
+void Schatten::fahreZ8k(const Offen& o, const Z8kBusCycle* naechster) {
+    const Z8kBusCycle& c = o.c;
+    const bool schreiben = o.schreiben, fenster = o.fenster;
+    const uint16_t wert = o.wert;
+    const Abtastung a = a_.z8k(c, schreiben, wert, naechster);
+    if (!c.isMemory()) a_.nachlauf();              // Register des Mappers, A33, Vektor: Wirkung nach dem Zyklus
     nach(schreiben ? "ZW" : "ZR", uint32_t(c.seg) << 16 | c.addr, wert, uint8_t(c.st));
     if (a.wait == Pegel::L) abweichung("/WAIT verlangt");
     if (!schreiben) {
@@ -423,15 +579,20 @@ void Schatten::z8k(const Z8kBusCycle& c, bool schreiben, uint16_t wert) {
         const std::string ort = "U8001 st" + std::to_string(int(c.st));
         vergleiche(ort.c_str(), wert, a.wert, maske);
     }
-    pegelVergleich();
+    pegelVergleich(o.soll);
 }
 
 void Schatten::cpuPins(bool mo, bool busack, bool normal) {
-    if (laeuft_) a_.cpuPins(mo, busack, normal);
+    if (!laeuft_) return;
+    if (mo != mo_ || busack != busack_) flush();
+    mo_ = mo;
+    busack_ = busack;
+    a_.cpuPins(mo, busack, normal);
 }
 
 void Schatten::poke(uint32_t zelle, uint8_t v) {
     if (!laeuft_) return;
+    flush();
     const Ram r = ram((zelle & 1) ? "U303" : "U302", kHaupt), d = ram((zelle & 1) ? "U303" : "U302", kHauptD);
     uint8_t q = 0;
     for (int i = 0; i < 8; ++i)
@@ -442,6 +603,7 @@ void Schatten::poke(uint32_t zelle, uint8_t v) {
 void Schatten::abbruch(const char* grund) {
     if (!laeuft_) return;
     pruefeSpeicher();
+    sammle();
     laeuft_ = false;
     b_.abgebrochen = grund;
 }
@@ -449,12 +611,15 @@ void Schatten::abbruch(const char* grund) {
 // Kein Speichervergleich: der Zyklus selbst hat EM schon veraendert.
 void Schatten::abweg(const char* grund) {
     if (!laeuft_) return;
+    flush();
+    sammle();
     laeuft_ = false;
     b_.abgebrochen = grund;
 }
 
 void Schatten::ende() {
     pruefeSpeicher();
+    if (laeuft_) sammle();
     laeuft_ = false;
     em_.setSpiegel(nullptr);
     if (beimEnde) beimEnde(b_);

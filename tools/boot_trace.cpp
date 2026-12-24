@@ -19,6 +19,8 @@
  *
  *     --em-zufall <n>   mit --em: Einschaltzustand des EM zufaellig, Startzahl n (gleiche Zahl = gleiche Werte)
  *     --em-schatten     mit --em: Netzmodell der EM1024/MMU-Platine mitlaufen lassen (Bericht am Ende)
+ *     --em-schatten=lang|kurz|ecken|zufall[,saat=N][,neu=N][,ab=N][,fenster=W/P][,osz][,sn=latch][,gleichlauf=NS]
+ *                       dasselbe mit den Laufzeiten der Bausteine und Buszeiten (Stufe N6)
  *     --em [em256|em064|em1024|em1024+mapper]  A5120.16: Maschine MIT Erweiterungsmodul; jede
  *                    Kommunikationstransaktion der Karte (PIO A32, A33–A36, A22,
  *                    Quittungen, Moduswechsel, TREN/BUSRQ/BUSAK, RESET16, NVI) wird
@@ -331,6 +333,7 @@ int main(int argc, char** argv) {
     bool      trace_u8000   = false;          // --cpu u8000: jeden U8001-Befehl zeigen
     const char* em_zufall_opt = nullptr;      // --em-zufall: Startzahl des Einschaltzustands
     bool      em_schatten   = false;          // --em-schatten: Netzmodell mitlaufen lassen
+    const char* em_schatten_zeit = nullptr;   // --em-schatten=lang|...: mit Laufzeiten
     const char* ausf_opt    = nullptr;        // --ausfuehrung neu|alt|kmbg (AP A6)
     const char* lw_opt      = nullptr;        // --laufwerke P0,P1,…  (AP A6)
     const char* laderom_opt = nullptr;        // --laderom v06|v09_1|v09_2 (AP A7)
@@ -511,6 +514,7 @@ int main(int argc, char** argv) {
         else if (!strcmp(argv[i], "--aup-sonder")) { aup_opt = aup_sonder_opt = true; nur_a5120.push_back("--aup-sonder"); }
         else if (!strcmp(argv[i], "--aup-alpha") && i+1 < argc) { aup_opt = true; aup_alpha_opt = argv[++i]; nur_a5120.push_back("--aup-alpha"); }
         else if (!strcmp(argv[i], "--em-schatten")) em_schatten = true;
+        else if (!strncmp(argv[i], "--em-schatten=", 14)) em_schatten = true, em_schatten_zeit = argv[i] + 14;
         else if (!strcmp(argv[i], "--em-zufall") && i+1 < argc) em_zufall_opt = argv[++i];
         else if (!strcmp(argv[i], "--em")) {
             em_variant = "em256";
@@ -743,7 +747,7 @@ int main(int argc, char** argv) {
       if (!dbgm::steckeSound(machine, k8o.sound, false, err)) { fprintf(stderr, "--sound: %s\n", err.c_str()); return 2; } }
     dbgm::WavWaechter wav_waechter(machine, k8o.sound);   // stoppt die WAV-Mitschrift bei jedem Rueckkehrweg
     if (bedien_opt && !machine.setSicherheitsstecker(bedien_opt)) { fprintf(stderr, "--sicherheitsstecker: 0..6, nur mit K7637\n"); return 2; }
-    if (em_schatten && !emschatten::haenge(machine.em(), schatten, machine.gide())) return 2;
+    if (em_schatten && !emschatten::haenge(machine.em(), schatten, machine.gide(), em_schatten_zeit)) return 2;
     machine.powerOn();
 
     // ── A5120.16 (S5): EM-Transaktionen (--em) und U8001-Befehle (--cpu u8000) ──

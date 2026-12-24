@@ -28,6 +28,7 @@ struct Weg {
     int wennPin = -1;              ///< Weg gilt nicht, solange an diesem Pin @c nichtBei liegt
     int nichtBei = 0;              ///< 0 = L, 1 = H
     bool minNull = false;          ///< Wert ist nur eine Obergrenze (kleinste Zeit 0)
+    const char* plus = nullptr;    ///< zweiter Wert, der dazukommt (Weg durch zwei Stufen desselben Bausteins)
 };
 
 enum class Pruefart {

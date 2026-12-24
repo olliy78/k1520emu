@@ -404,11 +404,12 @@ if(BUILD_K1520)
     if(K1520_EM_NETZ)
         add_library(k1520_em_netz STATIC core/cards/em_netz/kern.cpp core/cards/em_netz/zeit.cpp core/cards/em_netz/bausteine.cpp
                     core/cards/em_netz/gal22v10.cpp core/cards/em_netz/u855.cpp core/cards/em_netz/em1024_netz.gen.cpp
-                    core/cards/em_netz/nachspiel.cpp)
+                    core/cards/em_netz/em1024_zeiten.gen.cpp core/cards/em_netz/nachspiel.cpp)
         target_link_libraries(k1520_em_netz PUBLIC k1520_pio k1520_logger)
         target_include_directories(k1520_em_netz PUBLIC ${CMAKE_SOURCE_DIR})
         # Schattenlauf neben der Karte EM (N3)
-        add_library(k1520_em_netz_schatten STATIC core/cards/em_netz/adapter.cpp core/cards/em_netz/schatten.cpp)
+        add_library(k1520_em_netz_schatten STATIC core/cards/em_netz/adapter.cpp core/cards/em_netz/adapter_zeit.cpp
+                    core/cards/em_netz/schatten.cpp)
         target_link_libraries(k1520_em_netz_schatten PUBLIC k1520_em_netz k1520_em)
         add_executable(em_netz_werkzeug core/cards/em_netz/werkzeug.cpp core/cards/em_netz/tempo.cpp)
         target_link_libraries(em_netz_werkzeug PRIVATE k1520_em_netz)

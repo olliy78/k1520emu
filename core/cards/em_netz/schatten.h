@@ -19,7 +19,23 @@
 
 namespace emnetz {
 
+/// Ein Ort mit verletzter Zeit (Baustein/Pin/Art bzw. Randpruefung des Adapters)
+struct Zeitverstoss {
+    uint64_t anzahl = 0, zyklus = 0;     ///< Zyklus, in dessen Fenster der erste Fall liegt
+    int64_t schlimmste = 0;              ///< Reserve in Ticks (negativ)
+    std::string erster;
+};
+
 struct Befunde {
+    // --- nur mit Zeiten, ueber alle Fenster gesammelt ---
+    std::string zeit;                    ///< Zeitoption als Text, leer = ohne Zeiten
+    uint64_t zeitzyklen = 0;
+    std::map<std::string, Zeitverstoss> verstoesse;    ///< zaehlen fuer gut()
+    std::map<std::string, uint64_t> erwartet;          ///< erwartete Verletzungen (Liste mit Grund in adapter_zeit.cpp)
+    std::map<std::string, Ueberlappung> ueberlappungen;///< Netz -> laengste; Hinweis, einzeln zu beurteilen
+    std::map<std::string, uint64_t> spitzen;           ///< "Teil Pin Netz" -> Zahl; Hinweis
+    std::map<std::string, Reserve> reserven;           ///< Randpruefung -> knappste Reserve
+
     uint64_t zyklen = 0, abweichungen = 0, konflikte = 0;
     bool schwingt = false;
     std::vector<std::string> meldungen;            ///< die ersten Abweichungen, je mit den Zyklen davor
@@ -29,19 +45,21 @@ struct Befunde {
     uint64_t fenster = 0;                          ///< Lesezyklen im Tabellenfenster an einer Karte ohne Mapper
     uint64_t gide = 0, ide = 0;                    ///< Torzugriffe auf GIDE/Uhr, davon Zyklen am IDE-Stecker
     uint64_t danach = 0;                           ///< Speicher-/EA-Zyklen nach dem Abbruch
-    bool gut() const { return !abweichungen && !konflikte && !schwingt; }
+    bool gut() const { return !abweichungen && !konflikte && !schwingt && verstoesse.empty(); }
     std::string bericht() const;
 };
 
 class Schatten : public EmSpiegel, public k1520::GideSpiegel {
 public:
     /// Haengt sich an die Karte.  Nur EM256/EM1024 an A8H; der Vergleich beginnt mit dem naechsten powerOn().
-    explicit Schatten(EM& em);
+    explicit Schatten(EM& em, const Zeitoption& zeit = {});
     static bool passt(const EM& em);
 
     const Befunde& befunde() const { return b_; }
     /// Hauptspeicher, Attributspeicher und Tabellen vollstaendig vergleichen.
     void pruefeSpeicher();
+    /// Vor powerOn()
+    void zeitoption(const Zeitoption& z) { zeit_ = z; }
     Adapter& adapter() { return a_; }
     bool laeuft() const { return laeuft_; }
 
@@ -83,15 +101,38 @@ private:
     void fuelle();
     /// Jede Zelle der beiden Tabellen-SRAMs: (Baustein, Adresse am Chip, Sollwert an den DQ-Pins)
     template <class F> void tabellen(F f);
+    /// Pegel, die EM nach einem Zyklus zeigt (mit Zeiten wird ein Speicherzyklus des U8001 erst spaeter gefahren)
+    struct Soll {
+        bool iei = false, reset16 = false;
+        bool low[9] = {};
+    };
+    struct Offen {
+        Z8kBusCycle c{};
+        bool schreiben = false, fenster = false;
+        uint16_t wert = 0;
+        Soll soll;
+    };
+    bool zeitFaellig() const;
+    void schalte();                                ///< vor jedem Zyklus: Fenster, neu wuerfeln
+    void flush();                                  ///< zurueckgehaltenen U8001-Zyklus fahren
+    void sammle();                                 ///< Befunde der Zeitpruefungen aus Kern und Adapter holen
+    Soll soll() const;
+    void fahreZ8k(const Offen& o, const Z8kBusCycle* naechster);
     void abweichung(const std::string& was);
     void vergleiche(const char* ort, uint16_t em, const Wert& netz, uint16_t maske);
-    void pegelVergleich();
-    void angleichen();
+    void pegelVergleich() { pegelVergleich(soll()); }
+    void pegelVergleich(const Soll& s);
+    void angleichen(bool reset16);
     void nach(const char* art, uint32_t adr, uint16_t wert, uint8_t st = 0);
 
     EM& em_;
     Adapter a_;
     Befunde b_;
+    Zeitoption zeit_;
+    Offen offen_;
+    bool haelt_ = false;                           ///< offen_ steht aus
+    uint64_t seitWurf_ = 0, wuerfe_ = 0;
+    bool mo_ = false, busack_ = false;             ///< zuletzt an cpuPins
     bool laeuft_ = false;
     bool reset16_ = true;
     std::array<Zyklus, 64> spur_{};

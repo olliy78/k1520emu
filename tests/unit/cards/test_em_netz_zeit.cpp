@@ -375,7 +375,7 @@ TEST(EmNetzZeit, IdeLesenNachDataAfterIord) {
         EXPECT_EQ(p.pin(7), Pegel::L);                       // Register leer: Daten 0
         EXPECT_EQ(p.wechsel(7), T0 + (art == Betriebsart::Lang ? 1150 : 1));
         p.um(0, 1, T0 + 5000); p.ruhe();
-        EXPECT_EQ(p.wechsel(7), T0 + 5001) << "kein Wert fuer das Abschalten";
+        EXPECT_EQ(p.wechsel(7), T0 + 5050) << "ATA-3 t6: die Platte haelt 5 ns (IdeAttrappe, nicht aus der Tabelle)";
     }
 }
 

@@ -158,9 +158,34 @@ if(K1520_EM_NETZ)
     # N4: ein Z8001-Programm fuellt beide Tabellen und laesst ein Normalprogramm ueber alle Seiten laufen
     k1520_add_test(em_netz_mapperprogramm SRC cards/test_em_netz_mapperprogramm.cpp
                    LIBS k1520_em_netz_schatten k1520_k3526 LABELS "${_lbl}" TIMEOUT 300)
+    # N6: Adapter mit Buszeiten
+    k1520_add_test(em_netz_zeitlauf SRC cards/test_em_netz_zeitlauf.cpp
+                   LIBS k1520_em_netz_schatten k1520_k3526 LABELS "${_lbl}" TIMEOUT 300)
     # N5: GIDE und Uhr am Netzmodell
     k1520_add_test(em_netz_gide SRC cards/test_em_netz_gide.cpp
                    LIBS k1520_em_netz_schatten k1520_gide k1520_k3526 LABELS "${_lbl}")
+    # N6: dieselben Schattenlaeufe mit Buszeiten (EM_NETZ_ZEIT).  sn=latch = VORGESCHLAGENER 74HCT573 fuer SN0..SN3/SN6
+    # (nicht Stand der Platine; ohne ihn BEFUND "SN ohne Latch").  Die Befunde der Platine prueft test_em_netz_zeitlauf.cpp
+    # als genaue Mengen.  Alle Faelle hier muessen gruen sein.
+    #   Programm | Zeitoption | gtest-Filter
+    set(_zeitfaelle
+        "schatten_em|lang,sn=latch|*"       "schatten_em|ecken,saat=1,sn=latch|*"
+        "schatten_em16|lang,sn=latch|*"     "schatten_em16|ecken,saat=1,sn=latch|*"
+        "schatten_mapper|lang,sn=latch|*"   "schatten_mapper|ecken,saat=1,sn=latch|*"
+        # nur der erste Fall: beide zusammen dauern ueber eine Minute
+        "mapperprogramm|lang,sn=latch|*TabellenSeitenSchutz"
+        "mapperprogramm|ecken,saat=1,sn=latch|*TabellenSeitenSchutz"
+        "gide|lang|*")
+    foreach(_f IN LISTS _zeitfaelle)
+        string(REPLACE "|" ";" _f "${_f}")
+        list(GET _f 0 _prog)
+        list(GET _f 1 _zeit)
+        list(GET _f 2 _filter)
+        set(_name "EmNetzZeit.${_prog}.${_zeit}")
+        add_test(NAME "${_name}" COMMAND k1520_test_em_netz_${_prog} "--gtest_filter=${_filter}")
+        set_tests_properties("${_name}" PROPERTIES ENVIRONMENT "EM_NETZ_ZEIT=${_zeit}" LABELS "${_lbl}"
+                             TIMEOUT 300)
+    endforeach()
 endif()
 
 # RAM-Floppy RAF 128/512/2M mit echtem Z80 (doc/design/22_raf512.md AP-R1)
