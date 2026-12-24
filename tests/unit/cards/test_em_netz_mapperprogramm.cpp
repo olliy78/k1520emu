@@ -96,7 +96,8 @@ void pruefeTabellenSeitenSchutz(uint32_t saat) {
             "  CP R3,#%0000\n  JR NZ,FO\n"
             "  ADD R2,#%0100\n  CP R2,#%5000\n  JR NZ,FS\n"
             // Systemtext (Segment 0, Seite 0) 1:1: bei MAPEN wird auch er ueber den Kontext geholt
-            "  LD R1,#%0003\n  LD <<64>>%0800,R1\n  RET\n"
+            // und seine Daten, Stapel 0FF0H
+            "  LD R1,#%0003\n  LD <<64>>%0800,R1\n  LD <<64>>%0000,R1\n  RET\n"
             // Naechster Lauf: Mapperregister aus LISTE, 0 = Ende
             "NAECHST: LD R1,<<0>>%0E04\n  LD R0,LISTE(R1)\n  INC R1,#2\n  LD <<0>>%0E04,R1\n"
             "  CP R0,#%0000\n  JR EQ,FERTIG\n  SOUT %0000,R0\n"

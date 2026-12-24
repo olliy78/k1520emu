@@ -241,22 +241,23 @@ TEST(EMMapper, Abbildung_IDGetrennt_Seitenoffset) {
 }
 
 /**
- * @test EMMapper/Systembetrieb_UndNichtSpeicher_NieAbgebildet
- * @brief MAPEN = 1 ohne Wirkung im Systembetrieb; Refresh, E/A, Quittungen laufen nie durch den
- *   Mapper; Zyklus Status 1110/1111 ebenso.
+ * @test EMMapper/NichtSpeicher_NieAbgebildet
+ * @brief Refresh, E/A und Quittungen laufen nie durch den Mapper, auch nicht mit MAPEN = 1; Status 1110/1111 ebenso.
  */
-TEST(EMMapper, Systembetrieb_UndNichtSpeicher_NieAbgebildet) {
+TEST(EMMapper, NichtSpeicher_NieAbgebildet) {
     Rig r;
     r.prog(0, false, 1, 0, 0x30);
     r.prog(0, true,  1, 0, 0x30);
     r.mapReg(uint8_t(EN | PROT));                                   // Kontext 0, Schutz an
-    r.setW((1u << 16) | 0x0100, 0x7777);
-    for (Z8kStatus st : {Z8kStatus::MemData, Z8kStatus::MemStack, Z8kStatus::MemInstr, Z8kStatus::MemInstrFirst})
-        EXPECT_EQ(r.rd(st, true, 1, 0x0100), 0x7777) << int(st);
-    r.wr(Z8kStatus::MemData, true, 1, 0x0102, 0x1357);
-    EXPECT_EQ(r.w((1u << 16) | 0x0102), 0x1357);
-    EXPECT_FALSE(r.em.segtPending());
-    EXPECT_EQ(r.em.cellFor16(r.cyc(Z8kStatus::MemData, true, 1, 0x0100)), (1u << 16) | 0x0100);
+    r.setW(0x30100, 0x7777);
+    for (int st : {0, 1, 2, 3, 6, 7, 14, 15})
+        for (bool system : {false, true}) {
+            r.rd(Z8kStatus(st), system, 1, 0x9100);                 // Seite 9 ungueltig: waere ein Verstoss
+            if (st == 2) r.wr(Z8kStatus(st), system, 1, 0x9100, 0x00C0);
+            EXPECT_FALSE(r.em.segtPending()) << st;
+            EXPECT_EQ(r.em.cellFor16(r.cyc(Z8kStatus(st), system, 1, 0x0100)), 0x10100u) << st;
+        }
+    EXPECT_EQ(r.w(0x30100), 0x7777);
 }
 
 // ─── Programmieren ───────────────────────────────────────────────────────────
@@ -400,16 +401,13 @@ TEST(EMMapper, Schutz_V_W_X_SegtUndLatch) {
 }
 
 /**
- * @test EMMapper/Schutz_SystembetriebUndU880_Unberuehrt
+ * @test EMMapper/Schutz_U880_Unberuehrt
  * @brief Systembetrieb wird nicht geprueft (auch mit V = 0); der U880 greift ueber das Fenster direkt
  *   auf den Speicher, ohne Abbildung und ohne Schutz.
  */
-TEST(EMMapper, Schutz_SystembetriebUndU880_Unberuehrt) {
+TEST(EMMapper, Schutz_U880_Unberuehrt) {
     Rig r;
     r.mapReg(uint8_t(EN | PROT | 7));                                       // alle Eintraege V = 0
-    r.wr(Z8kStatus::MemData, true, 3, 0x4000, 0xC0DE);
-    EXPECT_EQ(r.w((3u << 16) | 0x4000), 0xC0DE);
-    EXPECT_FALSE(r.em.segtPending());
     // U880-Fenster (Seite 4 = 4000H, A15-8 = 1, A14-8 = 0 -> Zelle 8000H in Segment 0): die Karte
     // greift ohne Abbildung zu.  (Die Zugriffe gehen direkt an die Karte; der Bus-Weg setzt den
     // 8-Bit-Mode voraus, in dem das Mapper-Register von RESET16 geloescht waere.)
@@ -496,6 +494,7 @@ TEST(EMMapper, Z8001_Normalbetrieb_CodeUndDatenGetrennt_SegtBeiSchreibschutz) {
         "  LD R0,#%00C0\n  OUT %0080,R0\n"                    // Segmentweiche Modus 2
         "  LD R0,#%0001\n  SOUT %0000,R0\n"                    // Kontext 1 (Tabellenfenster = Segment 64 + s)
         "  LD R1,#%0003\n  LD <<64>>%0800,R1\n"               // I  seg 0 Seite 0 1:1 (eigener Systemtext)
+        "  LD <<64>>%0000,R1\n"                               // D  seg 0 Seite 0 1:1 (Stapel und Daten des Systems)
         "  LD R1,#%2003\n  LD <<65>>%0800,R1\n"               // I  seg 1 Seite 0 -> 0x20, V W
         "  LD R1,#%3003\n  LD <<65>>%0000,R1\n"               // D  seg 1 Seite 0 -> 0x30, V W
         "  LD R1,#%3103\n  LD <<65>>%1000,R1\n"               // D  seg 1 Seite 1 -> 0x31, V W (zunaechst)
@@ -576,67 +575,81 @@ TEST(EMMapper, Schutz_XWarnung_UeberschreibtGesperrtenNicht) {
     EXPECT_TRUE(r.em.segtPending());
 }
 
-// ─── Befehlsholen des Systembetriebs in Segment 0 (Zusatzterm GAL SEGSEL, 2026-12-23) ─
+// ─── Abbildung des Systembetriebs (GAL SEGSEL; Befehle Segment 0 seit 2026-12-23, alles seit 2026-12-24) ─
 
 /**
- * @test EMMapper/SystemBefehlSegment0_Abgebildet_SystemdatenNicht
- * @brief MAPEN = 1: im Systembetrieb laeuft NUR das Befehlsholen (Status 1100/1101) mit SN0..3 = SN6 = 0
- *   durch den Mapper (SN4/SN5 gehen nicht ein).  Daten, Stapel, EPU und Befehle anderer Segmente bleiben
- *   unabgebildet; MAPEN = 0 aendert nichts.
+ * @test EMMapper/Systembetrieb_AllesAbgebildetAusserFenster
+ * @brief MAPEN = 1: Befehle, Daten, Stapel und EPU aller Segmente laufen auch im Systembetrieb durch den Mapper
+ *   (SN4/SN5 gehen nicht ein), nur SN6 = 1 ist das Tabellenfenster; MAPEN = 0 aendert nichts.
  */
-TEST(EMMapper, SystemBefehlSegment0_Abgebildet_SystemdatenNicht) {
+TEST(EMMapper, Systembetrieb_AllesAbgebildetAusserFenster) {
     Rig r;
-    r.prog(0, true,  0, 2, 0x10);                                   // I  seg 0 Seite 2 -> 0x10000
-    r.prog(0, false, 0, 2, 0x20);                                   // D  (darf im Systembetrieb nie wirken)
-    r.prog(0, true,  1, 2, 0x30);
-    r.setW(0x10ABC, 0x1111);
-    r.setW(0x20ABC, 0x2222);
-    r.setW(0x30ABC, 0x3333);
-    r.setW(0x02ABC, 0x0A0A);                                        // Segment 0 direkt
-    r.setW(0x12ABC, 0x1A1A);                                        // Segment 1 direkt
-    for (Z8kStatus st : {Z8kStatus::MemInstr, Z8kStatus::MemInstrFirst})
-        EXPECT_EQ(r.rd(st, true, 0, 0x2ABC), 0x0A0A) << "MAPEN = 0 " << int(st);
-    r.mapReg(EN);
-    for (Z8kStatus st : {Z8kStatus::MemInstr, Z8kStatus::MemInstrFirst}) {
-        for (uint8_t sn : {0x00, 0x10, 0x20, 0x30})                 // SN4/SN5 nicht dekodiert
-            EXPECT_EQ(r.rd(st, true, sn, 0x2ABC), 0x1111) << int(st) << " SN " << int(sn);
-        EXPECT_EQ(r.rd(st, true, 1, 0x2ABC), 0x1A1A) << int(st);
-        EXPECT_EQ(r.em.cellFor16(r.cyc(st, true, 0, 0x2ABC)), 0x10ABCu);
-        EXPECT_EQ(r.em.cellFor16(r.cyc(st, true, 1, 0x2ABC)), 0x12ABCu);
+    for (int seg : {0, 1, 15}) {
+        r.prog(0, true,  uint8_t(seg), 2, uint8_t(0x40 + seg));     // I
+        r.prog(0, false, uint8_t(seg), 2, uint8_t(0x80 + seg));     // D
+        r.setW(uint32_t(0x40 + seg) << 12 | 0xABC, uint16_t(0x1100 + seg));
+        r.setW(uint32_t(0x80 + seg) << 12 | 0xABC, uint16_t(0x2200 + seg));
+        r.setW(uint32_t(seg) << 16 | 0x2ABC, uint16_t(0x0A00 + seg));   // Segment direkt
     }
-    for (Z8kStatus st : {Z8kStatus::MemData, Z8kStatus::MemStack, Z8kStatus::MemDataEpu, Z8kStatus::MemStackEpu}) {
-        EXPECT_EQ(r.rd(st, true, 0, 0x2ABC), 0x0A0A) << int(st);
-        EXPECT_EQ(r.em.cellFor16(r.cyc(st, true, 0, 0x2ABC)), 0x02ABCu);
+    const Z8kStatus befehl[] = {Z8kStatus::MemInstr, Z8kStatus::MemInstrFirst};
+    const Z8kStatus daten[] = {Z8kStatus::MemData, Z8kStatus::MemStack, Z8kStatus::MemDataEpu, Z8kStatus::MemStackEpu};
+    for (bool an : {false, true}) {
+        r.mapReg(an ? EN : 0);
+        for (int seg : {0, 1, 15})
+            for (int sn45 : {0x00, 0x10, 0x20, 0x30}) {             // SN4/SN5 nicht dekodiert
+                const uint8_t sn = uint8_t(seg | sn45);
+                for (Z8kStatus st : befehl) EXPECT_EQ(r.rd(st, true, sn, 0x2ABC), (an ? 0x1100 : 0x0A00) + seg) << int(st) << " SN " << int(sn);
+                for (Z8kStatus st : daten)  EXPECT_EQ(r.rd(st, true, sn, 0x2ABC), (an ? 0x2200 : 0x0A00) + seg) << int(st) << " SN " << int(sn);
+                EXPECT_EQ(r.em.cellFor16(r.cyc(daten[0], true, sn, 0x2ABC)),
+                          an ? uint32_t(0x80 + seg) << 12 | 0xABCu : uint32_t(seg) << 16 | 0x2ABCu);
+            }
+        EXPECT_EQ(r.rd(daten[0], true, 0x40, 0x2000), 0x8003);      // Fenster: der Eintrag selbst
     }
-    // LDR/LDAR-Schreiben laeuft mit Programmraumstatus: es trifft die abgebildete Zelle.
-    r.wr(Z8kStatus::MemInstr, true, 0, 0x2ABE, 0x5A5A);
-    EXPECT_EQ(r.w(0x10ABE), 0x5A5A);
-    EXPECT_NE(r.w(0x02ABE), 0x5A5A);
-    // Die Bedingung haengt an den SN-Leitungen, der Index an der Segmentweiche (Modus 0, SG = 1).
+    // LDR/LDAR-Schreiben laeuft mit Programmraumstatus, gewoehnliches Schreiben mit Datenstatus
+    r.wr(befehl[0], true, 0, 0x2ABE, 0x5A5A);
+    r.wr(daten[1], true, 0, 0x2ABE, 0xA5A5);
+    EXPECT_EQ(r.w(0x40ABE), 0x5A5A);
+    EXPECT_EQ(r.w(0x80ABE), 0xA5A5);
+    // der Index haengt an der Segmentweiche (Modus 0, SG = 1), das Fenster an SN6
     r.io(kPortA33, 0x0020);
-    EXPECT_EQ(r.rd(Z8kStatus::MemInstr, true, 0, 0x2ABC), 0x3333);  // SN = 0: abgebildet, Index Segment 1
-    r.io(kPortA33, 0x0000);                                         // Weiche liefert 0, SN = 1: nicht abgebildet
-    EXPECT_EQ(r.rd(Z8kStatus::MemInstr, true, 1, 0x2ABC), 0x0A0A);
+    EXPECT_EQ(r.rd(daten[0], true, 0, 0x2ABC), 0x2201);
 }
 
 /**
- * @test EMMapper/SystemBefehlSegment0_SchutzBeimBefehlsholen
- * @brief PROTEN: ein ungueltiger I-Eintrag sperrt das Befehlsholen des Systembetriebs (FFFFH, SEGT,
- *   Fehlerwort mit I = 1); Systemdaten derselben Seite bleiben ohne Pruefung.
+ * @test EMMapper/Systembetrieb_SchutzGiltMit
+ * @brief PROTEN: ungueltige und schreibgeschuetzte Seiten sperren auch Zugriffe des Systembetriebs (FFFFH, SEGT, Fehlerwort),
+ *   die Warnzone meldet nur.
  */
-TEST(EMMapper, SystemBefehlSegment0_SchutzBeimBefehlsholen) {
+TEST(EMMapper, Systembetrieb_SchutzGiltMit) {
     Rig r;
     r.prog(0, true,  0, 3, 0x10, EM::kProtW);                       // V = 0
     r.prog(0, false, 0, 3, 0x20, 0);
-    r.setW(0x10000, 0x1234);
-    r.setW(0x03000, 0x4321);
+    r.prog(0, false, 2, 4, 0x21, EM::kProtV);
+    r.prog(0, false, 0, 5, 0x22, EM::kProtV | EM::kProtW | EM::kProtX);
+    r.setW(0x10000, 0x1234); r.setW(0x20000, 0x4321); r.setW(0x21000, 0x5555);
     r.mapReg(uint8_t(EN | PROT));
-    EXPECT_EQ(r.rd(Z8kStatus::MemData, true, 0, 0x3000), 0x4321);
-    EXPECT_FALSE(r.em.segtPending());
+    auto verstoss = [&](uint16_t wort) {
+        EXPECT_TRUE(r.em.segtPending());
+        EXPECT_TRUE(r.em.u8001().segtLine());
+        EXPECT_EQ(r.em.mapperFaultWord(), wort);
+        r.rd(Z8kStatus::SegTrapAck, true, 0, 0);
+        EXPECT_FALSE(r.em.segtPending());
+    };
     EXPECT_EQ(r.rd(Z8kStatus::MemInstrFirst, true, 0, 0x3000), 0xFFFF);
-    EXPECT_TRUE(r.em.segtPending());
-    EXPECT_TRUE(r.em.u8001().segtLine());
-    EXPECT_EQ(r.em.mapperFaultWord(), 0x1703);                      // Seite 3, Lesen, I, PW
+    verstoss(0x1703);                                               // Seite 3, Lesen, I, PW
+    EXPECT_EQ(r.rd(Z8kStatus::MemData, true, 0, 0x3000), 0xFFFF);
+    verstoss(0x0303);
+    r.wr(Z8kStatus::MemStack, true, 0, 0x3000, 0x9999);
+    verstoss(0x0103);
+    EXPECT_EQ(r.w(0x20000), 0x4321);
+    EXPECT_EQ(r.rd(Z8kStatus::MemData, true, 2, 0x4000), 0x5555);
+    EXPECT_FALSE(r.em.segtPending());
+    r.wr(Z8kStatus::MemData, true, 2, 0x4000, 0x9999);
+    verstoss(0x0924);
+    EXPECT_EQ(r.w(0x21000), 0x5555);
+    r.wr(Z8kStatus::MemStack, true, 0, 0x5000, 0x7777);             // Warnzone: ausgefuehrt
+    verstoss(0x3905);
+    EXPECT_EQ(r.w(0x22000), 0x7777);
 }
 
 /**
@@ -655,6 +668,8 @@ TEST(EMMapper, Z8001_SystemTextUmzug_MapenNahtlos_TrapAusKopie) {
         "  LDL RR2,#<<15>>%0000\n  LDL RR4,#<<0>>%0000\n  LD R6,#%0800\n"
         "COPY: LD R1,@RR4\n  LD @RR2,R1\n  INC R3,#2\n  INC R5,#2\n  DEC R6,#1\n  JR NZ,COPY\n"
         "  LD R1,#%F003\n  LD <<64>>%0800,R1\n"                 // I seg 0 Seite 0 -> 0xF0, V W
+        "  LD R1,#%0003\n  LD <<64>>%0000,R1\n"                 // D seg 0 Seite 0 bis 2 1:1
+        "  LD R1,#%0103\n  LD <<64>>%1000,R1\n  LD R1,#%0203\n  LD <<64>>%2000,R1\n"
         "  LD R0,#%0050\n  SOUT %0000,R0\n"                     // MAPEN | PROTEN
         // ab hier kommt jeder Befehl aus der Kopie: alten Text im Datenraum mit HALT ueberschreiben
         "  LDL RR4,#<<0>>%0000\n  LD R1,#%7A00\n  LD R6,#%0800\n"

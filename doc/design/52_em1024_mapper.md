@@ -1,6 +1,6 @@
 # Entwurf 52: Mapper der EM1024 — Seitenabbildung mit Schutz (Stufe M0)
 
-Stand 2026-12-23 (Befehlsholen des Systembetriebs in Segment 0 wird abgebildet; davor 2026-12-18).  Baut auf `42_em1024.md` und `17_a5120_16.md` §7 auf.  Code: `core/cards/em/em.{h,cpp}`
+Stand 2026-12-24 (der ganze Systembetrieb außer dem Tabellenfenster wird abgebildet; vom 2026-12-23 an nur das Befehlsholen in Segment 0).  Baut auf `42_em1024.md` und `17_a5120_16.md` §7 auf.  Code: `core/cards/em/em.{h,cpp}`
 (`Config::mapper`), Tests `tests/unit/cards/test_em_mapper.cpp`, `tests/cli/cases/mutos8000_boot_em1024_mapper.cli`.
 
 > **Neuentwicklung, nicht historisch.**  Der Mapper ist eine Option der ebenfalls neu entworfenen EM1024.
@@ -25,7 +25,7 @@ der Programmiermodus `MAPPRG` entfällt, die Tabelle ist als eigene Segmente 64.
 ```
 
 * **Abbildung nur für U8001-Speicherzyklen** (Status 1000..1101) bei **MAPEN = 1**: im **Normalbetrieb** (N/S = Normal) alle,
-  im **Systembetrieb nur das Befehlsholen in Segment 0** (§4).  Systemdaten, Systembefehle anderer Segmente, Refresh, E/A,
+  im **Systembetrieb ebenso, außer dem Tabellenfenster** (§4).  Refresh, E/A,
   Quittungen, EPU-Transfer und das ganze **U880-Fenster** laufen nie durch die Abbildung.
 * **Tabellenfenster** (§5): Systembetrieb + SN6 = 1 geht in die SRAMs statt in den Speicher — **unabhängig von MAPEN**.
 * **Option aus (Vorgabe) = bitgleich die EM1024 ohne Mapper** (jede Mapperstelle prüft `map_present_`; Segmente ≥ 16 spiegeln wie bisher auf `SN & 15`).
@@ -103,19 +103,17 @@ Zugriff im Emulator: `EM::mapperFaultWord()`.
 Hardwaregleichung (GAL SEGSEL, mutos8k-plus `em1024mmu/gal/segsel.pld`):
 
 ```
-MAPACT = MEMC*NS*MAPEN + MEMC*/NS*MAPEN*INSTR*/SN6*/SN3*/SN2*/SN1*/SN0
+MAPACT = MEMC*NS*MAPEN + MEMC*/NS*MAPEN*/SN6        (SN6 zwischengespeichert, siehe Quelle)
 ```
 
 * **Normalbetrieb:** Status 1000 `MemData`, 1001 `MemStack`, 1010/1011 EPU-Daten/-Stapel, 1100 `MemInstr`, 1101 `MemInstrFirst`.
-* **Systembetrieb:** nur Status 1100/1101 (Befehlsholen) mit **SN0..SN3 = 0 und SN6 = 0**; SN4/SN5 gehen nicht ein.  Die Bedingung hängt an den
-  **SN-Leitungen der CPU**, nicht am Ergebnis der Segmentweiche; der Index benutzt weiter die Weiche.  Zweck: der Kernel kann seinen Text in
-  eine andere Seite legen und Code und Daten trennen (mutos8k-plus Plan 61 §2.2).
-* **Mit Programmraumstatus laufen auch `LDR`/`LDAR`-Zugriffe (lesend UND schreibend) und das Lesen der PSA** (Trap-/Interrupt- und
-  Resetvektor): sie sind in Segment 0 ebenfalls abgebildet.  Gewöhnliche Lade- und Speicherbefehle sehen den physischen Datenraum.
+* **Systembetrieb:** dieselben Status, alle Segmente; ausgenommen ist nur SN6 = 1 (Tabellenfenster, §5).  SN4/SN5 gehen nicht ein, der Index benutzt das Ergebnis der Segmentweiche.
+  Zweck: der Kernel greift über denselben Weg auf Benutzerdaten zu wie der Prozess, mit Schutz (mutos8k `em1024mmu/doc/segsel_systemdaten.md`, Plan 68).
+* **Mit Programmraumstatus laufen auch `LDR`/`LDAR`-Zugriffe (lesend UND schreibend) und das Lesen der PSA** (Trap-/Interrupt- und Resetvektor).
 
-> **Wer `MAPEN` setzt, braucht in JEDEM benutzten Kontext gültige I-Einträge für Segment 0** (alle Seiten, aus denen Systemcode läuft,
-> samt PSA-Seite).  Sonst holt der Kernel nach `SOUT` bzw. nach dem nächsten Kontextwechsel falsche Befehle: Anfangsmuster Seite `FFH`,
-> mit `PROTEN` Segmenttrap beim Befehlsholen, dessen PSA und Routine wiederum aus der ungültigen Seite kämen.  Das gilt auch für
+> **Wer `MAPEN` setzt, braucht in JEDEM benutzten Kontext gültige I- und D-Einträge für Segment 0** (Systemcode samt PSA-Seite, Daten, Stapel) und für jedes Segment,
+> das er im Systembetrieb anspricht.  Sonst holt der Kernel nach `SOUT` bzw. nach dem nächsten Kontextwechsel falsche Befehle oder verliert seinen Stapel: Anfangsmuster Seite `FFH`,
+> mit `PROTEN` Segmenttrap, dessen Rahmen wieder auf den ungültigen Stapel ginge.  Das gilt auch für
 > Kontexte, die nur für Benutzerprogramme gedacht sind, denn Traps und Interrupts laufen im Kontext des unterbrochenen Programms.
 > Die I-Einträge für Segment 0 liegen im Tabellenfenster unter `<<64>>%0800 + Seite*%1000`.
 
@@ -172,8 +170,8 @@ daran.  Damit fällt Software auf, die eine Tabelle nicht vollständig beschreib
 
 ## 6. Schutz
 
-Wirkt nur bei `PROTEN = 1` und **abgebildeten** Zugriffen (§4: Normalbetrieb, dazu das Befehlsholen des Systembetriebs in Segment 0; MAPEN = 1).
-Ein Verstoß beim Befehlsholen des Systembetriebs sperrt wie im Normalbetrieb (`FFFFH`, `SEGT`, Fehlerwort mit I = 1).  Schutzbyte: Bit 0 `V` (0 = ungültig: Zugriff unterdrückt, SEGT),
+Wirkt nur bei `PROTEN = 1` und **abgebildeten** Zugriffen (§4: Normal- und Systembetrieb; MAPEN = 1).
+Ein Verstoß im Systembetrieb sperrt wie im Normalbetrieb (`FFFFH`, `SEGT`, Fehlerwort).  Schutzbyte: Bit 0 `V` (0 = ungültig: Zugriff unterdrückt, SEGT),
 Bit 1 `W` (0 = Schreiben unterdrückt, SEGT; Lesen ok), Bit 2 `X` (1 = Warnzone: Zugriff ausgeführt, trotzdem SEGT), Bit 3..7 reserviert (werden gespeichert, ohne Wirkung).
 
 * Unterdrücktes Schreiben: Zelle unverändert.  Unterdrücktes **Lesen liefert im Modell `FFFFH`**; auf der Platine ist der Wert **undefiniert** (Pull-up-Netze, vermutlich `FFFFH`) — Software darf sich nicht darauf verlassen.
@@ -199,8 +197,7 @@ Das Emulatormodell der SRAM-Karte hat **keine** RU-Quelle (der Hauptspeicher ist
 * `dev em` (k1520dbg): Zeile **Mapper** mit Register (Kontext, MAPEN, PROTEN), SEGT-Zustand und Fehlerwort (R/W, I/D, Segment, Seite, PV/PW/PX).
 * `dev emmap [Kontext] [all]`: dumpt die Einträge eines Kontexts (Vorgabe: der aktuelle); ohne `all` nur Abweichungen vom Anfangsmuster (`FF`/`00`).
 * Speicheransicht/Disassembler am U8001 nutzen `cellFor16` mit dem tatsächlichen N/S → die abgebildete Zelle, wo der Zyklus abgebildet würde.
-  **Im Systembetrieb in Segment 0 bei MAPEN = 1** zeigen Disassembler, Trace und `psa` (Programmraum) daher den abgebildeten Text, Speicherdump und
-  Watch (Datenraum) den physischen Speicher an derselben Adresse; der Assembler des Debuggers schreibt in den Text.  Das Tabellenfenster zeigen sie nicht (dafür `dev emmap`).
+  Das gilt bei MAPEN = 1 auch für den Systembetrieb: Disassembler, Trace, `psa`, Speicherdump und Watch zeigen den abgebildeten Speicher.  Das Tabellenfenster zeigen sie nicht (dafür `dev emmap`).
 
 ## 9. Abweichungen von der Studie und Entscheidungen
 
@@ -215,10 +212,12 @@ Das Emulatormodell der SRAM-Karte hat **keine** RU-Quelle (der Hauptspeicher ist
 9. **Befehlsholen des Systembetriebs in Segment 0 wird abgebildet** (2026-12-23, mutos8k-plus Plan 61 §2.2; vorher lief der Systembetrieb nie durch
    die Abbildung).  Ein Term mehr in SEGSEL, Platine unverändert.  Original-MUTOS setzt `MAPEN` nie und merkt nichts davon.  Programme, die
    `MAPEN` setzen, müssen ihren Systemtext in jedem Kontext eintragen (§4); zwei Testprogramme dieses Repos waren anzupassen.
+10. **Der ganze Systembetrieb wird abgebildet** (2026-12-24, ersetzt Punkt 9; mutos8k Plan 68).  Nur der Inhalt von SEGSEL ändert sich.  Der EM1024-Kernel aus Plan 61 (`MUTOS1M.SYS`) läuft damit
+   nicht, er braucht gültige Einträge (D, Segment 0) (Plan 68, Paket K0).  Zum Nachstellen des alten GAL: `emstoer mapsys 1` (Debugger).
 
 ## 10. Tests
 
-`EMMapper.*` (`tests/unit/cards/test_em_mapper.cpp`): Option aus/an, Dekodierung (Spezial-E/A, Standard-E/A unverändert), Reset, MAPEN = 0, Abbildung mit I/D-Trennung (Kontexte, Segmentweiche Modus 0), Systemdaten nie abgebildet, Befehlsholen des Systembetriebs (Segment 0, SN4/SN5, andere Segmente, Segmentweiche Modus 0, `LDR`-Schreiben, Schutz),
+`EMMapper.*` (`tests/unit/cards/test_em_mapper.cpp`): Option aus/an, Dekodierung (Spezial-E/A, Standard-E/A unverändert), Reset, MAPEN = 0, Abbildung mit I/D-Trennung (Kontexte, Segmentweiche Modus 0), Systembetrieb (alle Speicherstatus und Segmente, SN4/SN5, Fenster, Segmentweiche Modus 0, `LDR`-Schreiben, Schutz),
 Umzug des Systemtexts nach Segment 15 mit anschliessendem Trap aus der Kopie (`Z8001_SystemTextUmzug_MapenNahtlos_TrapAusKopie`),
 Tabellenfenster Schreiben/Lesen (Stapel/Normalbetrieb/Segmente ohne SN6 unberührt, SN4/SN5, Option aus = Spiegelung), Schutz V/W/X mit SEGT/Fehlerwort (letzter gewinnt)/Quittung, SOUT/SIN im Normalbetrieb = Privileged-Trap, U880-Fenster, Save-State, und ein Z8001-Programm
 (`Z8001_Normalbetrieb_CodeUndDatenGetrennt_SegtBeiSchreibschutz`): der System-Teil füllt die Tabelle über Segment 65 und springt per `IRET` in ein nichtsegmentiertes Normalprogramm, das Code

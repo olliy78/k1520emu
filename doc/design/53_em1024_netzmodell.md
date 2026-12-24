@@ -252,7 +252,7 @@ Der MUTOS-Boot mit Schatten (`schattenboot.py`) wurde mit dem neuen Netzmodell n
 
 ### 8.6 Ergebnisse N6 (2026-12-24)
 
-**Die Platine vom Vormittag des 2026-12-24 bestand N6 nicht** (Befund 1).  Nach der Reparatur ist das Ziel "Einzelzyklen und ein Bootabschnitt ohne Verletzung" für Speicher, E/A und Mapper erreicht; von den Schreibbefunden der IDE ist 5 behoben, 3 und 4 bleiben.
+**Die Platine vom Vormittag des 2026-12-24 bestand N6 nicht** (Befund 1).  Nach der Reparatur ist das Ziel "Einzelzyklen und ein Bootabschnitt ohne Verletzung" für Speicher, E/A und Mapper erreicht; von den Befunden der IDE sind 3 und 5 behoben, 4 bleibt mit höchstens 0,2 ns.
 
 **Bedienung:** `--em-schatten=lang|kurz|ecken|zufall[,saat=N][,neu=N][,ab=N][,fenster=W/P][,osz][,gleichlauf=NS]` (`boot_trace`, `k1520dbg`); dieselbe Syntax in `EM_NETZ_ZEIT` für die Tests.
 `fenster=W/P`: von je P Zyklen laufen W mit Zeiten.  Buszyklen in `adapter_zeit.cpp`, Tests in `test_em_netz_zeitlauf.cpp`.
@@ -263,7 +263,7 @@ Der MUTOS-Boot mit Schatten (`schattenboot.py`) wurde mit dem neuen Netzmodell n
 |---|---|---|---|
 | 1 | SN0..SN3, SN6 gehen ohne Latch vom U8001 in U501 und bestimmten MA12..MA19 | SN gilt nur bis 20 ns nach der steigenden Flanke von **T2** (Nr. 7; Handbuch S. 80, 95, am Scan geprüft); `/DS` beim Schreiben fällt später | **Schaltungsfehler, behoben** |
 | 2 | Tabellenfenster: `/NE245M`, `/NE245P` und `/NWEMAP`, `/NWEPRO` enden mit derselben Flanke von `/DS` | Daten vor dem Schreibende bis -7,0 ns | **behoben** (`mapctl.pld`) |
-| 3 | IDE schreiben: `/NG1` endet eine GAL-Laufzeit nach `/IOWR`, die Daten verschwinden vor ATA t4 = 30 ns | bis -28,7 ns, nach der Reparatur von 5 bis -26,9 ns | formal verletzt, siehe unten |
+| 3 | IDE schreiben: `/NG1` endet eine GAL-Laufzeit nach `/IOWR`, die Daten verschwinden vor ATA t4 = 30 ns | bis -28,7 ns, nach der Reparatur von 5 bis -26,9 ns | **behoben** (`gide.pld`, 8.8) |
 | 4 | U603, Haltezeit 5 ns beim oberen Byte | bis -3,2 ns; seit dem längeren `/IORD` bis -0,2 ns, nur noch in den Ecken (10 von 200) | nur, wenn die Ausgänge **eines** GAL unabhängig streuen |
 | 5 | `SAB1` schaltet die IDE-Schreibdaten vor dem Ende von `/IOWR` um (ATA t3) | bis -57,5 ns | **behoben** (`gide.pld`) |
 | 6 | U880 schreibt in den Speicher: `/NOEDH`, `/NOEDL` enden mit derselben Flanke wie `/NWEM` | Daten vor dem Schreibende bis -21,5 ns (`zufall,saat=5`) | **behoben** (`ramctl.pld`) |
@@ -278,8 +278,7 @@ Kein Befund ist unterdrückt: Tests verlangen die genaue Menge der Verletzungen.
   Eine erste Fassung für die Tabellen (Treiber beim Schreiben im ganzen Zyklus offen) war falsch: sie ragte in den Nachbarzyklus und störte BD vor dem Schließen von U407/U408 (-2,9 ns).  Der Test `BefundTabelleSchreibenDannLesen` hält das fest.
 * **Befund 5:** `SAB1 = ... + SAB1*/NG1`: der Umschalter des 646 hält sich, bis der Treiber abgeschaltet ist; vorher konnte er noch bei offenem Treiber vom gemerkten Low-Byte auf den laufenden Bus (High-Byte) wechseln.
   Nur GAL-Inhalt.  `GleichlaufImChip`: 0 von 800 Würfen.
-* **Befund 3 bleibt formal:** t4 = 30 ns gilt für PIO-Modus 0, in Modus 3 und 4 sind es 10 ns (Tabellen von Laufwerks- und CF-Herstellern).  *Abschätzung, nicht gemessen:* nach dem Abschalten treibt niemand die Leitungen,
-  sie halten ihren Pegel über die Kapazität (10 uA Leckstrom an 30 pF: 10 mV in 30 ns; D7 mit 10 kOhm nach Masse: 0,5 V).
+* **Befund 3:** die Treiber halten sich nach einem Schreibzugriff, bis der U880 die Adresse wechselt (8.8).
 * **Ende des IDE-Lesens** (aus dem Vergleich mit der GIDE-Karte, 8.7): `/IORD` endet jetzt erst, wenn `SAB1` dem Flipflop LH gefolgt ist und `/NG1` aus ist.  `/IORD` ist zugleich `DIR` von U602, der vorher kurz gegen die Platte trieb.  Nur `gide.pld`.
 * **Zeitmodell berichtigt:** der U880 wechselte die Adresse manchmal früher als 130 ns nach `/RD`, `/WR` (`taRD`, TGL 37271/01 Tabelle 10, am Scan geprüft).
 * Gegenprobe für Befund 1: hält man `/AS` an U501 im Test fest auf L, erscheinen die Verletzungen wieder.
@@ -314,7 +313,7 @@ Umgekehrt fehlte Befund 1 dort: `laufzeit.py` prüft nur, ob SN rechtzeitig komm
 **GIDE-Karte** (Tilmann Reh 1995, GAL-Gleichungen und Schaltplan öffentlich, nicht im Repo; eigene Simulation beider Schaltungen, je 2000 Folgen):
 
 * Logik über alle 256 Tore und 3262 zufällige Zugriffe gleich, mit einer Ausnahme: nach einer ungeraden Zahl von Datenbytes schreibt das Original das gemerkte Byte statt des neuen Werts in ein Task-File-Register.  `SAB1` verhindert das bei uns.
-* Schreiben: auch das Original garantiert ATA t4 = 30 ns nicht (dort im schlechtesten Fall 0, bei uns 3 ns).
+* Schreiben: auch das Original garantiert ATA t4 = 30 ns nicht (dort im schlechtesten Fall 0, bei uns 3 ns; seit 8.8 mindestens 73).
 * Lesen: dort war das Original besser.  Nach der Änderung an `gide.pld`: Kollision U602 gegen Platte mit Gleichlauf keine (vorher bis 16 ns), ohne Gleichlauf bis 24 ns und selten (158 statt 1707 von 2000); oberes Byte 8,5 statt 5,6 ns.
 * *Angenommen:* Zeiten der Platte (Daten 5 bis 30 ns nach `/IORD` losgelassen) und Mindestzeiten der 74HCT646 (0, im Datenblatt nicht genannt).
 

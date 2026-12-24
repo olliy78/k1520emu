@@ -10,6 +10,7 @@
 #include <chrono>
 #include <cstdio>
 #include <deque>
+#include <map>
 #include <set>
 #include <string>
 #include <vector>
@@ -356,6 +357,110 @@ TEST(EmNetzZeitlauf, BefundTabelleSchreibenDannLesen) {
 }
 
 /**
+ * @test EmNetzZeitlauf/SystemdatenUeberDenMapper
+ * @brief SEGSEL seit 2026-12-24 (mutos8k em1024mmu/doc/segsel_systemdaten.md, Abschnitt 4): Daten und Stapel des Systembetriebs
+ *   laufen durch den Mapper.  Dicht aufeinander: System/Benutzer, Tabellenfenster, eigener Stapeleintrag neu und sofort
+ *   benutzt, gesperrtes Schreiben (auch abwechselnd mit Lesen wie LDIR), MAPEN und PROTEN umschalten.  Soll: eigenes Modell.
+ */
+TEST(EmNetzZeitlauf, SystemdatenUeberDenMapper) {
+    using S = Z8kStatus;
+    const S daten = static_cast<S>(8), stapel = static_cast<S>(9), befehl = static_cast<S>(12);
+    struct Schritt { Z8kBusCycle c; bool schreiben; uint16_t wert; };
+    for (const char* art : {"lang", "kurz", "ecken", "zufall"}) {
+        const bool wurf = std::string(art) == "ecken" || std::string(art) == "zufall";
+        Adapter a;
+        a.stelleZeit(zeit(art));
+        a.netzEin();
+        pio8(a);
+        pio16(a);
+        a.z8k(zyklus(S::SegTrapAck, 0, 0), false, 0);
+        a.z8k(zyklus(S::Io, 0, 0x0080), true, 0x00C0);                   // Segmentweiche Modus 2
+        a.nachlauf();
+        a.loescheRandbefunde();
+        a.platine().netz.loescheBefunde();
+        std::map<uint32_t, uint16_t> zelle;                              // Modell: Speicherworte und Tabelle
+        std::map<unsigned, uint16_t> tabelle;
+        int gelesen = 0, gesperrt = 0;
+        for (int saat = 1; saat <= (wurf ? 200 : 1); ++saat) {
+            if (wurf) a.wuerfle(uint64_t(saat));
+            uint16_t zahl = uint16_t(saat * 0x1357);
+            const auto w = [&zahl] { return zahl = uint16_t(zahl * 0x6255 + 0x3619); };
+            std::vector<Schritt> f;
+            const auto mem = [&f](S st, int seg, int adr, bool schreiben, uint16_t v, bool system = true, bool wort = true) {
+                Z8kBusCycle c = zyklus(st, seg, adr, wort);
+                c.system = system;
+                f.push_back({c, schreiben, v});
+            };
+            const auto reg = [&f](uint16_t v) { f.push_back({zyklus(S::SpecialIo, 0, 0), true, v}); };
+            const auto tab = [&](int seg, int seite, bool i, uint16_t v) { mem(daten, 0x40 | seg, seite << 12 | (i ? 0x800 : 0), true, v); };
+            reg(0);
+            mem(daten, 0, 0x1000, true, w());                            // Zellen am Mapper vorbei
+            mem(daten, 2, 0x2000, true, w());
+            mem(daten, 2, 0x4000, true, w());
+            tab(0, 1, false, 0x2103); tab(0, 2, false, 0x2201); tab(1, 1, false, 0x3103); tab(0, 1, true, 0x2401);
+            reg(0x50);
+            mem(stapel, 0, 0x1000, true, w());                           // Rahmen: schreiben, lesen
+            mem(stapel, 0, 0x1000, false, 0);
+            mem(daten, 1, 0x1000, true, w(), false);                     // Benutzer -> System -> Benutzer
+            mem(daten, 1, 0x1000, false, 0);
+            mem(daten, 1, 0x1002, true, w());
+            mem(daten, 1, 0x1002, false, 0, false);
+            mem(befehl, 0, 0x1000, false, 0);
+            mem(daten, 0, 0x1000, true, 0x4242, true, false);            // Byte, dann Systemdaten -> Fenster -> Systemdaten
+            mem(daten, 0x40, 0x1000, false, 0);
+            mem(daten, 0, 0x1000, false, 0);
+            tab(0, 1, false, 0x2503);                                    // Eintrag des laufenden Stapels, sofort benutzt
+            mem(stapel, 0, 0x1006, true, w());
+            mem(stapel, 0, 0x1006, false, 0);
+            tab(0, 1, false, 0x2103);
+            mem(stapel, 0, 0x1000, false, 0);
+            for (int i = 0; i < 3; ++i) {                                // LDIR auf eine schreibgeschuetzte Seite
+                mem(daten, 0, 0x1000, false, 0);
+                mem(daten, 0, 0x2000, true, w());
+            }
+            mem(stapel, 0, 0x2000, true, 0x1111, true, false);           // gesperrtes Byte
+            mem(daten, 0, 0x2000, false, 0);
+            f.push_back({zyklus(S::SegTrapAck, 0, 0), false, 0});
+            reg(0x10);                                                   // PROTEN aus: dieselbe Seite ist beschreibbar
+            mem(daten, 0, 0x2002, true, w());
+            mem(daten, 0, 0x2002, false, 0);
+            reg(0);                                                      // MAPEN aus: wieder die Zellen selbst
+            mem(stapel, 0, 0x1000, false, 0);
+            mem(daten, 2, 0x2000, false, 0);
+            uint16_t mreg = 0;
+            for (size_t i = 0; i < f.size(); ++i) {
+                const Schritt& s = f[i];
+                const bool dicht = i + 1 < f.size() && f[i + 1].c.isMemory() && s.c.isMemory();
+                const Wert g = a.z8k(s.c, s.schreiben, s.wert, dicht ? &f[i + 1].c : nullptr).wert;
+                if (s.c.st == S::SpecialIo) { mreg = s.wert; continue; }
+                if (!s.c.isMemory()) continue;
+                const unsigned index = (s.c.st == befehl ? 256u : 0u) | (s.c.seg & 15u) << 4 | s.c.addr >> 12;
+                if (s.c.seg & 0x40) {
+                    if (s.schreiben) tabelle[(s.c.addr & 0x800 ? 256u : 0u) | (s.c.seg & 15u) << 4 | s.c.addr >> 12] = s.wert;
+                    else ASSERT_EQ((g.daten ^ tabelle[index]) & g.bekannt & 0xFF03, 0) << art << " saat " << saat << " Schritt " << i;
+                    continue;
+                }
+                uint32_t z = uint32_t(s.c.seg & 15) << 16 | s.c.addr;
+                if (mreg & 0x10) z = uint32_t(tabelle[index] >> 8) << 12 | (s.c.addr & 0xFFF);
+                if (s.schreiben && (mreg & 0x40) && !(tabelle[index] & 2)) { ++gesperrt; continue; }
+                if (s.schreiben) {
+                    const uint16_t maske = s.c.word ? 0xFFFF : s.c.addr & 1 ? 0x00FF : 0xFF00;
+                    zelle[z] = uint16_t((zelle[z] & ~maske) | (s.wert & maske));
+                } else if (zelle.count(z)) {
+                    ++gelesen;
+                    ASSERT_EQ(g.daten, zelle[z]) << art << " saat " << saat << " Schritt " << i;
+                    ASSERT_EQ(g.bekannt, 0xFFFF) << art << " saat " << saat << " Schritt " << i;
+                }
+            }
+            a.nachlauf();
+            ASSERT_EQ(verletzt(a), "") << art << " saat " << saat;
+        }
+        EXPECT_EQ(gesperrt, wurf ? 800 : 4) << art;
+        EXPECT_GE(gelesen, wurf ? 2600 : 13) << art;
+    }
+}
+
+/**
  * @test EmNetzZeitlauf/BehobenU880Datenhaltezeit
  * @brief Befund 6: RAMCTL haelt NOEDH/NOEDL, bis /NWEM weg ist.  Schreiben und Lesen des U880 im Fenster.
  */
@@ -403,8 +508,7 @@ TEST(EmNetzZeitlauf, SegmentLatchNieZuFaelltAuf) {
 
 /**
  * @test EmNetzZeitlauf/BefundIdeStecker
- * @brief BEFUND (N6): nach /IOWR nimmt GIDE /NG1 die Freigabe der 646 schon nach einer GAL-Laufzeit zurueck (ATA t4 =
- *   30 ns).  Dazu U603 Haltezeit (Ecken: /NIORD vor dem Pin LH desselben GAL gezogen, ohne Gleichlauf im Chip).
+ * @brief ATA t4 = 30 ns nach /IOWR wird eingehalten (bis 2026-12-24 schaltete /NG1 eine GAL-Laufzeit nach /IOWR ab); es bleibt U603 Haltezeit (Ecken: /NIORD vor dem Pin LH desselben GAL gezogen, ohne Gleichlauf im Chip).
  */
 TEST(EmNetzZeitlauf, BefundIdeStecker) {
     for (const char* art : {"kurz", "ecken,saat=1"}) {
@@ -427,9 +531,7 @@ TEST(EmNetzZeitlauf, BefundIdeStecker) {
         EXPECT_EQ(d8(false, 0).daten, 0x34) << art;
         EXPECT_EQ(d8(false, 0).daten, 0x12) << art;
         std::set<std::string> soll;
-        const bool ecken = std::string(art) != "kurz";    // Ecke 1: bei D1..D4, D6, D7 schaltet U602 spaet genug ab
-        for (int i = 0; i < 16; ++i)
-            if (!ecken || i == 0 || i == 5 || i > 7) soll.insert("X3 D" + std::to_string(i) + " Daten nach Schreibende");
+        const bool ecken = std::string(art) != "kurz";
         for (int i = 0; ecken && i < 8; ++i) soll.insert("U603 B" + std::to_string(i) + " Haltezeit");
         EXPECT_EQ(menge(a), soll) << art;
     }
@@ -495,9 +597,9 @@ TEST(EmNetzZeitlauf, GleichlaufImChip) {
                 std::printf("  %-6s %-11s Befund %-16s %3d/%d Wuerfe, schlimmste %.1f ns\n", art, gl ? "gleichlauf2" : "streng",
                             kName[k], befund[k].wuerfe, N, befund[k].wuerfe ? befund[k].schlimmste : 0.0);
             EXPECT_EQ(befund[0].wuerfe, 0) << art;
+            EXPECT_EQ(befund[1].wuerfe, 0) << art;            // behoben: die Treiber bleiben an, bis die Adresse wechselt
             EXPECT_EQ(befund[3].wuerfe, 0) << art;            // behoben: SAB1 haelt sich, bis /NG1 weg ist (gide.pld)
             if (!gl) {
-                EXPECT_GT(befund[1].wuerfe, 0) << art;
                 // 4: seit der laengeren /IORD (gide.pld) nur noch in den Ecken und unter 1 ns
                 EXPECT_EQ(befund[2].wuerfe > 0, std::string(art) == "ecken") << art;
                 EXPECT_GT(befund[2].schlimmste, -1.0) << art;

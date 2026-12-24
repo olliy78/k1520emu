@@ -574,8 +574,7 @@ bool EM::setFault(const std::string& name, uint32_t v) {
     else if (name == "a35")   flt_.a35_and &= uint8_t(~v);
     else if (name == "st8")   flt_.st8_and &= uint8_t(~v);
     else if (name == "mreg")  flt_.mreg_stuck = true;
-    else if (name == "mapsys") flt_.map_sys_off = true;
-    else if (name == "mapsn") flt_.map_sn &= uint8_t(~(1u << (v & 7)));
+    else if (name == "mapsys") flt_.map_sys = int(v & 3);
     else return false;
     updateMode();
     return true;

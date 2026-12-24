@@ -165,7 +165,7 @@ TEST(EMDiag, Fehlereinbau_DatenbitUndB0H) {
 }
 
 /** @test EMDiag/Fehlereinbau_SystemtermVonMapact
- *  @brief `mapsys` nimmt dem Befehlsholen des Systembetriebs die Abbildung, `mapsn` n bildet Segment 1 << n mit ab. */
+ *  @brief Heil bildet der Systembetrieb alles ab ausser dem Tabellenfenster; `mapsys` n setzt einen anderen Systemterm ein. */
 TEST(EMDiag, Fehlereinbau_SystemtermVonMapact) {
     Rig r;
     r.start();
@@ -175,20 +175,21 @@ TEST(EMDiag, Fehlereinbau_SystemtermVonMapact) {
         return c;
     };
     auto wr = [&](Z8kStatus st, uint8_t seg, uint16_t addr, uint16_t v) { r.em.u8001().write(cyc(st, seg, addr, false), v); };
-    auto zelle = [&](uint8_t seg) { return r.em.cellFor16(cyc(Z8kStatus::MemInstr, seg, 0x2000, true)); };
     wr(Z8kStatus::Io, 0, 0x0080, 0x00C0);                       // Segmentweiche Modus 2
-    for (uint8_t s : {0, 1, 2, 4, 8}) wr(Z8kStatus::MemData, uint8_t(64 + s), 0x2800, 0x4201);   // (I, s, Seite 2) -> 42H
+    for (uint8_t s : {0, 1, 8})
+        for (uint16_t a : {0x2000, 0x2800}) wr(Z8kStatus::MemData, uint8_t(64 + s), a, 0x4201);   // (D und I, s, Seite 2) -> 42H
     wr(Z8kStatus::SpecialIo, 0, 0, EM::kMapEn);
-    EXPECT_EQ(zelle(0), 0x42000u);
-    for (int n = 0; n < 4; ++n) {
-        const uint8_t s = uint8_t(1u << n);
-        EXPECT_EQ(zelle(s), uint32_t(s) << 16 | 0x2000u) << n;
-        ASSERT_TRUE(r.em.setFault("mapsn", uint32_t(n)));
-        EXPECT_EQ(zelle(s), 0x42000u) << n;
+    // abgebildet?  Spalten: Befehl Segment 0, Befehl 1 und 8, Daten Segment 0, Daten 1 und 8
+    const bool soll[5][4] = {{true, true, true, true}, {false, false, false, false}, {true, false, false, false},
+                             {true, true, false, false}, {true, false, true, false}};
+    for (int f = -1; f < 4; ++f) {
         r.em.clearFaults();
+        if (f >= 0) { ASSERT_TRUE(r.em.setFault("mapsys", uint32_t(f))); }
+        for (int daten = 0; daten < 2; ++daten)
+            for (uint8_t s : {0, 1, 8}) {
+                const auto st = daten ? Z8kStatus::MemData : Z8kStatus::MemInstr;
+                EXPECT_EQ(r.em.cellFor16(cyc(st, s, 0x2000, true)),
+                          soll[f + 1][2 * daten + (s != 0)] ? 0x42000u : uint32_t(s) << 16 | 0x2000u) << f << " " << daten << " " << int(s);
+            }
     }
-    ASSERT_TRUE(r.em.setFault("mapsys", 0));
-    EXPECT_EQ(zelle(0), 0x02000u);
-    r.em.clearFaults();
-    EXPECT_EQ(zelle(0), 0x42000u);
 }
