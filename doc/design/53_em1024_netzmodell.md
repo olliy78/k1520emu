@@ -1,6 +1,6 @@
 # Entwurf 53: Netzmodell der EM1024/MMU — die Platine Baustein für Baustein im Emulator
 
-Stand 2026-12-24, **N0 bis N6 umgesetzt** (Ergebnisse in 8.1 bis 8.6).  **N6 fand einen Schaltungsfehler: SN ohne Latch (8.6), Reparatur offen.**  Baut auf `42_em1024.md` (EM1024) und `52_em1024_mapper.md` (Mapper) auf.
+Stand 2026-12-24, **N0 bis N6 umgesetzt** (Ergebnisse in 8.1 bis 8.6).  **N6 fand einen Schaltungsfehler: SN ohne Latch (8.6), in der Schaltung behoben.**  Baut auf `42_em1024.md` (EM1024) und `52_em1024_mapper.md` (Mapper) auf.
 Schaltung: Projekt mutos8k, `em1024mmu/` (Netzliste `schaltung/em1024mmu.net`, GAL-Quellen `gal/*.pld`).
 
 ## 1. Ziel
@@ -252,26 +252,35 @@ Der MUTOS-Boot mit Schatten (`schattenboot.py`) wurde mit dem neuen Netzmodell n
 
 ### 8.6 Ergebnisse N6 (2026-12-24)
 
-**Die gezeichnete Platine besteht N6 nicht.**  Das Ziel "Einzelzyklen und ein Bootabschnitt ohne Verletzung" ist nur mit dem nachgebildeten SN-Latch (`sn=latch`, ein Vorschlag, nicht der Stand der Platine) erreicht.
+**Die Platine vom Vormittag des 2026-12-24 bestand N6 nicht** (Befund 1).  Nach der Reparatur ist das Ziel "Einzelzyklen und ein Bootabschnitt ohne Verletzung" für Speicher, E/A und Mapper erreicht; die Schreibbefunde der IDE (3 bis 5) bleiben.
 
-**Bedienung:** `--em-schatten=lang|kurz|ecken|zufall[,saat=N][,neu=N][,ab=N][,fenster=W/P][,osz][,sn=latch][,gleichlauf=NS]` (`boot_trace`, `k1520dbg`); dieselbe Syntax in `EM_NETZ_ZEIT` für die Tests.
+**Bedienung:** `--em-schatten=lang|kurz|ecken|zufall[,saat=N][,neu=N][,ab=N][,fenster=W/P][,osz][,gleichlauf=NS]` (`boot_trace`, `k1520dbg`); dieselbe Syntax in `EM_NETZ_ZEIT` für die Tests.
 `fenster=W/P`: von je P Zyklen laufen W mit Zeiten.  Buszyklen in `adapter_zeit.cpp`, Tests in `test_em_netz_zeitlauf.cpp`.
 
 **Befunde** (*gemessen* im Modell; Grenzen aus den Datenblättern):
 
 | Nr. | Befund | Größe | Bewertung |
 |---|---|---|---|
-| 1 | SN0..SN3, SN6 gehen ohne Latch vom U8001 in U501 und bestimmen MA12..MA19 | SN gilt nur bis 20 ns nach der steigenden Flanke von **T2** (Nr. 7; Handbuch S. 80, 95, am Scan geprüft); `/DS` beim Schreiben fällt später | **Schaltungsfehler** |
-| 2 | Tabellenfenster: `/NE245M`, `/NE245P` und `/NWEMAP`, `/NWEPRO` enden mit derselben Flanke von `/DS` | Daten vor dem Schreibende bis -7,0 ns | formal verletzt; *vermutet:* die Leitungskapazität hält den Wert |
+| 1 | SN0..SN3, SN6 gehen ohne Latch vom U8001 in U501 und bestimmten MA12..MA19 | SN gilt nur bis 20 ns nach der steigenden Flanke von **T2** (Nr. 7; Handbuch S. 80, 95, am Scan geprüft); `/DS` beim Schreiben fällt später | **Schaltungsfehler, behoben** |
+| 2 | Tabellenfenster: `/NE245M`, `/NE245P` und `/NWEMAP`, `/NWEPRO` enden mit derselben Flanke von `/DS` | Daten vor dem Schreibende bis -7,0 ns | **behoben** (`mapctl.pld`) |
 | 3 | IDE schreiben: `/NG1` endet eine GAL-Laufzeit nach `/IOWR`, die Daten verschwinden vor ATA t4 = 30 ns | bis -28,7 ns | formal verletzt |
 | 4 | U603, Haltezeit 5 ns beim oberen Byte | bis -3,2 ns | nur, wenn die Ausgänge **eines** GAL unabhängig streuen |
 | 5 | `SAB1` schaltet die IDE-Schreibdaten vor dem Ende von `/IOWR` um (ATA t3) | bis -57,5 ns | wie 4 |
+| 6 | U880 schreibt in den Speicher: `/NOEDH`, `/NOEDL` enden mit derselben Flanke wie `/NWEM` | Daten vor dem Schreibende bis -21,5 ns (`zufall,saat=5`) | **behoben** (`ramctl.pld`) |
 
 Mit `gleichlauf=2` (*Annahme:* ein Tempo je Chip, 2 ns Streuung) verschwinden 4 und 5, 2 und 3 bleiben.  Das Datenblatt sichert den Gleichlauf nicht zu.
 Kein Befund ist unterdrückt: Tests verlangen die genaue Menge der Verletzungen.  Als `erwartet` geführt wird nur Set-up/Hold des ungenutzten A-Registers von U602 beim Lesen.
 
-**Mit `sn=latch`** (74HCT573, `LE` = `AS`, Zeiten aus der Tabelle): kleinste Haltereserve des Latches 9,4 ns (200 Würfe `ecken`), Setzzeit mindestens 179,7 ns.
-MUTOS auf EM1024 mit Mapper bis zur Shell und `ls -l /`, je einmal `lang` und `zufall` mit `fenster=2000/200000`: 94,4 Mio. Zyklen, davon **946 000 (1 %) mit Zeiten**, 0 Verletzungen, 0 Abweichungen.
+**Reparatur ohne zusätzlichen IC** (mutos8k, 2026-12-24):
+
+* **Befund 1:** SEGSEL speichert `WIN`, `MAPACT` und `SG0..3` über Rückführung, durchlässig bei `/AS` = L.  U501 Pin 13 bekommt dafür `NAS` statt `M8`; auf der Platine rund 2 mm neue Bahn.
+* **Befunde 2 und 6:** Die Datentreiber halten sich selbst, bis `/WE` weg ist.  Nur GAL-Inhalt.
+  Eine erste Fassung für die Tabellen (Treiber beim Schreiben im ganzen Zyklus offen) war falsch: sie ragte in den Nachbarzyklus und störte BD vor dem Schließen von U407/U408 (-2,9 ns).  Der Test `BefundTabelleSchreibenDannLesen` hält das fest.
+* Gegenprobe für Befund 1: hält man `/AS` an U501 im Test fest auf L, erscheinen die Verletzungen wieder.
+* Nebenwirkung: MA12..MA19 schweben in E/A- und internen Zyklen des U8001.  Kein aktiver Baustein liest sie dann (*aus Netzliste und Gleichungen gelesen*, nicht gemessen).
+
+**MUTOS auf EM1024 mit Mapper bis zur Shell und `ls -l /`** (endgültige GAL-Quellen), je einmal `lang,fenster=2000/60000` und `zufall,saat=3,fenster=2000/60000,neu=500`:
+94,4 Mio. Zyklen, davon **3,1 Mio. (3,3 %) mit Zeiten**, 0 Verletzungen, 0 Abweichungen.  Die Fenster treffen nicht jede Zyklusfolge; dafür sind die gezielten Folgen in `test_em_netz_zeitlauf.cpp` da (je 200 Würfe).
 
 **Gegenprobe zu `laufzeit.py`** (`mutos8k: tools/em1024/reserven.py`): 17 Prüfungen verglichen (`Z-WAIT` nicht abgetastet), gemessene Reserve nie kleiner als die statische, mit sechs erklärten Ausnahmen:
 fünfmal 1,3 bis 3 ns (zwei Grenzen der Busnorm widersprechen sich um 3 ns), einmal `K-IO-RDY` 18,3 ns (OUT-Zyklus, den `laufzeit.py` nicht prüft).

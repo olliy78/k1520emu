@@ -164,18 +164,15 @@ if(K1520_EM_NETZ)
     # N5: GIDE und Uhr am Netzmodell
     k1520_add_test(em_netz_gide SRC cards/test_em_netz_gide.cpp
                    LIBS k1520_em_netz_schatten k1520_gide k1520_k3526 LABELS "${_lbl}")
-    # N6: dieselben Schattenlaeufe mit Buszeiten (EM_NETZ_ZEIT).  sn=latch = VORGESCHLAGENER 74HCT573 fuer SN0..SN3/SN6
-    # (nicht Stand der Platine; ohne ihn BEFUND "SN ohne Latch").  Die Befunde der Platine prueft test_em_netz_zeitlauf.cpp
+    # N6: dieselben Schattenlaeufe mit Buszeiten (EM_NETZ_ZEIT).  Befunde der Platine prueft test_em_netz_zeitlauf.cpp
     # als genaue Mengen.  Alle Faelle hier muessen gruen sein.
     #   Programm | Zeitoption | gtest-Filter
-    set(_zeitfaelle
-        "schatten_em|lang,sn=latch|*"       "schatten_em|ecken,saat=1,sn=latch|*"
-        "schatten_em16|lang,sn=latch|*"     "schatten_em16|ecken,saat=1,sn=latch|*"
-        "schatten_mapper|lang,sn=latch|*"   "schatten_mapper|ecken,saat=1,sn=latch|*"
-        # nur der erste Fall: beide zusammen dauern ueber eine Minute
-        "mapperprogramm|lang,sn=latch|*TabellenSeitenSchutz"
-        "mapperprogramm|ecken,saat=1,sn=latch|*TabellenSeitenSchutz"
-        "gide|lang|*")
+    set(_zeitfaelle "gide|lang|*")
+    foreach(_z "lang" "kurz" "ecken,saat=1" "ecken,saat=7" "zufall,saat=1" "zufall,saat=5")
+        list(APPEND _zeitfaelle "schatten_em|${_z}|*" "schatten_em16|${_z}|*" "schatten_mapper|${_z}|*"
+             # nur der erste Fall: beide zusammen dauern ueber eine Minute
+             "mapperprogramm|${_z}|*TabellenSeitenSchutz")
+    endforeach()
     foreach(_f IN LISTS _zeitfaelle)
         string(REPLACE "|" ";" _f "${_f}")
         list(GET _f 0 _prog)

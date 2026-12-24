@@ -16,8 +16,6 @@ void Adapter::netzEin() {
     p_ = std::make_unique<Platine>();
     em1024::baue(*p_, {});
     Platine& p = *p_;
-    latch_ = opt_.snLatch;
-    if (latch_) baueSnLatch();
     for (int i = 0; i < 8; ++i) s_.d[i] = p.treiber("X1", kD[i]);
     for (int i = 0; i < 16; ++i)
         s_.a[i] = p.treiber("X1", std::string(i % 2 ? "C" : "A") + std::to_string(i < 8 ? 19 - i / 2 : 18 - i / 2));
@@ -25,11 +23,7 @@ void Adapter::netzEin() {
     s_.iorq = p.treiber("X1", "C24"); s_.m1 = p.treiber("X1", "A26"); s_.reset = p.treiber("X1", "A20");
     s_.iei = p.treiber("X1", "C10");
     for (int i = 0; i < 16; ++i) s_.ad[i] = p.treiber("U401", std::to_string(kAD[i]));
-    for (int i = 0; i < 7; ++i) {
-        const int q = !latch_ ? -1 : i < 4 ? i : i == 6 ? 4 : -1;
-        s_.sn[i] = q < 0 ? p.treiber("U401", std::to_string(kSN[i]))
-                         : p.netz.neuerTreiber(sn_d_[q], "U401.SN" + std::to_string(i));
-    }
+    for (int i = 0; i < 7; ++i) s_.sn[i] = p.treiber("U401", std::to_string(kSN[i]));
     for (int i = 0; i < 4; ++i) s_.st[i] = p.treiber("U401", std::to_string(kST[i]));
     s_.as = p.treiber("U401", "34"); s_.ds = p.treiber("U401", "19"); s_.zmreq = p.treiber("U401", "18");
     s_.rw = p.treiber("U401", "30"); s_.ns = p.treiber("U401", "31"); s_.bw = p.treiber("U401", "32");
@@ -50,10 +44,6 @@ void Adapter::netzEin() {
     setze(s_.iei, false);                          // /IEI: PIO freigegeben
     cpuRuhe();
     ruhe();
-    if (latch_) {                                  // wie die CPU im Hochlauf: ein /AS-Impuls fuellt den Latch
-        setze(s_.as, false); ruhe();
-        setze(s_.as, true); ruhe();
-    }
     reset();
     takte(1);
     if (opt_.an) {

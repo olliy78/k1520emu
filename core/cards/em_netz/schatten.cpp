@@ -52,11 +52,6 @@ bool Schatten::passt(const EM& em) {
 }
 
 Schatten::Schatten(EM& em, const Zeitoption& zeit) : em_(em), zeit_(zeit) {
-    if (zeit_.snLatch) {                       // die Platine mit dem vorgeschlagenen Latch bauen, noch ohne Zeiten
-        Zeitoption aus = zeit_;
-        aus.an = false;
-        a_.stelleZeit(aus);
-    }
     em.setSpiegel(this);
 }
 
@@ -361,9 +356,7 @@ void Schatten::netzEin() {
     mo_ = busack_ = false;
     Zeitoption o = zeit_;
     o.an = zeitFaellig();
-    Zeitoption aus = zeit_;                       // ohne Zeiten, aber mit sn=latch
-    aus.an = false;
-    a_.stelleZeit(aus);                           // die alte Platine verfaellt
+    a_.stelleZeit(Zeitoption{});                 // die alte Platine verfaellt
     if (o.an) a_.stelleZeit(o);                   // netzEin() faehrt ohne Zeiten hoch und schaltet dann um
     a_.netzEin();
     lhNachReset_ = true;                          // beim Hochlaufen sieht das GAL Taktflanken mit beliebiger Adresse

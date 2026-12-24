@@ -1,7 +1,7 @@
 #pragma once
 // --em-schatten (boot_trace, k1520dbg): Netzmodell der EM1024/MMU-Platine neben der Karte EM (Entwurf 53 N4, N5: mit GIDE und Uhr).
 // Die Karte EM bleibt fuehrend; der Bericht kommt beim Abbau der Maschine auf stderr.
-// N6: --em-schatten=lang|kurz|ecken|zufall[,saat=N][,neu=N][,ab=N][,fenster=W/P][,osz][,sn=latch][,gleichlauf=NS] rechnet mit Laufzeiten.
+// N6: --em-schatten=lang|kurz|ecken|zufall[,saat=N][,neu=N][,ab=N][,fenster=W/P][,osz][,gleichlauf=NS] rechnet mit Laufzeiten.
 #include <cstdio>
 #include <memory>
 

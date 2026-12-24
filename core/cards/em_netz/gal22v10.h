@@ -46,6 +46,8 @@ public:
     /// Power-up reset des ATF22V10C: alle Register L.  Noetig nach dem ersten Einschwingen, weil ein Takt, der
     /// dabei von unbestimmt auf H geht, sonst als moegliche Flanke zaehlt.
     void einschalten() { regH_ = 0; regL_ = 0x00FFFFFEu; anstossen(); }
+    /// Nur Tests: dieser Baustein sieht an seinem Eingang @p pin fest den Pegel @p p (das Netz bleibt unveraendert)
+    void halte(int pin, Pegel p) { fest_ |= 1u << pin; festH_ |= p == Pegel::H ? 1u << pin : 0; festL_ |= p == Pegel::L ? 1u << pin : 0; anstossen(); }
     /// Flipflop eines registrierten Ausgangs (Pin 14..23)
     Pegel zustand(int pin) const;
 
@@ -67,6 +69,7 @@ private:
     int64_t su_ = -1, h_ = -1, tw_ = -1;
     uint64_t flanke_ = 0;
     const GalProgramm& prog_;
+    uint32_t fest_ = 0, festH_ = 0, festL_ = 0;   ///< siehe halte()
     uint32_t regH_ = 0, regL_;               ///< Zustand der Flipflops (Einschalten: alle L)
 };
 

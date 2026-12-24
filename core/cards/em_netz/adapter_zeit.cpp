@@ -56,7 +56,6 @@ struct Adapter::Zeitlage {
     uint64_t dsHoch = 0;                   ///< letztes Ende von /DS
     uint64_t adLos = 0;                    ///< AD mit Schreibdaten bis hierher
     uint64_t snZahl = 0;                   ///< zaehlt die gewuerfelten "undefiniert"-Werte
-    int le = -1;                           ///< Netz AS (LE des vorgeschlagenen SN-Latches)
     int pioce = -1, pioba = -1, piocd = -1, pioiorq = -1, piord = -1, segt = -1;
     uint64_t su_pioce = 0, su_pioiorq = 0, su_piord = 0;
 };
@@ -95,14 +94,13 @@ bool Zeitoption::lies(const std::string& s, Zeitoption& o, std::string& fehler) 
             gut = q != std::string::npos && zahl(v.substr(0, q), n.fensterW) && zahl(v.substr(q + 1), n.fensterP) &&
                   n.fensterW && n.fensterW <= n.fensterP;
         } else if (w == "osz") gut = n.osz = true;
-        else if (w == "sn=latch") gut = n.snLatch = true;
         else if (k == "gleichlauf") {
             uint64_t ns = 0;
             gut = zahl(v, ns) && ns <= 100;
             n.gleichlauf = static_cast<int>(ns);
         }
         if (!gut) {
-            fehler = "\"" + w + "\" in \"" + s + "\"; erwartet lang|kurz|ecken|zufall[,saat=N][,neu=N][,ab=N][,fenster=W/P][,osz][,sn=latch][,gleichlauf=NS]";
+            fehler = "\"" + w + "\" in \"" + s + "\"; erwartet lang|kurz|ecken|zufall[,saat=N][,neu=N][,ab=N][,fenster=W/P][,osz][,gleichlauf=NS]";
             return false;
         }
         erstes = false;
@@ -130,38 +128,13 @@ std::string Zeitoption::text() const {
     if (ab) s += ",ab=" + std::to_string(ab);
     if (fensterP) s += ",fenster=" + std::to_string(fensterW) + "/" + std::to_string(fensterP);
     if (osz) s += ",osz";
-    if (snLatch) s += ",sn=latch";
     if (gleichlauf >= 0) s += ",gleichlauf=" + std::to_string(gleichlauf);
     return s;
 }
 
 // --- Schalten ----------------------------------------------------------------
 
-// --- Vorschlag: SN-Latch -----------------------------------------------------
-
-/// NICHT auf der Platine.  74HCT573, /OE an GND, LE am Netz AS (U204.9, takte auch U407/U408), D an neuen Netzen
-/// "an der CPU", Q an den Netzen SN0..SN3 und SN6 der Netzliste.
-void Adapter::baueSnLatch() {
-    Netzwerk& n = p_->netz;
-    const int gnd = n.finde("GND");
-    std::vector<int> netze(18, gnd);
-    netze[1] = p_->netzVon("U204", "9");
-    static const char* const kPin[5] = {"26", "25", "37", "24", "47"};     // SN0..SN3, SN6 an U401
-    for (int i = 0; i < 5; ++i) {
-        sn_d_[i] = n.neuesNetz("VORSCHLAG_SN_CPU" + std::to_string(i < 4 ? i : 6));
-        netze[2 + i] = sn_d_[i];
-        netze[10 + i] = p_->netzVon("U401", kPin[i]);
-    }
-    for (int i = 5; i < 8; ++i) netze[10 + i] = n.neuesNetz("VORSCHLAG_Q" + std::to_string(i));
-    p_->teile["VORSCHLAG_SNLATCH"] = &n.neu<Latch573>("VORSCHLAG_SNLATCH", netze);
-}
-
 void Adapter::stelleZeit(const Zeitoption& o) {
-    if (o.snLatch != latch_) {                 // andere Bestueckung: neue Platine (netzEin schaltet die Zeiten ein)
-        opt_ = o;
-        netzEin();
-        return;
-    }
     opt_ = o;
     if (o.an && !z_) zeitAn();
     else if (!o.an && z_) zeitAb();
@@ -171,25 +144,7 @@ void Adapter::zeitAn() {
     ruhe();
     const Zeittabelle& tabelle = opt_.tabelle ? *opt_.tabelle : em1024::zeiten();
     p_->netz.setzeGleichlauf(opt_.gleichlauf < 0 ? -1 : int64_t(opt_.gleichlauf) * TICKS_JE_NS);
-    if (latch_) {
-        // Die Tabelle kennt den vorgeschlagenen Baustein nicht: als 74HCT573 ergaenzen, neue Netze ohne Last
-        std::vector<Teilzeit> teile(tabelle.teile, tabelle.teile + tabelle.anzahlTeile);
-        const Zeitgruppe* g = nullptr;
-        for (const Teilzeit& x : teile)
-            if (!std::strcmp(x.gruppe->name, "74HCT573")) g = x.gruppe;
-        if (!g) throw std::runtime_error("sn=latch: die Zeittabelle hat keinen 74HCT573");
-        teile.push_back({"VORSCHLAG_SNLATCH", g});
-        std::vector<Netzlast> lasten(tabelle.netze, tabelle.netze + tabelle.anzahlNetze);
-        lasten.resize(std::max(lasten.size(), p_->netz.anzahlNetze()), Netzlast{0, 0});
-        Zeittabelle t2 = tabelle;
-        t2.teile = teile.data();
-        t2.anzahlTeile = static_cast<int>(teile.size());
-        t2.netze = lasten.data();
-        t2.anzahlNetze = static_cast<int>(lasten.size());
-        p_->netz.setzeZeiten(t2, opt_.art, opt_.saat);
-    } else {
-        p_->netz.setzeZeiten(tabelle, opt_.art, opt_.saat);
-    }
+    p_->netz.setzeZeiten(tabelle, opt_.art, opt_.saat);
     p_->netz.setzePruefungen(false);
     z_ = std::make_unique<Zeitlage>();
     Zeitlage& z = *z_;
@@ -201,7 +156,6 @@ void Adapter::zeitAn() {
         const bool lesen = p_->netz.wechselZeit(nrd) > p_->netz.wechselZeit(nwr);
         return teil == "U602" && pin.size() == 2 && pin[0] == 'A' && (art == Pruefart::Setz || art == Pruefart::Halt) && lesen;
     });
-    z.le = p_->netzVon("U204", "9");
     z.clk = p_->netzVon("U401", "35");
     z.segt = p_->netzVon("U401", "14");
     z.pioce = p_->netzVon("U201", "4");
@@ -537,18 +491,6 @@ Ablauf Adapter::planeZ8k(uint64_t t0, const Z8kBusCycle& c, bool schreiben, uint
         const uint64_t weg = steigt(1) + z.snu;
         const bool wurf = opt_.art == Betriebsart::Ecken || opt_.art == Betriebsart::Zufall;
         const unsigned falsch = wurf ? unsigned(mische(mische(opt_.saat) + ++z.snZahl)) : ~unsigned(c.seg);
-        if (latch_) {                              // Reserven des vorgeschlagenen Latches: su = 7 ns, h = 5 ns (74HCT573)
-            a.punkte.push_back({weg - 1, [this, weg] {
-                const Netzwerk& n = p_->netz;
-                if (pegelVon(z_->le) != Pegel::L) return;
-                const uint64_t zu = n.wechselZeit(z_->le);
-                uint64_t d = 0;
-                for (int netz : sn_d_) d = std::max(d, n.wechselZeit(netz));
-                const Baustein* l = p_->teile.at("VORSCHLAG_SNLATCH");
-                reserve("Z-SNL-SU", int64_t(zu) - int64_t(l->grenzwert("su")) - int64_t(d), true, "SN-Latch");
-                reserve("Z-SNL-H", int64_t(weg) - int64_t(zu + uint64_t(l->grenzwert("h"))), true, "SN-Latch");
-            }});
-        }
         for (int i = 0; i < 7; ++i) um(s_.sn[i], falsch >> i & 1, weg);
     }
     // SN des Folgezyklus: Nr. 6, nach der steigenden Flanke seines Tn (= letzter Takt dieses Zyklus)

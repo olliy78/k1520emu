@@ -57,6 +57,10 @@ void Gal22V10::auswerten() {
         if (a == Pegel::H) hAlt |= 1u << p;
         if (a == Pegel::L) lAlt |= 1u << p;
     }
+    h = (h & ~fest_) | festH_;
+    l = (l & ~fest_) | festL_;
+    hAlt = (hAlt & ~fest_) | festH_;
+    lAlt = (lAlt & ~fest_) | festL_;
     const uint32_t rhAlt = regH_, rlAlt = regL_;
     if (zeiten() && registriert_) pruefeRegister();
     // Register: steigende Flanke an Pin 1, D mit den Pegeln von vorher

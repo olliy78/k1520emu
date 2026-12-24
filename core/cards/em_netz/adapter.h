@@ -40,14 +40,11 @@ struct Zeitoption {
     uint64_t ab = 0;                      ///< Schatten: erster Zyklus mit Zeiten
     uint64_t fensterW = 0, fensterP = 0;  ///< Schatten: alle P Zyklen W Zyklen mit Zeiten (P = 0: ab @c ab immer)
     bool osz = false;                     ///< Oszillator laeuft auch waehrend der U880-Zyklen
-    /// VORSCHLAG zur Reparatur, NICHT Stand der Platine: 74HCT573 fuer SN0..SN3 und SN6, LE = Netz AS (wie U407/U408).
-    /// Der Baustein wird nur im Adapter angelegt (Name VORSCHLAG_SNLATCH); ein Wechsel baut die Platine neu.
-    bool snLatch = false;
     /// ANNAHME, nicht Datenblatt: die Ausgaenge EINES Chips sind gleich schnell bis auf +-n/2 ns (nur Ecken/Zufall);
     /// -1 = aus, jeder Weg wird fuer sich gewuerfelt (strenge Datenblattgrenzen)
     int gleichlauf = -1;
     const Zeittabelle* tabelle = nullptr; ///< nur Tests (verfaelschte Zeiten); nullptr = erzeugte Tabelle, muss lange genug leben
-    /// "lang|kurz|ecken|zufall[,saat=N][,neu=N][,ab=N][,fenster=W/P][,osz][,sn=latch][,gleichlauf=NS]"; false + @p fehler bei falscher Schreibweise
+    /// "lang|kurz|ecken|zufall[,saat=N][,neu=N][,ab=N][,fenster=W/P][,osz][,gleichlauf=NS]"; false + @p fehler bei falscher Schreibweise
     static bool lies(const std::string& text, Zeitoption& o, std::string& fehler);
     std::string text() const;
     /// Aus EM_NETZ_ZEIT (Tests); leer oder fehlend = ohne Zeiten, falsche Schreibweise beendet das Programm
@@ -96,7 +93,7 @@ public:
     void takte(int n);                             ///< CPU-Takte aus dem Oszillator
 
     // --- Betrieb mit Buszeiten -----------------------------------------------
-    /// Schalten in Ruhe (ein Wechsel von sn=latch baut die Platine neu).  Ein netzEin() danach faehrt ohne Zeiten hoch und schaltet dann wieder auf Zeiten.
+    /// Schalten in Ruhe.  Ein netzEin() danach faehrt ohne Zeiten hoch und schaltet dann wieder auf Zeiten.
     void stelleZeit(const Zeitoption& o);
     bool mitZeiten() const { return z_ != nullptr; }
     void wuerfle(uint64_t saat);
@@ -127,7 +124,6 @@ private:
 
     struct Zeitlage;                               ///< gewaehlte CPU-Zeiten, Oszillatorraster, Vorgaenger
     void zeitAn();
-    void baueSnLatch();                            ///< der vorgeschlagene Baustein, siehe Zeitoption::snLatch
     void zeitAb();
     void zeitWeg();                                ///< die Platine verfaellt: ohne Abschlusslauf
     void kalibriere();
@@ -141,8 +137,6 @@ private:
     std::unique_ptr<Zeitlage> z_;
     Zeitoption opt_;
     bool pruefen_ = true;
-    bool latch_ = false;                           ///< die Platine hat den vorgeschlagenen SN-Latch
-    int sn_d_[5] = {-1, -1, -1, -1, -1};           ///< seine Eingangsnetze (SN0..SN3, SN6 an der CPU)
     std::map<std::string, Reserve> reserven_;
     std::map<std::string, Randverstoss> rand_;
 
