@@ -540,3 +540,52 @@ TEST(Z80PIO, FreigabewortAendertNurDieFreigabe) {
     EXPECT_TRUE(pio.hasInterrupt());
     EXPECT_EQ(pio.getVector(), 0xF2);
 }
+
+// ─── Modus 3: ueberwachte Ausgangsbits (Zilog Z80 PIO User's Manual 4.3, 5.3: "port data lines") ─────
+
+/**
+ * @test Z80PIO/Mode3_MonitoredOutputBit_WriteTriggersOnce
+ * @brief Ein als Ausgang geschaltetes, nicht maskiertes Bit zaehlt mit seinem Ausgaberegister; nur falsch -> wahr fordert an.
+ */
+TEST(Z80PIO, Mode3_MonitoredOutputBit_WriteTriggersOnce) {
+    for (const bool flanke : {false, true}) {
+        Z80PIO pio("TestPIO");
+        pio.setModus3Flanke(flanke);
+        pio.setIEI(true);
+        pio.ioWrite(2, 0x00);
+        pio.ioWrite(3, 0xCF);          // Modus 3
+        pio.ioWrite(3, 0xFE);          // Bit 0 Ausgang
+        pio.ioWrite(3, 0x40);          // Vektor
+        pio.ioWrite(3, 0xB7);          // IE, ODER, high, Maske folgt
+        pio.ioWrite(3, 0xFE);          // nur Bit 0 ueberwacht
+        EXPECT_FALSE(pio.hasInterrupt()) << flanke;
+        pio.ioWrite(2, 0x01);
+        ASSERT_TRUE(pio.hasInterrupt()) << flanke;
+        EXPECT_EQ(pio.getVector(), 0x40);
+        pio.onRETI();
+        pio.ioWrite(2, 0x01);          // Bedingung bleibt wahr: keine neue Anforderung
+        EXPECT_FALSE(pio.hasInterrupt()) << flanke;
+        pio.ioWrite(2, 0x00);
+        pio.ioWrite(2, 0x01);
+        EXPECT_TRUE(pio.hasInterrupt()) << flanke;
+    }
+}
+
+/**
+ * @test Z80PIO/Mode3_OutputBit_IgnoresExternalLevel
+ * @brief Der von aussen gemeldete Pegel eines Ausgangsbits loest nichts aus; das Eingangsbit daneben schon.
+ */
+TEST(Z80PIO, Mode3_OutputBit_IgnoresExternalLevel) {
+    Z80PIO pio("TestPIO");
+    pio.setIEI(true);
+    pio.portBWrite(0x00);
+    pio.ioWrite(2, 0x00);
+    pio.ioWrite(3, 0xCF);
+    pio.ioWrite(3, 0xFE);
+    pio.ioWrite(3, 0xB7);
+    pio.ioWrite(3, 0xFC);              // Bit 0 (Ausgang) und Bit 1 (Eingang) ueberwacht
+    pio.portBWrite(0x01);
+    EXPECT_FALSE(pio.hasInterrupt());
+    pio.portBWrite(0x02);
+    EXPECT_TRUE(pio.hasInterrupt());
+}

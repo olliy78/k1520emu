@@ -234,7 +234,15 @@ uint8_t Z80PIO::readPins(const Port& p) const {
  * @param cb Output callback to invoke (if set)
  */
 void Z80PIO::writeDataCPU(Port& p, uint8_t data, PortCallback& cb) {
+    // Modus 3: ueberwachte Ausgangsbits aendern die Bedingung.  Nur der Wechsel falsch -> wahr zaehlt, sonst meldete jedes
+    // Schreiben eine noch anstehende Eingangsbedingung erneut.
+    const bool vorher = p.mode == 3 && bedingung(p, p.input_latch);
     p.output_latch = data;
+    if (p.mode == 3) {
+        const bool m = bedingung(p, p.input_latch);
+        if (m && !vorher && p.ie && p.ctrl_state == CtrlState::IDLE) p.pending = true;
+        if (modus3_flanke_) p.match = m;
+    }
     // RDY (Handshake-Modell): Schreiben in Modus 0 bzw. Port A Modus 2 ⇒ Datum steht bereit
     if (p.mode == 0 || p.mode == 2) setRdy(&p == &porta_ ? 0 : 1, true);
     if (p.mode == 1) return;   // input mode: latch updated but outputs not driven
@@ -272,7 +280,10 @@ void Z80PIO::writeDataCPU(Port& p, uint8_t data, PortCallback& cb) {
  */
 bool Z80PIO::bedingung(const Port& p, uint8_t input) {
     const uint8_t unmasked_bits = static_cast<uint8_t>(~p.int_mask);
-    const uint8_t active_input = input & unmasked_bits;
+    // Ueberwacht werden die Port-LEITUNGEN (Zilog Z80 PIO User's Manual, 4.3 und 5.3; U855 Abschn. 5.3), also auch als
+    // Ausgang geschaltete: dort steht das Ausgaberegister.
+    const uint8_t leitung = static_cast<uint8_t>((input & p.direction) | (p.output_latch & ~p.direction));
+    const uint8_t active_input = leitung & unmasked_bits;
     if (p.int_and) return active_input == (p.int_active_high ? unmasked_bits : 0);
     return p.int_active_high ? (active_input != 0) : (active_input != unmasked_bits);
 }
@@ -291,22 +302,7 @@ void Z80PIO::checkInterrupt(Port& p, uint8_t new_input) {
         p.pending = true;
         return;
     }
-    if (p.mode == 3) {
-        // Mask logic: int_mask bit=0 means "participate", bit=1 means "masked out"
-        // According to U855D manual page 609: "MB_n = 0 → Kanalanschluss wird zur Interrupterzeugung herangezogen"
-        uint8_t unmasked_bits = ~p.int_mask;
-        uint8_t active_input = new_input & unmasked_bits;
-        bool triggered;
-        if (p.int_and) {
-            // AND: all unmasked bits must match active level
-            uint8_t expected = p.int_active_high ? unmasked_bits : 0;
-            triggered = (active_input == expected);
-        } else {
-            // OR: at least one unmasked bit must match active level
-            triggered = p.int_active_high ? (active_input != 0) : (active_input != unmasked_bits);
-        }
-        if (triggered) p.pending = true;
-    }
+    if (p.mode == 3 && bedingung(p, new_input)) p.pending = true;
 }
 
 // =============================================================================
