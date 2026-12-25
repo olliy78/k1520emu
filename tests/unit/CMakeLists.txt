@@ -171,7 +171,10 @@ if(K1520_EM_NETZ)
     # als genaue Mengen.  Alle Faelle hier muessen gruen sein.
     #   Programm | Zeitoption | gtest-Filter
     set(_zeitfaelle "gide|lang|*")
-    foreach(_z "lang" "kurz" "ecken,saat=1" "ecken,saat=7" "zufall,saat=1" "zufall,saat=5")
+    # mhz=7 (7,3728) und mhz=8: U8001-Seite schneller, mit der Bestueckung dafuer (mutos8k em1024mmu/doc/takt8.md)
+    list(APPEND _zeitfaelle "gide|lang,mhz=8|*")
+    foreach(_z "lang" "kurz" "ecken,saat=1" "ecken,saat=7" "zufall,saat=1" "zufall,saat=5"
+               "lang,mhz=7" "zufall,saat=5,mhz=7" "lang,mhz=8" "kurz,mhz=8" "ecken,saat=7,mhz=8" "zufall,saat=5,mhz=8")
         list(APPEND _zeitfaelle "schatten_em|${_z}|*" "schatten_em16|${_z}|*" "schatten_mapper|${_z}|*"
              # nur der erste Fall: beide zusammen dauern ueber eine Minute
              "mapperprogramm|${_z}|*TabellenSeitenSchutz")

@@ -274,15 +274,22 @@ TEST(EmNetzEm256, OhneZeiten) {
 }
 
 /**
- * @test EmNetzEm256.MitZeiten
+ * @test Takt/EmNetzEm256Takt.MitZeiten (4, 7,37 und 8 MHz)
  * @brief Dieselben Folgen mit Laufzeiten in allen Betriebsarten (ecken, zufall: je 200 Wuerfe), 128K und 512K: richtige
  *   Daten, keine verletzte Zeit.  Die Ueberlappungen werden gedruckt.
  */
-TEST(EmNetzEm256, MitZeiten) {
-    for (const bool gross : {false, true})
+class EmNetzEm256Takt : public ::testing::TestWithParam<int> {};
+INSTANTIATE_TEST_SUITE_P(Takt, EmNetzEm256Takt, ::testing::Values(4, 7, 8),
+                         [](const auto& i) { return std::to_string(i.param) + "MHz"; });
+
+TEST_P(EmNetzEm256Takt, MitZeiten) {
+    const std::string takt = ",mhz=" + std::to_string(GetParam());
+    for (const bool gross : {false, true}) {
+        // 512K bei 8 MHz ist nicht freigegeben: in der Rechnung fehlen 0,5 ns (Z-SG-HOLD, mutos8k em1024mmu/doc/takt8.md)
+        if (gross && GetParam() == 8) continue;
         for (const char* art : kArten) {
             const bool wurf = std::string(art) == "ecken" || std::string(art) == "zufall";
-            const Zeitoption o = zeit(art);
+            const Zeitoption o = zeit(art + takt);
             Karte k(gross, &o);
             k.auf16(true);
             k.a.loescheRandbefunde();
@@ -300,6 +307,7 @@ TEST(EmNetzEm256, MitZeiten) {
             for (const auto& [n, r] : k.a.reserven())
                 std::printf("  %s %-6s Reserve %-10s %8.1f ns\n", gross ? "512K" : "128K", art, n.c_str(), double(r.wert) / TICKS_JE_NS);
         }
+    }
 }
 
 /**

@@ -48,6 +48,8 @@ public:
     void einschalten() { regH_ = 0; regL_ = 0x00FFFFFEu; anstossen(); }
     /// Nur Tests: dieser Baustein sieht an seinem Eingang @p pin fest den Pegel @p p (das Netz bleibt unveraendert)
     void halte(int pin, Pegel p) { fest_ |= 1u << pin; festH_ |= p == Pegel::H ? 1u << pin : 0; festL_ |= p == Pegel::L ? 1u << pin : 0; anstossen(); }
+    /// Ende von halte(): der Pin folgt wieder seinem Netz
+    void loese(int pin) { fest_ &= ~(1u << pin); festH_ &= ~(1u << pin); festL_ &= ~(1u << pin); anstossen(); }
     /// Flipflop eines registrierten Ausgangs (Pin 14..23)
     Pegel zustand(int pin) const;
 

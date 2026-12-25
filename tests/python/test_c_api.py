@@ -1022,7 +1022,10 @@ def test_em_zufall_konfiguration():
     for falsch in ("x", -1, "", 1 << 32):
         with pytest.raises(ValueError):
             a5120_konfig_text({"em_zufall": falsch})
-    emu = K1520Emulator(konfig={"em": "em1024+mapper", "em_zufall": 7})
+    assert a5120_konfig_text({"em_mhz": 8}) == "em_mhz=8"
+    with pytest.raises(ValueError):
+        a5120_konfig_text({"em_mhz": 0})
+    emu = K1520Emulator(konfig={"em": "em1024+mapper", "em_zufall": 7, "em_mhz": 8})
     try:
         emu.power_on()
         assert emu.em_mapper() is True

@@ -163,7 +163,7 @@ void Adapter::iei(bool iei) {
 
 void Adapter::takte(int n) {
     if (z_) {
-        const uint64_t bis = jetzt() + uint64_t(n) * 2500;
+        const uint64_t bis = jetzt() + uint64_t(n) * taktZ8k();
         planeOsz(bis);
         p_->netz.laufe(bis);
         return;

@@ -163,6 +163,9 @@ SOUT %0000,R0
 (letzte 4-KB-Seite, V = 0 — ein vergessener Eintrag fällt mit `PROTEN` als Verstoß auf).  Bei **MAPEN = 0** liest niemand die SRAMs.
 RESET16 verändert die SRAMs nicht (nur Netz-Ein).  Software darf sich auf das Muster **nicht** verlassen.
 
+**Takt des U8001:** `--em-mhz N` (`k1520dbg`, `boot_trace`), im Konfigurationstext `em_mhz=N`, in der Karte `EM::Config::takt_u8001_hz`; ganze MHz, 1 bis 20, Vorgabe 4.
+Welche Karte das aushält, rechnet mutos8k `em1024mmu/doc/takt8.md`.
+
 **Zufälliger Einschaltzustand:** `--em-zufall SAAT` (`k1520dbg`, `boot_trace`), im Konfigurationstext `em_zufall=SAAT`, in der Karte
 `EM::Config::einschalt_saat`.  Netz-Ein füllt dann Hauptspeicher, A22, A35, beide SRAMs und den Fehlerlatch (feste Bits bleiben fest) mit
 Zufallswerten; gleiche Zahl = gleiche Werte.  Vorgabe 0 = das feste Muster.  Wirkt an allen EM-Varianten; Reset und RESET16 ändern nichts

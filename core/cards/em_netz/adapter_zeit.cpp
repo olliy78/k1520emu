@@ -4,7 +4,8 @@
 /// Regeln wie mutos8k tools/em1024/laufzeit.py pruefungen(): U8001 t = 0 an der steigenden CLK-Flanke von T1 am
 /// Pin U401.35, U880 t = 0 an der steigenden Taktflanke von T1 (TGL 37271/01 Tabelle 10, 407 ns).
 /// Ausgangszeiten der CPUs: groesste Zeit aus der Tabelle, kleinste 0 nach der Flanke (SN: 20 ns, Nr. 7), danach
-/// auf die Abstaende des Datenblatts hinausgeschoben (Nr. n = Tabelle 10.1 in doc/trascripted/CPU_U8001_8002.md).
+/// auf die Abstaende des Datenblatts hinausgeschoben (Nr. n = Tabelle 10.1 in doc/trascripted/CPU_U8001_8002.md;
+/// die Flanken von /DS nach dem Zilog-Datenbuch 1988, S. 159: Nr. 34 Ende, 37, 39, 42 Beginn beim Lesen, Schreiben, E/A).
 /// Lang: Adresse, Status, Daten so spaet wie erlaubt, Strobes so frueh, wie die Abstaende es zulassen (statisch
 /// schlechtester Fall der Setzzeiten).  Kurz: alles frueh.  Ecken/Zufall: je Signal gewuerfelt.
 #include <algorithm>
@@ -21,8 +22,6 @@ namespace emnetz {
 namespace {
 
 constexpr uint64_t TC8 = 4070;            // U880-Takt
-constexpr uint64_t T16 = 2500;            // U8001-Takt = 4 Oszillatorperioden
-constexpr uint64_t OSZ = 625;             // 16 MHz
 
 uint64_t mische(uint64_t x) {
     x += 0x9E3779B97F4A7C15u;
@@ -31,20 +30,53 @@ uint64_t mische(uint64_t x) {
     return x ^ (x >> 31);
 }
 
+/// Zeiten des U8001 aus der Busgruppe "u8001" der Zeittabelle (mutos8k laufzeiten.json, dort mit der Nummer des
+/// Datenblatts): je Tempo eine andere (4 MHz, 8 MHz mit dem Prozessor der 10-MHz-Klasse).
+#define U8001_ZEITEN(X) \
+    X(tcc) X(tdC_SN) X(tdC_SNn) X(tdC_A) X(tdC_Az) X(tsDR) X(tdC_DW) X(tdC_MRf) X(tdC_MRr) X(tdC_ASf) X(tdC_ASr) X(tdC_DSr) \
+    X(tdC_DSRf) X(tdC_DSWf) X(tdC_DSIf) X(tdC_DSAf) X(tdC_S) X(tsSEGT) X(tsWAIT) X(thWAIT) X(tdDS_A) X(tdDW_DS) X(tdA_MR) \
+    X(tdMR_A) X(tdDW_DSW) X(tdA_AS) X(tdDS_AS) X(tWAS) X(tdAS_A) X(tdAS_DSR) X(tdDS_DW) X(tdA_DSR) X(tWDSR) X(tWDSW) \
+    X(tWDS) X(tdAS_DSA) X(tdS_AS) X(tdDS_S)
+struct U8001Zeit {
+#define FELD(n) uint64_t n = 0;
+    U8001_ZEITEN(FELD)
+#undef FELD
+    uint64_t osz(uint64_t j) const { return j * tcc / 4; }      ///< Beginn der j-ten Oszillatorperiode (Teiler durch 4)
+    /// Bedingung an den Aufbau (am Messstift TP704 zu messen): laengste H-Phase des CLK; 0 = keine
+    uint64_t twchMax = 0;
+    explicit U8001Zeit(const Zeittabelle& t) {
+        const auto wert = [&t](const char* name, bool pflicht = true) -> uint64_t {
+            for (int i = 0; i < t.anzahlBus; ++i)
+                if (!std::strcmp(t.bus[i].name, "u8001"))
+                    for (int k = 0; k < t.bus[i].anzahl; ++k)
+                        if (!std::strcmp(t.bus[i].werte[k].name, name)) return t.bus[i].werte[k].max;
+            if (pflicht) throw std::runtime_error(std::string("Zeittabelle: u8001.") + name + " fehlt");
+            return 0;
+        };
+#define HOLE(n) n = wert(#n);
+        U8001_ZEITEN(HOLE)
+#undef HOLE
+        twchMax = wert("twchMax", false);
+    }
+};
+
 }  // namespace
 
 /// Ein gewaehltes Zeitmass je CPU-Ausgang; @c SPAET: in Lang die groesste Zeit, sonst die kleinste
 #define CPU_ZEITEN(X) \
-    X(sn, 200, 1300, SPAET) X(snu, 200, 1300, FRUEH) X(st, 0, 1100, SPAET) X(adr, 0, 1000, SPAET) X(adrfrei, 0, 650, FRUEH) \
-    X(asf, 0, 800, FRUEH) X(asr, 0, 900, FRUEH) X(mrf, 0, 800, FRUEH) X(mrr, 0, 800, FRUEH) \
-    X(dsrf, 0, 700, FRUEH) X(dsrr, 0, 1200, FRUEH) X(dswf, 0, 700, FRUEH) X(dswr, 0, 950, FRUEH) \
-    X(dsif, 0, 1200, FRUEH) X(dsir, 0, 1200, FRUEH) X(dw, 0, 1000, SPAET) X(dwlos, 750, 1250, FRUEH) \
+    X(sn, u.tdC_SNn, u.tdC_SN, SPAET) X(snu, u.tdC_SNn, u.tdC_SN, FRUEH) X(st, 0, u.tdC_S, SPAET) X(adr, 0, u.tdC_A, SPAET) \
+    X(adrfrei, 0, u.tdC_Az, FRUEH) X(asf, 0, u.tdC_ASf, FRUEH) X(asr, 0, u.tdC_ASr, FRUEH) X(mrf, 0, u.tdC_MRf, FRUEH) \
+    X(mrr, 0, u.tdC_MRr, FRUEH) X(dsrf, 0, u.tdC_DSRf, FRUEH) X(dswf, 0, u.tdC_DSWf, FRUEH) X(dsif, 0, u.tdC_DSIf, FRUEH) \
+    X(dsaf, 0, u.tdC_DSAf, FRUEH) X(dsr, 0, u.tdC_DSr, FRUEH) X(dw, 0, u.tdC_DW, SPAET) \
+    X(dwlos, u.tdDS_DW, u.tdDS_DW + 500, FRUEH) \
     X(ab, 0, 2300, SPAET) X(m1f, 0, 1900, FRUEH) X(mreq, 0, 1600, FRUEH) X(rdm, 0, 1900, FRUEH) \
     X(ende, 0, 1800, FRUEH) X(iorq, 0, 1200, FRUEH) X(iorqi, 0, 1700, FRUEH) X(rdio, 0, 1200, FRUEH) \
     X(wrio, 0, 1400, FRUEH) X(wrm, 0, 1500, FRUEH) X(dm, 2035, 6005, SPAET) X(dio, 2035, 5270, SPAET) \
     X(dlos, 1200, 2000, FRUEH) X(dholen, 0, 1900, SPAET)
 
 struct Adapter::Zeitlage {
+    explicit Zeitlage(const Zeittabelle& t) : u(t) {}
+    const U8001Zeit u;
 #define FELD(n, lo, hi, r) uint64_t n = 0;
     CPU_ZEITEN(FELD)
 #undef FELD
@@ -57,8 +89,8 @@ struct Adapter::Zeitlage {
     uint64_t rdEnde = 0;                   ///< letztes Ende von /RD bzw. /WR des U880
     uint64_t adLos = 0;                    ///< AD mit Schreibdaten bis hierher
     uint64_t snZahl = 0;                   ///< zaehlt die gewuerfelten "undefiniert"-Werte
-    int pioce = -1, pioba = -1, piocd = -1, pioiorq = -1, piord = -1, segt = -1;
-    uint64_t su_pioce = 0, su_pioiorq = 0, su_piord = 0;
+    int pioce = -1, pioba = -1, piocd = -1, pioiorq = -1, piord = -1, segt = -1, violm = -1;
+    uint64_t su_pioce = 0, su_pioiorq = 0, su_piord = 0, su_vt = 0;
 };
 
 Adapter::Adapter() { netzEin(); }   // hier, weil Zeitlage nur hier vollstaendig ist
@@ -66,6 +98,7 @@ Adapter::Adapter(const Optionen& bestueckung) : best_(bestueckung) { netzEin(); 
 Adapter::~Adapter() = default;
 
 void Adapter::zeitWeg() { z_.reset(); }
+uint64_t Adapter::taktZ8k() const { return z_->u.tcc; }
 
 bool Zeitoption::lies(const std::string& s, Zeitoption& o, std::string& fehler) {
     Zeitoption n;
@@ -104,6 +137,12 @@ bool Zeitoption::lies(const std::string& s, Zeitoption& o, std::string& fehler) 
             gut = q != std::string::npos && zahl(v.substr(0, q), n.fensterW) && zahl(v.substr(q + 1), n.fensterP) &&
                   n.fensterW && n.fensterW <= n.fensterP;
         } else if (w == "osz") gut = n.osz = true;
+        else if (w == "taktfrei") gut = n.taktfrei = true;
+        else if (k == "mhz") {
+            uint64_t m = 0;
+            gut = zahl(v, m) && m < 1000 && em1024::kenntTempo(static_cast<int>(m));
+            n.mhz = static_cast<int>(m);
+        }
         else if (k == "gleichlauf") {
             uint64_t ns = 0;
             gut = zahl(v, ns) && ns <= 100;
@@ -112,7 +151,7 @@ bool Zeitoption::lies(const std::string& s, Zeitoption& o, std::string& fehler) 
     }
     if (!gut || !(art || bestueckung) || (ram && !n.em256)) {
         fehler = "\"" + w + "\" in \"" + s + "\"; erwartet [bestueckung=voll|em256[,ram=128|512],]"
-                 "lang|kurz|ecken|zufall[,saat=N][,neu=N][,ab=N][,fenster=W/P][,osz][,gleichlauf=NS]";
+                 "lang|kurz|ecken|zufall[,saat=N][,neu=N][,ab=N][,fenster=W/P][,osz][,gleichlauf=NS][,mhz=4|7|8[,taktfrei]]";
         return false;
     }
     o = n;
@@ -140,6 +179,8 @@ std::string Zeitoption::text() const {
     if (ab) s += ",ab=" + std::to_string(ab);
     if (fensterP) s += ",fenster=" + std::to_string(fensterW) + "/" + std::to_string(fensterP);
     if (osz) s += ",osz";
+    if (mhz != 4) s += ",mhz=" + std::to_string(mhz);
+    if (taktfrei) s += ",taktfrei";
     if (gleichlauf >= 0) s += ",gleichlauf=" + std::to_string(gleichlauf);
     return s;
 }
@@ -154,11 +195,11 @@ void Adapter::stelleZeit(const Zeitoption& o) {
 
 void Adapter::zeitAn() {
     ruhe();
-    const Zeittabelle& tabelle = opt_.tabelle ? *opt_.tabelle : em1024::zeiten(gebaut_.em256, gebaut_.ram512);
+    const Zeittabelle& tabelle = opt_.tabelle ? *opt_.tabelle : em1024::zeiten(gebaut_.em256, gebaut_.ram512, opt_.mhz);
     p_->netz.setzeGleichlauf(opt_.gleichlauf < 0 ? -1 : int64_t(opt_.gleichlauf) * TICKS_JE_NS);
     p_->netz.setzeZeiten(tabelle, opt_.art, opt_.saat);
     p_->netz.setzePruefungen(false);
-    z_ = std::make_unique<Zeitlage>();
+    z_ = std::make_unique<Zeitlage>(tabelle);
     Zeitlage& z = *z_;
     // Erwartete Verletzungen.  Eng: Baustein, Pin, Art UND Zugriffsart.  Alles andere ist ein Befund.
     //  * U602 (IDE D0..7), A-Register: LH taktet es auch am Ende des ersten LESEzugriffs auf D8H, und dann haengt KD
@@ -170,13 +211,17 @@ void Adapter::zeitAn() {
     });
     z.clk = p_->netzVon("U401", "35");
     z.segt = p_->netzVon("U401", "14");
+    z.violm = p_->netzVon("U509", "12");
     z.pioce = p_->netzVon("U201", "4");
     z.pioba = p_->netzVon("U201", "6");
     z.piocd = p_->netzVon("U201", "5");
     z.pioiorq = p_->netzVon("U201", "36");
     z.piord = p_->netzVon("U201", "35");
     const Zeittabelle& t = tabelle;
-    for (int i = 0; i < t.anzahlTeile; ++i)
+    for (int i = 0; i < t.anzahlTeile; ++i) {
+        if (!std::strcmp(t.teile[i].ref, "U509"))
+            for (int k = 0; k < t.teile[i].gruppe->anzahl; ++k)
+                if (!std::strcmp(t.teile[i].gruppe->werte[k].name, "su")) z.su_vt = t.teile[i].gruppe->werte[k].max;
         if (!std::strcmp(t.teile[i].ref, "U201"))
             for (int k = 0; k < t.teile[i].gruppe->anzahl; ++k) {
                 const Zeitwert& w = t.teile[i].gruppe->werte[k];
@@ -184,6 +229,7 @@ void Adapter::zeitAn() {
                 if (!std::strcmp(w.name, "iorq_su")) z.su_pioiorq = w.max;
                 if (!std::strcmp(w.name, "rd_su")) z.su_piord = w.max;
             }
+    }
     wuerfle(opt_.saat);
     p_->netz.setzePruefungen(pruefen_);
 }
@@ -201,7 +247,6 @@ void Adapter::wuerfle(uint64_t saat) {
     opt_.saat = saat;
     nachlauf();
     p_->netz.setzeGleichlauf(opt_.gleichlauf < 0 ? -1 : int64_t(opt_.gleichlauf) * TICKS_JE_NS);
-    p_->netz.wuerfle(saat);
     unsigned i = 0;
     const auto zug = [&](uint64_t lo, uint64_t hi, bool spaet) -> uint64_t {
         const uint64_t r = mische(mische(saat) ^ ++i);
@@ -213,10 +258,17 @@ void Adapter::wuerfle(uint64_t saat) {
         }
     };
     constexpr bool SPAET = true, FRUEH = false;
+    const U8001Zeit& u = z_->u;
 #define ZUG(n, lo, hi, r) z_->n = zug(lo, hi, r);
     CPU_ZEITEN(ZUG)
 #undef ZUG
-    kalibriere();
+    // Ein Aufbau, dessen CLK laenger H ist als zugelassen, wird nicht in Betrieb genommen: neu wuerfeln
+    for (uint64_t k = 0;; ++k) {
+        p_->netz.wuerfle(k ? mische(saat ^ mische(k)) : saat);
+        kalibriere();
+        if (!u.twchMax || opt_.taktfrei || u.tcc / 2 + z_->df <= u.twchMax + z_->dr) break;
+        if (k > 1000) throw std::runtime_error("Netzadapter: kein Wurf mit zulaessiger H-Phase des CLK");
+    }
 }
 
 void Adapter::pruefungen(bool an) {
@@ -233,18 +285,20 @@ void Adapter::nachlauf() {
 void Adapter::kalibriere() {
     Netzwerk& n = p_->netz;
     n.setzePruefungen(false);
-    uint64_t t = n.zeit() + 1000;
+    const U8001Zeit& u = z_->u;
+    const uint64_t t0 = n.zeit() + 1000;
     bool r = false, f = false;
-    for (int j = 0; j < 8; ++j, t += OSZ) {
+    for (int j = 0; j < 8; ++j) {
+        const uint64_t t = t0 + u.osz(uint64_t(j)), naechste = t0 + u.osz(uint64_t(j) + 1);
         um(s_.osz, 1, t);
-        um(s_.osz, 0, t + OSZ / 2);
-        n.laufe(t + OSZ - 1);
+        um(s_.osz, 0, (t + naechste) / 2);
+        n.laufe(naechste - 1);
         if (n.wechselZeit(z_->clk) < t) continue;
         if (n.pegel(z_->clk) == Pegel::H) z_->k0 = uint64_t(j % 4), z_->dr = n.wechselZeit(z_->clk) - t, r = true;
         else z_->df = n.wechselZeit(z_->clk) - t, f = true;
     }
     if (!r || !f) throw std::runtime_error("Netzadapter: CLK am U8001 schwingt nicht");
-    z_->gitter = t;
+    z_->gitter = t0 + 2 * u.tcc;
     n.setzePruefungen(pruefen_);
 }
 
@@ -255,10 +309,11 @@ void Adapter::um(int treiber, int w, uint64_t t) {
 void Adapter::planeOsz(uint64_t bis) {
     uint64_t& g = z_->gitter;
     g = std::max(g, jetzt() + 1);          // stand er still, beginnt das Raster neu
-    for (; g <= bis; g += T16)
+    const U8001Zeit& u = z_->u;
+    for (; g <= bis; g += u.tcc)
         for (uint64_t j = 0; j < 4; ++j) {
-            um(s_.osz, 1, g + j * OSZ);
-            um(s_.osz, 0, g + j * OSZ + OSZ / 2);
+            um(s_.osz, 1, g + u.osz(j));
+            um(s_.osz, 0, g + (u.osz(j) + u.osz(j + 1)) / 2);
         }
 }
 
@@ -289,6 +344,14 @@ void Adapter::pruefeStabil(const std::string& name, const int* netze, uint16_t m
     }
     if (netz < 0) return;
     reserve(name, knapp, true, std::string(was) + " " + p_->netz.netzName(netz) + " Flanke " + std::to_string(flanke));
+}
+
+/// Nur Messwert: Abstand der letzten (auch noch ausstehenden) Aenderung zur Setzzeit eines 74ACT74 vor der Flanke
+void Adapter::pruefeAnkunft(const std::string& name, int netz, uint64_t flanke) {
+    if (netz < 0) return;
+    const uint64_t w = std::max(p_->netz.wechselZeit(netz), p_->netz.kommtNoch(netz));
+    if (w + z_->u.tcc < flanke) return;                                  // in diesem Takt nichts geschehen
+    reserve(name, int64_t(flanke - z_->su_vt) - int64_t(w), false, "");
 }
 
 /// Am Ende des Strobes: seit der abtastenden Flanke darf sich nichts geaendert haben
@@ -433,6 +496,8 @@ Ablauf Adapter::planeQuittung(uint64_t t0) {
 
 Ablauf Adapter::planeZ8k(uint64_t t0, const Z8kBusCycle& c, bool schreiben, uint16_t wert, const Z8kBusCycle* naechster) {
     Zeitlage& z = *z_;
+    const U8001Zeit& u = z.u;
+    const uint64_t T16 = u.tcc;
     const int status = static_cast<int>(c.st);
     const bool mem = c.isMemory(), ack = status >= 4 && status <= 7, io = !mem && !ack;
     const int takte = mem ? 3 : io ? 4 : 8;       // E/A: 1 Wartetakt, Quittung: 5 (Kap. 8.4.5)
@@ -442,7 +507,7 @@ Ablauf Adapter::planeZ8k(uint64_t t0, const Z8kBusCycle& c, bool schreiben, uint
     if (z.z8kEnde >= jetzt() + 1 && z.z8kEnde + 1 >= t0) t0 = z.z8kEnde;
     else t0 = std::max(t0, jetzt() + 1 + T16);
     z.gitter = std::max(z.gitter, jetzt() + 1);
-    const uint64_t phase = (z.gitter + z.k0 * OSZ + z.dr) % T16;
+    const uint64_t phase = (z.gitter + u.osz(z.k0) + z.dr) % T16;
     const uint64_t c0 = t0 + (phase + T16 - t0 % T16) % T16;
     a.beginn = c0;
     a.ende = c0 + uint64_t(takte) * T16;
@@ -455,52 +520,52 @@ Ablauf Adapter::planeZ8k(uint64_t t0, const Z8kBusCycle& c, bool schreiben, uint
     // SN (Nr. 6): gueltig nach der steigenden Flanke des Takts VOR T1
     const uint64_t jetztt = jetzt() + 1;
     for (int i = 0; i < 7; ++i) um(s_.sn[i], c.seg >> i & 1, c0 - T16 + z.sn);
-    // Status, R/W, B/W, N/S: Nr. 47, nicht vor Nr. 69 (80 ns nach /DS)
-    const uint64_t st = std::max({c0 + z.st, vor ? vor + 800 : 0, jetztt});
+    // Status, R/W, B/W, N/S: Nr. 47, nicht vor Nr. 69 (nach /DS)
+    const uint64_t st = std::max({c0 + z.st, vor ? vor + u.tdDS_S : 0, jetztt});
     normal_ = !c.system;
     for (int i = 0; i < 4; ++i) um(s_.st[i], status >> i & 1, st);
     um(s_.rw, !schreiben, st);
     um(s_.ns, normal_, st);
     um(s_.bw, !c.word, st);
-    // Adresse: nicht vor Nr. 13 (80 ns nach /DS)
-    const uint64_t adr = std::max({c0 + z.adr, vor ? vor + 800 : 0, jetztt});
+    // Adresse: nicht vor Nr. 13 (nach /DS)
+    const uint64_t adr = std::max({c0 + z.adr, vor ? vor + u.tdDS_A : 0, jetztt});
     if (ack)
         for (int id : s_.ad) um(id, -1, adr);
     else
         for (int i = 0; i < 16; ++i) um(s_.ad[i], c.addr >> i & 1, adr);
-    const uint64_t asf = std::max({c0 + z.asf, vor ? vor + 700 : 0, jetztt});                   // Nr. 28
-    const uint64_t asr = std::max({faellt(0) + z.asr, asf + 850, adr + 550, st + 500});        // Nr. 29, 25, 48
+    const uint64_t asf = std::max({c0 + z.asf, vor ? vor + u.tdDS_AS : 0, jetztt});                   // Nr. 28
+    const uint64_t asr = std::max({faellt(0) + z.asr, asf + u.tWAS, adr + u.tdA_AS, st + u.tdS_AS});        // Nr. 29, 25, 48
     um(s_.as, 0, asf);
     um(s_.as, 1, asr);
     uint64_t mrf = 0;
     if (mem) {
-        mrf = std::max(faellt(0) + z.mrf, adr + 550);                                          // Nr. 17
+        mrf = std::max(faellt(0) + z.mrf, adr + u.tdA_MR);                                          // Nr. 17
         um(s_.zmreq, 0, mrf);
         um(s_.zmreq, 1, faellt(takte - 1) + z.mrr);
     }
-    // AD: Adresse bis Nr. 30 (70 ns nach /AS) und Nr. 20 (70 ns nach /MREQ)
-    const uint64_t halt = std::max(asr + 700, mem ? mrf + 700 : 0);
+    // AD: Adresse bis Nr. 30 (nach /AS) und Nr. 20 (nach /MREQ)
+    const uint64_t halt = std::max(asr + u.tdAS_A, mem ? mrf + u.tdMR_A : 0);
     uint64_t dsf, dsr;
     if (!schreiben) {
         const uint64_t los = std::max(steigt(1) + z.adrfrei, halt);
         if (!ack)
             for (int id : s_.ad) um(id, -1, los);
-        const uint64_t basis = ack ? steigt(5) + z.dsif : io ? steigt(1) + z.dsif : steigt(1) + z.dsrf;
-        dsf = std::max({basis, asr + 700, los, ack ? asf + 10650 : adr + 1800});               // Nr. 32, 31, 36, 44
-        dsr = std::max(faellt(takte - 1) + (mem ? z.dsrr : z.dsir), dsf + (mem ? 2750 : 4100)); // Nr. 38, 43
+        const uint64_t basis = ack ? steigt(5) + z.dsaf : io ? faellt(1) + z.dsif : steigt(1) + z.dsrf;
+        dsf = std::max({basis, asr + u.tdAS_DSR, los, ack ? asr + u.tdAS_DSA : adr + u.tdA_DSR});               // Nr. 32, 31, 36, 44
+        dsr = std::max(faellt(takte - 1) + z.dsr, dsf + (mem ? u.tWDSR : u.tWDS)); // Nr. 34, 38, 43
     } else {
         const uint64_t dv = std::max(steigt(1) + z.dw, halt);                                  // Nr. 14
         for (int i = 0; i < 16; ++i) um(s_.ad[i], wert >> i & 1, dv);
-        const uint64_t basis = io ? steigt(1) + z.dsif : faellt(1) + z.dswf;
-        dsf = std::max({basis, dv + 550, asr + 700, adr + 1800});                              // Nr. 21, 32, 36
-        dsr = std::max({faellt(takte - 1) + (io ? z.dsir : z.dswr), dsf + (io ? 4100 : 1850), dv + 2950});  // Nr. 43, 40, 16
+        const uint64_t basis = faellt(1) + (io ? z.dsif : z.dswf);
+        dsf = std::max({basis, dv + u.tdDW_DSW, asr + u.tdAS_DSR, adr + u.tdA_DSR});                              // Nr. 21, 32, 36
+        dsr = std::max({faellt(takte - 1) + z.dsr, dsf + (io ? u.tWDS : u.tWDSW), dv + u.tdDW_DS});  // Nr. 34, 43, 40, 16
     }
     um(s_.ds, 0, dsf);
     um(s_.ds, 1, dsr);
     z.dsHoch = dsr;
     if (schreiben)
         for (int id : s_.ad) um(id, -1, dsr + z.dwlos);                                        // Nr. 35
-    // SN (Nr. 7): nur bis 20 ns (hoechstens 130) nach der steigenden Flanke von T2 DIESES Zyklus zugesichert, danach
+    // SN (Nr. 7): nur bis 20 ns (10-MHz-Klasse: 0) nach der steigenden Flanke von T2 DIESES Zyklus zugesichert, danach
     // undefiniert - dargestellt durch einen falschen Wert (Lang/Kurz Komplement, sonst gewuerfelt)
     if (mem) {
         const uint64_t weg = steigt(1) + z.snu;
@@ -521,12 +586,16 @@ Ablauf Adapter::planeZ8k(uint64_t t0, const Z8kBusCycle& c, bool schreiben, uint
     const uint64_t wait = faellt(ww);
     a.punkte.push_back({wait, [this, erg, wait, w] {
         erg->wait = pegelVon(s_.waitnetz);
-        pruefeStabil("Z-WAIT", &s_.waitnetz, 1, wait, 500, w.c_str());
+        pruefeStabil("Z-WAIT", &s_.waitnetz, 1, wait, z_->u.tsWAIT, w.c_str());
     }});
-    a.punkte.push_back({wait + 100, [this, wait, w] { pruefeGehalten("Z-WAIT", &s_.waitnetz, 1, wait, w.c_str()); }});
+    a.punkte.push_back({wait + u.thWAIT, [this, wait, w] { pruefeGehalten("Z-WAIT", &s_.waitnetz, 1, wait, w.c_str()); }});
     if (mem) {
         const uint64_t t3 = steigt(2);
-        a.punkte.push_back({t3, [this, t3, w] { pruefeStabil("Z-SEGT", &z_->segt, 1, t3, 700, w.c_str()); }});
+        // VIOLM am Flipflop VT: an T2 (Verstoss) und an T1 des Folgezyklus (wieder L).  Nur Messwerte; ob es verletzt ist, meldet U509
+        const uint64_t t2 = steigt(1), t1 = a.ende;
+        a.punkte.push_back({t2 - 1, [this, t2] { pruefeAnkunft("Z-VIOL", z_->violm, t2); }});
+        a.punkte.push_back({t1 - 1, [this, t1] { pruefeAnkunft("Z-VIOL-E", z_->violm, t1); }});
+        a.punkte.push_back({t3, [this, t3, w] { pruefeStabil("Z-SEGT", &z_->segt, 1, t3, z_->u.tsSEGT, w.c_str()); }});
     }
     if (!schreiben) {
         uint16_t maske = 0xFFFF;                  // wie Schatten::z8k: nur was die CPU uebernimmt
@@ -537,7 +606,7 @@ Ablauf Adapter::planeZ8k(uint64_t t0, const Z8kBusCycle& c, bool schreiben, uint
         const uint64_t ts = faellt(takte - 1);
         a.punkte.push_back({ts, [this, erg, ts, maske, name, w] {
             erg->wert = lies(s_.adnetz, 16);
-            pruefeStabil(name, s_.adnetz, maske, ts, 300, w.c_str());                          // Nr. 12
+            pruefeStabil(name, s_.adnetz, maske, ts, z_->u.tsDR, w.c_str());                          // Nr. 12
         }});
         // Nr. 15: Haltezeit 0 bis zum Ende von /DS
         a.punkte.push_back({dsr, [this, ts, maske, name, w] { pruefeGehalten(name, s_.adnetz, maske, ts, w.c_str()); }});

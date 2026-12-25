@@ -230,6 +230,7 @@ int main(int argc, char** argv){
     const char* em_opt = nullptr; // --em none|em064|em256: A5120.16 mit Erweiterungsmodul
     bool em_schatten = false;
     const char* em_schatten_zeit = nullptr;   // --em-schatten=lang|...
+    const char* em_mhz_opt = nullptr;    // --em-mhz N: Takt des U8001
     const char* em_zufall_opt = nullptr; // --em-zufall SAAT: Einschaltzustand des EM zufaellig
     const char* ausf_opt = nullptr; // --ausfuehrung neu|alt|kmbg: A5120-Ausfuehrung (Entwurf 30, AP A6)
     const char* lw_opt = nullptr;   // --laufwerke P0,P1,…: Laufwerksprofile ab A: (A5120)
@@ -286,6 +287,7 @@ int main(int argc, char** argv){
         else if (!strcmp(argv[i],"--em-schatten")) em_schatten=true;
         else if (!strncmp(argv[i],"--em-schatten=",14)) em_schatten=true, em_schatten_zeit=argv[i]+14;
         else if (!strcmp(argv[i],"--em-zufall") && i+1<argc) em_zufall_opt=argv[++i];
+        else if (!strcmp(argv[i],"--em-mhz") && i+1<argc) em_mhz_opt=argv[++i];
         else if (!strcmp(argv[i],"--ausfuehrung") && i+1<argc) ausf_opt=argv[++i];
         else if (!strcmp(argv[i],"--laufwerke") && i+1<argc) lw_opt=argv[++i];
         else if (!strcmp(argv[i],"--laderom") && i+1<argc) laderom_opt=argv[++i];
@@ -358,6 +360,9 @@ int main(int argc, char** argv){
         else if (e=="em1024") mcfg.em = A5120Machine::Config::Em::em1024;
         else if (e=="em1024+mapper"){ mcfg.em = A5120Machine::Config::Em::em1024; mcfg.em_mapper = true; }   // Entwurf 52
         else if (e!="none"){ fprintf(stderr,"--em: unbekanntes Modul '%s' (none|em064|em256|em1024|em1024+mapper)\n",em_opt); return 2; }
+    }
+    if (em_mhz_opt && (mcfg.em==A5120Machine::Config::Em::none || !a5120konfig::mhz(em_mhz_opt, mcfg.em_mhz))){
+        fprintf(stderr,"--em-mhz: nur mit --em, Takt des U8001 1..20 (MHz)\n"); return 2;
     }
     if (em_zufall_opt){
         if (mcfg.em==A5120Machine::Config::Em::none){ fprintf(stderr,"--em-zufall: nur mit --em\n"); return 2; }

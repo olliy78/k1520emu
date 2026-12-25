@@ -254,7 +254,7 @@ Der MUTOS-Boot mit Schatten (`schattenboot.py`) wurde mit dem neuen Netzmodell n
 
 **Die Platine vom Vormittag des 2026-12-24 bestand N6 nicht** (Befund 1).  Nach der Reparatur ist das Ziel "Einzelzyklen und ein Bootabschnitt ohne Verletzung" für Speicher, E/A und Mapper erreicht; von den Befunden der IDE sind 3 und 5 behoben, 4 bleibt mit höchstens 0,2 ns.
 
-**Bedienung:** `--em-schatten=lang|kurz|ecken|zufall[,saat=N][,neu=N][,ab=N][,fenster=W/P][,osz][,gleichlauf=NS]` (`boot_trace`, `k1520dbg`); dieselbe Syntax in `EM_NETZ_ZEIT` für die Tests.
+**Bedienung:** `--em-schatten=lang|kurz|ecken|zufall[,saat=N][,neu=N][,ab=N][,fenster=W/P][,osz][,gleichlauf=NS][,mhz=4|7|8[,taktfrei]]` (`boot_trace`, `k1520dbg`); dieselbe Syntax in `EM_NETZ_ZEIT` für die Tests.
 `fenster=W/P`: von je P Zyklen laufen W mit Zeiten.  Buszyklen in `adapter_zeit.cpp`, Tests in `test_em_netz_zeitlauf.cpp`.
 
 **Befunde** (*gemessen* im Modell; Grenzen aus den Datenblättern):
@@ -329,6 +329,33 @@ Eigene GAL-Programme, Drähte statt U502/U504, 128K-RAM, ohne Mapper und IDE.  D
 
 Überall 0 Abweichungen, 0 Konflikte, 0 Verletzungen.  `EmNetzEm256.*`: `lang`, `kurz`, je 200 Würfe `ecken` und `zufall`, 128K und 512K; Gegenproben (SEGSEL ohne Speicherung, späte Freigabe) schlagen an.
 Echte Software mit 512K-RAM in dieser Bestückung ist nicht gelaufen.  MA16..19 schweben in U8001-Zyklen ohne Speicherzugriff, die RAMs sind dann nicht gewählt.
+
+### 8.8 Schreibdaten zur Platte
+
+Die Treiber zur IDE halten sich nach einem Schreibzugriff, bis der U880 die Adresse wechselt: t4 mindestens 73 ns statt 3.  Term, Grund und Zahlen: mutos8k `em1024mmu/doc/gal_zeitterme.md` Z6.
+
+### 8.9 U8001 mit 7,37 und 8 MHz (2026-12-25)
+
+Die Entscheidung und die Bestückung stehen in mutos8k `em1024mmu/doc/takt8.md`; hier, was sich am Modell geändert hat.
+
+* **Zeitoption `mhz=7` (7,3728 MHz) oder `mhz=8`:** andere Buszeiten des U8001 und schnellere Bausteine an zehn Plätzen.  Beides kommt aus `laufzeiten.json` (`tempo`) über `cpp.py`; je Takt eine Zeittabelle in `em1024_zeiten.gen.cpp`.
+  Der Takt der Maschine ist davon getrennt: `--em-mhz`.
+* **Bedingung an die H-Phase:** bei 7 und 8 gelten nur Würfe, in denen CLK höchstens 73 bzw. 63 ns H ist (`u8001.twchMax`), so wie die Bestückungsvorschrift es verlangt.  Andere werden neu gewürfelt.  `taktfrei` schaltet das ab.
+* **Berichtigt, gilt auch für 4 MHz:** `/DS` beim Lesen und Schreiben hatte vertauschte Grenzen, und bei E/A fiel `/DS` einen halben Takt zu früh.  Jetzt nach den Kennwerten 34, 37, 39, 42 und 45 des Zilog-Datenbuchs (am Scan geprüft).
+* **Neue Messwerte:** `Z-VIOL`, `Z-VIOL-E` = Abstand von `VIOLM` zur Setzzeit des Flipflops VT.
+* **Neuer Vergleich:** das Fehlerwort (U510, U511), auch nach zwei Verstößen ohne Pause (`SystemdatenUeberDenMapper`).
+* **Tests:** `Takt/EmNetzZeitlauf.*` und `Takt/EmNetzEm256Takt.*` je mit 4, 7 und 8; Schattenläufe `EmNetzZeit.*,mhz=7|8`.  `em256` mit 512K-RAM fehlt bei 8 absichtlich (rechnerisch -0,5 ns, nicht freigegeben).
+
+| Lauf mit Netzmodell, Laufzeiten in Fenstern (2000 von je 60000 Zyklen) | Zyklen | davon mit Zeiten |
+|---|---|---|
+| MUTOS 8000 bis zur Shell, 8 MHz, `lang` | 91.970.855 | 3.066.000 |
+| dasselbe, 8 MHz, `zufall,saat=3,neu=500` | 91.970.855 | 3.066.000 |
+| dasselbe, 7,37 MHz, `zufall,saat=5,neu=500` | 92.334.911 | 3.078.000 |
+| dasselbe, 4 MHz mit den neuen Termen, `zufall,saat=3,neu=500` | 94.429.002 | 3.148.000 |
+| dasselbe in der Bestückung em256, 8 MHz, `zufall,saat=3,neu=500` | 91.970.855 | 3.066.000 |
+| EM1024-Kernel `plus-k0` (mit Mapper) und Arbeitstests, 8 MHz, `zufall,saat=3,neu=500` | läuft noch | |
+
+Überall 0 Abweichungen, 0 Konflikte, 0 Verletzungen.
 
 ## 9. Fehlerprobe
 

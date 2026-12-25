@@ -1151,6 +1151,8 @@ A5120_KONFIG_WERTE = {
     "em": ("none", "em064", "em256", "em1024", "em1024+mapper"),
     # Einschaltzustand des EM zufaellig: Startzahl 0..4294967295, 0 = festes Muster (keine Werteliste).
     "em_zufall": ("0",),
+    # Takt des U8001 in MHz (4 = Platine wie gezeichnet, 8 = schnellere Bestueckung).
+    "em_mhz": tuple(str(i) for i in range(1, 21)),
     # K3521.30 (N10b): "aus" oder die Startadresse als 4-stellige Hex-Zahl im 4-KB-Raster;
     # bis zu vier Basen mit '+' verbunden (N10h, a5120_konfig_text prueft jeden Teil).
     "k3521": ("aus",) + tuple(f"{i * 0x1000:04x}" for i in range(16)),

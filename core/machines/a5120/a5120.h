@@ -54,6 +54,8 @@ public:
         bool em_mapper = false;
         /// Einschaltzustand des EM zufaellig (EM::Config::einschalt_saat); 0 = festes Muster.
         uint32_t em_zufall = 0;
+        /// Takt des U8001 in MHz: 4 = Quarz 16 MHz / 4 der Karte; 8 mit schnellerem Prozessor (mutos8k em1024mmu/doc/takt8.md).
+        uint32_t em_mhz = 4;
         /// Leseadresse des Attributspeichers A22 (EM::A22Lesart).  Vorgabe = belegte
         /// Lesart (Scan 9005/2); die Handbuchlesart nur als Gegenprobe (G1-Test).
         EM::A22Lesart em_a22_lesart = EM::A22Lesart::ZyklusAdresse;

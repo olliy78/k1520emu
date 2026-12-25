@@ -39,6 +39,8 @@ struct Zeitoption {
     uint64_t neu = 0;                     ///< Schatten: alle N Zyklen neu wuerfeln (0 = nie)
     uint64_t ab = 0;                      ///< Schatten: erster Zyklus mit Zeiten
     uint64_t fensterW = 0, fensterP = 0;  ///< Schatten: alle P Zyklen W Zyklen mit Zeiten (P = 0: ab @c ab immer)
+    int mhz = 4;                          ///< Takt des U8001 samt zugehoeriger Bestueckung (mutos8k laufzeiten.json "tempo"): 4, 7 (= 7,3728) oder 8
+    bool taktfrei = false;                ///< ohne die Bedingung an die H-Phase des CLK, die ein Tempo stellt (u8001.twchMax)
     bool osz = false;                     ///< Oszillator laeuft auch waehrend der U880-Zyklen
     /// Bestueckung des Netzmodells ("bestueckung=em256", dazu "ram=128|512"): gilt auch ohne Zeiten
     bool em256 = false, ram512 = false;
@@ -46,7 +48,7 @@ struct Zeitoption {
     /// -1 = aus, jeder Weg wird fuer sich gewuerfelt (strenge Datenblattgrenzen)
     int gleichlauf = -1;
     const Zeittabelle* tabelle = nullptr; ///< nur Tests (verfaelschte Zeiten); nullptr = erzeugte Tabelle, muss lange genug leben
-    /// "lang|kurz|ecken|zufall[,saat=N][,neu=N][,ab=N][,fenster=W/P][,osz][,gleichlauf=NS]"; an beliebiger Stelle
+    /// "lang|kurz|ecken|zufall[,saat=N][,neu=N][,ab=N][,fenster=W/P][,osz][,gleichlauf=NS][,mhz=4|7|8[,taktfrei]]"; an beliebiger Stelle
     /// "bestueckung=voll|em256" und "ram=128|512" (nur em256), auch allein (dann ohne Zeiten).
     /// false + @p fehler bei falscher Schreibweise
     static bool lies(const std::string& text, Zeitoption& o, std::string& fehler);
@@ -131,6 +133,7 @@ private:
     void cpuRuhe();                                ///< Ausgaenge des U8001 zwischen den Zyklen
 
     struct Zeitlage;                               ///< gewaehlte CPU-Zeiten, Oszillatorraster, Vorgaenger
+    uint64_t taktZ8k() const;                      ///< Taktperiode des U8001 in Ticks (nur mit Zeiten)
     void zeitAn();
     void zeitAb();
     void zeitWeg();                                ///< die Platine verfaellt: ohne Abschlusslauf
@@ -141,6 +144,7 @@ private:
     void um(int treiber, int w, uint64_t t);       ///< w: 0, 1, -1 = loslassen
     void pruefeStabil(const std::string& name, const int* netze, uint16_t maske, uint64_t flanke, uint64_t su, const char* was);
     void pruefeGehalten(const std::string& name, const int* netze, uint16_t maske, uint64_t flanke, const char* was);
+    void pruefeAnkunft(const std::string& name, int netz, uint64_t flanke);
     void reserve(const std::string& name, int64_t wert, bool hart, const std::string& was);
     std::unique_ptr<Zeitlage> z_;
     Zeitoption opt_;

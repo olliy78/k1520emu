@@ -151,6 +151,7 @@ A5120Machine::A5120Machine(const Config& cfg)
         ec.lesart   = cfg.em_a22_lesart;
         ec.mapper   = cfg.em_mapper && cfg.em == Config::Em::em1024;
         ec.einschalt_saat = cfg.em_zufall;
+        ec.takt_u8001_hz = cfg.em_mhz * 1'000'000;
         em_ = std::make_unique<EM>(bus_, ec);
     }
 

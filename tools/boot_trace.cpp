@@ -18,8 +18,9 @@
  *                    a loaded-code PC histogram, and the screen as text.
  *
  *     --em-zufall <n>   mit --em: Einschaltzustand des EM zufaellig, Startzahl n (gleiche Zahl = gleiche Werte)
+ *     --em-mhz <n>      mit --em: Takt des U8001 in MHz (Vorgabe 4)
  *     --em-schatten     mit --em: Netzmodell der EM1024/MMU-Platine mitlaufen lassen (Bericht am Ende)
- *     --em-schatten=lang|kurz|ecken|zufall[,saat=N][,neu=N][,ab=N][,fenster=W/P][,osz][,gleichlauf=NS]
+ *     --em-schatten=lang|kurz|ecken|zufall[,saat=N][,neu=N][,ab=N][,fenster=W/P][,osz][,gleichlauf=NS][,mhz=4|7|8[,taktfrei]]
  *                       dasselbe mit den Laufzeiten der Bausteine und Buszeiten (Stufe N6)
  *     --em [em256|em064|em1024|em1024+mapper]  A5120.16: Maschine MIT Erweiterungsmodul; jede
  *                    Kommunikationstransaktion der Karte (PIO A32, A33–A36, A22,
@@ -332,6 +333,7 @@ int main(int argc, char** argv) {
     const char* em_variant  = nullptr;        // --em [em256|em064|em1024]: A5120.16 + EM-Transaktionen
     bool      trace_u8000   = false;          // --cpu u8000: jeden U8001-Befehl zeigen
     const char* em_zufall_opt = nullptr;      // --em-zufall: Startzahl des Einschaltzustands
+    const char* em_mhz_opt = nullptr;         // --em-mhz: Takt des U8001
     bool      em_schatten   = false;          // --em-schatten: Netzmodell mitlaufen lassen
     const char* em_schatten_zeit = nullptr;   // --em-schatten=lang|...: mit Laufzeiten
     const char* ausf_opt    = nullptr;        // --ausfuehrung neu|alt|kmbg (AP A6)
@@ -516,6 +518,7 @@ int main(int argc, char** argv) {
         else if (!strcmp(argv[i], "--em-schatten")) em_schatten = true;
         else if (!strncmp(argv[i], "--em-schatten=", 14)) em_schatten = true, em_schatten_zeit = argv[i] + 14;
         else if (!strcmp(argv[i], "--em-zufall") && i+1 < argc) em_zufall_opt = argv[++i];
+        else if (!strcmp(argv[i], "--em-mhz") && i+1 < argc) em_mhz_opt = argv[++i];
         else if (!strcmp(argv[i], "--em")) {
             em_variant = "em256";
             if (i+1 < argc && (!strcmp(argv[i+1],"em256") || !strcmp(argv[i+1],"em064") || !strcmp(argv[i+1],"em1024") || !strcmp(argv[i+1],"em1024+mapper")))
@@ -705,6 +708,9 @@ int main(int argc, char** argv) {
                             : (!strcmp(em_variant,"em1024") || !strcmp(em_variant,"em1024+mapper")) ? A5120Machine::Config::Em::em1024
                                                            : A5120Machine::Config::Em::em256;
     if (em_variant && !strcmp(em_variant,"em1024+mapper")) mcfg.em_mapper = true;   // Entwurf 52
+    if (em_mhz_opt && (!em_variant || !a5120konfig::mhz(em_mhz_opt, mcfg.em_mhz))) {
+        fprintf(stderr, "--em-mhz: nur mit --em, Takt des U8001 1..20 (MHz)\n"); return 2;
+    }
     if (em_zufall_opt) {
         if (!em_variant) { fprintf(stderr, "--em-zufall: nur mit --em\n"); return 2; }
         if (!a5120konfig::saat(em_zufall_opt, mcfg.em_zufall)) { fprintf(stderr, "--em-zufall: Zahl 0..4294967295 erwartet (0 = aus)\n"); return 2; }

@@ -57,6 +57,14 @@ inline bool saat(const std::string& v, uint32_t& aus) {
     return true;
 }
 
+/// Takt des U8001 fuer em_mhz / --em-mhz: ganze MHz, 1..20.
+inline bool mhz(const std::string& v, uint32_t& aus) {
+    uint32_t n = 0;
+    if (!saat(v, n) || n < 1 || n > 20) return false;
+    aus = n;
+    return true;
+}
+
 inline bool wert(A5120Machine::Config& cfg, const std::string& schluessel_in,
                  const std::string& wert_in, std::string& err) {
     using C = A5120Machine::Config;
@@ -113,6 +121,8 @@ inline bool wert(A5120Machine::Config& cfg, const std::string& schluessel_in,
         else { err = "em_mapper: unbekannt '" + v + "' (0|1; nur mit em=em1024)"; return false; }
     } else if (k == "em_zufall") {
         if (!saat(v, cfg.em_zufall)) { err = "em_zufall: '" + v + "' ist keine Zahl 0..4294967295 (0 = aus)"; return false; }
+    } else if (k == "em_mhz") {
+        if (!mhz(v, cfg.em_mhz)) { err = "em_mhz: '" + v + "' ist kein Takt 1..20 (MHz)"; return false; }
     } else if (k == "k3521") {
         // Liste kommagetrennter Hex-Basen (bis 4 Karten, N10h): "8000" oder "8000,9000".
         cfg.k3521_basis = -1;
