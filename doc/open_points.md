@@ -148,6 +148,27 @@ Voller Stand: `doc/format.md` §8. Alles hier ist Randlage, nichts blockiert.
   seit 2026-07 nicht wieder nachgeprüft. Spuren im Merkposten
   `project_os_boot_reaches_prompt`.
 
+### 5.1 Karte `EM`: 4 MB und 8 MHz (Projektinhaber, 2026-12-26)
+
+Die Platine EM1024/MMU kann mit einer RAM-Platine 4 MB und mit JP401 8 MHz (Projekt mutos8k, `em1024mmu/doc/ram4m.md`, `takt8.md`). Die normale Karte
+`EM` (`core/cards/em/`), mit der MUTOS im Alltag läuft, soll beides abbilden.
+
+**4 MB.** `EM` kennt nur 1 MB; die 4 MB gibt es bisher nur im Netzmodell (`--em-schatten=bestueckung=voll4m`, Entwurf 53).
+
+- Neue Bestückung neben `em1024+mapper`, durchgängig: `Config`, Konfigurationstext, C-API, Python-Bindung, `boot_trace`, `k1520dbg`, Auswahl in der
+  Oberfläche (`app/profil.py`), gespeicherte Zustände.
+- **U8001:** Seitennummer 10 Bit = Bit 4 und 3 des Schutzbytes, dann das Rahmenbyte. Nur abgebildete Zyklen benutzen sie; Bypass und Tabellenfenster nicht.
+- **U880:** Port B0H Bit 3 = `MA20`, Bit 4 = `MA21`, auch für nicht abgebildete Zyklen des U8001; `/RESET` löscht beide.
+- Mit 1 MB haben die Bits weiterhin keine Wirkung (Spiegelung), daran erkennt Software die Größe.
+- **Nachweis:** Schattenlauf mit `voll4m`, der auch oberhalb von 1 MB vergleicht; bisher prüfen das nur `SchutzAnDerFallendenFlanke` und `U880ErreichtJedesMegabyte`.
+
+**8 MHz.** Der Kern rechnet schon mit einstellbarem Takt: `--em-mhz 8` (`boot_trace`, `k1520dbg`), Konfigurationsschlüssel `em_mhz`; MUTOS bootet damit. Es fehlen:
+
+- Auswahl 4 oder 8 MHz (Stellung von JP401) in der Oberfläche und im gespeicherten Profil; Anzeige des Takts.
+- Mindestbreite des `INT16`-Impulses an der PIO: bei 8 MHz ist er halb so lang (5,8 PIO-Takte), der Emulator prüft sie nicht.
+
+Gegenstück im Projekt mutos8k (Kernel und EMTEST): `em1024mmu/doc/offen.md`, Abschnitt D.
+
 ---
 
 ## 6. Erledigt seit dem letzten Stand dieses Dokuments (2026-07-22)
