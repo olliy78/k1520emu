@@ -1,6 +1,6 @@
 # Entwurf 53: Netzmodell der EM1024/MMU — die Platine Baustein für Baustein im Emulator
 
-Stand 2026-12-24, **N0 bis N6 umgesetzt** (Ergebnisse in 8.1 bis 8.6).  **N6 fand einen Schaltungsfehler: SN ohne Latch (8.6), in der Schaltung behoben.**  Baut auf `42_em1024.md` (EM1024) und `52_em1024_mapper.md` (Mapper) auf.
+Stand 2026-12-26, **N0 bis N6 umgesetzt** (Ergebnisse in 8.1 bis 8.9).  Reihenfolge der Schritte nach einer Änderung, alle Werkzeuge und Aufrufe: mutos8k `em1024mmu/doc/werkzeuge.md`.  **N6 fand einen Schaltungsfehler: SN ohne Latch (8.6), in der Schaltung behoben.**  Baut auf `42_em1024.md` (EM1024) und `52_em1024_mapper.md` (Mapper) auf.
 Schaltung: Projekt mutos8k, `em1024mmu/` (Netzliste `schaltung/em1024mmu.net`, GAL-Quellen `gal/*.pld`).
 
 ## 1. Ziel
