@@ -338,24 +338,33 @@ Die Treiber zur IDE halten sich nach einem Schreibzugriff, bis der U880 die Adre
 
 Die Entscheidung und die Bestückung stehen in mutos8k `em1024mmu/doc/takt8.md`; hier, was sich am Modell geändert hat.
 
-* **Zeitoption `mhz=7` (7,3728 MHz) oder `mhz=8`:** andere Buszeiten des U8001 und schnellere Bausteine an zehn Plätzen.  Beides kommt aus `laufzeiten.json` (`tempo`) über `cpp.py`; je Takt eine Zeittabelle in `em1024_zeiten.gen.cpp`.
+* **Zeitoption `mhz=7` (7,3728 MHz) oder `mhz=8`:** andere Buszeiten des U8001 und schnellere Bausteine an sieben Plätzen.  Beides kommt aus `laufzeiten.json` (`tempo`) über `cpp.py`; je Takt eine Zeittabelle in `em1024_zeiten.gen.cpp`.
   Der Takt der Maschine ist davon getrennt: `--em-mhz`.
-* **Bedingung an die H-Phase:** bei 7 und 8 gelten nur Würfe, in denen CLK höchstens 73 bzw. 63 ns H ist (`u8001.twchMax`), so wie die Bestückungsvorschrift es verlangt.  Andere werden neu gewürfelt.  `taktfrei` schaltet das ab.
+* **Bedingung an die H-Phase:** nicht mehr nötig, die Tabellen enthalten kein `u8001.twchMax`.  Der Mechanismus (unzulässige Würfe neu würfeln, `taktfrei` schaltet ab) ist noch da.
+* **JP401 (`Optionen::takt8`):** bei 7 und 8 kommt der Takt aus der ersten Teilerstufe, der Oszillator bleibt 16 MHz (14,7456 bei 7).  Lasten und Leitungen der verbundenen Netze sind je Stellung eigene Tabellen (`NETZE_*_D4`, `_D2`).
+  Passt die gebaute Stellung nicht zu `mhz=`, bricht der Adapter ab.
+* **Bestückung `voll4m`:** `bestueckung=voll4m`, 2 x 2M x 8 mit `MA20`, `MA21` aus der Schutztabelle.  Die Karte `EM` hat nur 1 MB; Schattenläufe zeigen also 1-MB-Software auf der 4-MB-Karte, die oberen 3 MB prüft `SchutzAnDerFallendenFlanke`.
+* **`Ziehwiderstand` (R303, R304):** Port B0H Bit 3 und 4 bestimmen `MA20`, `MA21` über 1 kOhm, solange die Schutztabelle nicht treibt.  Nach einem Wechsel des Latches gilt das Netz erst nach 2,2 RC als bestimmt.
+  Nicht nachgebildet: dieselbe Zeit nach dem Abschalten der Schutztabelle.  Test: `Takt/EmNetzZeitlauf.U880ErreichtJedesMegabyte` (Zugriff unmittelbar nach dem `OUT`, alle vier Megabytes, danach dieselben Zellen über den Mapper).
+* **U509 am fallenden CLK** (mutos8k `gal_zeitterme.md` Z10) und **Zeitoption `mreq=NS`:** kleinster Abstand von CLK zu `/MREQ`, den das Datenbuch nicht nennt.  Voreinstellung 0; die Tests rechnen mit 1 ns, die Gegenprobe `FruehesMreqGibtFehlalarm` ohne.
+  Erwartet und nicht gemeldet: Setzzeit von `VIOLM` an U509 bis 25 ns nach dem Ende von `/MREQ` (T3).  Welcher Wert übernommen wird, ist dort gleich.
 * **Berichtigt, gilt auch für 4 MHz:** `/DS` beim Lesen und Schreiben hatte vertauschte Grenzen, und bei E/A fiel `/DS` einen halben Takt zu früh.  Jetzt nach den Kennwerten 34, 37, 39, 42 und 45 des Zilog-Datenbuchs (am Scan geprüft).
 * **Neue Messwerte:** `Z-VIOL`, `Z-VIOL-E` = Abstand von `VIOLM` zur Setzzeit des Flipflops VT.
 * **Neuer Vergleich:** das Fehlerwort (U510, U511), auch nach zwei Verstößen ohne Pause (`SystemdatenUeberDenMapper`).
-* **Tests:** `Takt/EmNetzZeitlauf.*` und `Takt/EmNetzEm256Takt.*` je mit 4, 7 und 8; Schattenläufe `EmNetzZeit.*,mhz=7|8`.  `em256` mit 512K-RAM fehlt bei 8 absichtlich (rechnerisch -0,5 ns, nicht freigegeben).
+* **Tests:** `Takt/EmNetzZeitlauf.*` und `Takt/EmNetzEm256Takt.*` je mit 4, 7 und 8; Schattenläufe `EmNetzZeit.*,mhz=7|8`.
 
-| Lauf mit Netzmodell, Laufzeiten in Fenstern (2000 von je 60000 Zyklen) | Zyklen | davon mit Zeiten |
-|---|---|---|
-| MUTOS 8000 bis zur Shell, 8 MHz, `lang` | 91.970.855 | 3.066.000 |
-| dasselbe, 8 MHz, `zufall,saat=3,neu=500` | 91.970.855 | 3.066.000 |
-| dasselbe, 7,37 MHz, `zufall,saat=5,neu=500` | 92.334.911 | 3.078.000 |
-| dasselbe, 4 MHz mit den neuen Termen, `zufall,saat=3,neu=500` | 94.429.002 | 3.148.000 |
-| dasselbe in der Bestückung em256, 8 MHz, `zufall,saat=3,neu=500` | 91.970.855 | 3.066.000 |
-| EM1024-Kernel `plus-k0` (mit Mapper) und Arbeitstests, 8 MHz, `zufall,saat=3,neu=500` | läuft noch | |
+Systemläufe mit der Karte `EM` als Vergleich, Laufzeiten gewürfelt, Fenster von 2000 je 60000 Zyklen:
 
-Überall 0 Abweichungen, 0 Konflikte, 0 Verletzungen.
+| Lauf | Schaltung | Takt | verglichene Zyklen je Lauf | davon mit Laufzeiten | Abweichungen, Konflikte, verletzte Zeiten |
+|---|---|---|---|---|---|
+| MUTOS bis zur Shell: `em256`, 1 MB, 4 MB | endgültig (2026-12-26) | 8 MHz | 92,0 Mio. | 3,07 Mio. | 0 |
+| MUTOS bis zur Shell: `em256`, 1 MB, 4 MB | vor JP401 | 4 und 8 MHz | 92 bis 94 Mio. | rund 3,1 Mio. | 0 |
+| K0-Arbeitstests 4, 5: 1 MB, 4 MB | vor JP401 | 4 und 8 MHz | 379 bis 384 Mio. | 12,6 bis 12,8 Mio. | 0 |
+| K0-Arbeitstest 8: 1 MB | mit JP401, vor R303/R304 | 4 und 8 MHz | 454 bis 462 Mio. | 15,1 bis 15,4 Mio. | 0 |
+| K0-Arbeitstests 9, 11: 1 MB | mit JP401, vor R303/R304 | 4 und 8 MHz | 505 bis 522 Mio. | 16,8 bis 17,4 Mio. | 0 |
+| K0-Arbeitstests 1-3, 6, 7, 10, 12-14: 1 MB, 4 MB | endgültig (2026-12-26) | 8 MHz | 308 bis 336 Mio. | 10,3 bis 11,2 Mio. | 0 |
+
+*Nicht gelaufen:* MUTOS bei 4 MHz mit der endgültigen Schaltung (Entscheidung des Inhabers); dafür stehen die Läufe vor JP401 und die gezielten Folgen.  Die Software kennt nur 1 MB, die oberen 3 MB prüfen nur die gezielten Folgen.
 
 ## 9. Fehlerprobe
 

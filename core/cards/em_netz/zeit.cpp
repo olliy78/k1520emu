@@ -86,6 +86,13 @@ void Baustein::setzeFenster(int pin, Pegel p) {
     netz_.plane(t, p, Staerke::Stark, p == Pegel::U ? frueh : std::max(frueh, spaet));
 }
 
+void Baustein::ziehe(int pin, Pegel p, uint64_t t) {
+    const int id = treiber_[static_cast<size_t>(pin)];
+    if (!netz_.mitZeiten_) { netz_.treibe(id, p, Staerke::Pull); return; }
+    netz_.treibeUm(id, Pegel::U, Staerke::Pull, netz_.zeit_ + 1);   // bis dahin zwischen den Pegeln
+    netz_.treibeUm(id, p, Staerke::Pull, netz_.zeit_ + t);
+}
+
 void Baustein::loslassenNach(int pin, uint64_t t) {
     if (!netz_.mitZeiten_) { loslassen(pin); return; }
     netz_.treibeUm(treiber_[static_cast<size_t>(pin)], Pegel::U, Staerke::Keine, netz_.zeit_ + t);

@@ -24,10 +24,11 @@ namespace {
 
 constexpr int kWuerfe = 200;
 
-Optionen em256(bool ram512) {
+Optionen em256(bool ram512, bool takt8 = false) {
     Optionen o;
     o.em256 = true;
     o.ram512 = ram512;
+    o.takt8 = takt8;
     return o;
 }
 
@@ -56,7 +57,7 @@ struct Karte {
     std::string fehler;
     uint64_t gelesen = 0;
 
-    explicit Karte(bool ram512, const Zeitoption* z = nullptr) : a(em256(ram512)) {
+    explicit Karte(bool ram512, const Zeitoption* z = nullptr) : a(em256(ram512, z && z->takt8())) {
         if (z) {
             a.stelleZeit(*z);
             a.netzEin();
@@ -285,8 +286,6 @@ INSTANTIATE_TEST_SUITE_P(Takt, EmNetzEm256Takt, ::testing::Values(4, 7, 8),
 TEST_P(EmNetzEm256Takt, MitZeiten) {
     const std::string takt = ",mhz=" + std::to_string(GetParam());
     for (const bool gross : {false, true}) {
-        // 512K bei 8 MHz ist nicht freigegeben: in der Rechnung fehlen 0,5 ns (Z-SG-HOLD, mutos8k em1024mmu/doc/takt8.md)
-        if (gross && GetParam() == 8) continue;
         for (const char* art : kArten) {
             const bool wurf = std::string(art) == "ecken" || std::string(art) == "zufall";
             const Zeitoption o = zeit(art + takt);

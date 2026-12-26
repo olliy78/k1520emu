@@ -121,6 +121,8 @@ private:
         Optionen o;
         o.em256 = zeit_.em256;
         o.ram512 = zeit_.ram512;
+        o.ram4m = zeit_.ram4m;
+        o.takt8 = zeit_.takt8();
         a_.bestuecke(o);
     }
     void schalte();                                ///< vor jedem Zyklus: Fenster, neu wuerfeln

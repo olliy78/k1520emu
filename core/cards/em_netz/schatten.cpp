@@ -358,7 +358,10 @@ void Schatten::netzEin() {
     Zeitoption o = zeit_;
     o.an = zeitFaellig();
     a_.stelleZeit(Zeitoption{});                 // die alte Platine verfaellt
-    if (o.an) a_.stelleZeit(o);                   // netzEin() faehrt ohne Zeiten hoch und schaltet dann um
+    if (o.an) {
+        a_.netzEin();                             // erst die Bestueckung (JP401), dann die Zeiten dazu
+        a_.stelleZeit(o);                         // netzEin() faehrt ohne Zeiten hoch und schaltet dann um
+    }
     a_.netzEin();
     lhNachReset_ = true;                          // beim Hochlaufen sieht das GAL Taktflanken mit beliebiger Adresse
     lhnetz_ = a_.netz("U601", "19");

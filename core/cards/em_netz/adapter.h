@@ -43,16 +43,19 @@ struct Zeitoption {
     bool taktfrei = false;                ///< ohne die Bedingung an die H-Phase des CLK, die ein Tempo stellt (u8001.twchMax)
     bool osz = false;                     ///< Oszillator laeuft auch waehrend der U880-Zyklen
     /// Bestueckung des Netzmodells ("bestueckung=em256", dazu "ram=128|512"): gilt auch ohne Zeiten
-    bool em256 = false, ram512 = false;
+    bool em256 = false, ram512 = false, ram4m = false;
     /// ANNAHME, nicht Datenblatt: die Ausgaenge EINES Chips sind gleich schnell bis auf +-n/2 ns (nur Ecken/Zufall);
     /// -1 = aus, jeder Weg wird fuer sich gewuerfelt (strenge Datenblattgrenzen)
     int gleichlauf = -1;
+    /// ANNAHME: /MREQ des U8001 faellt fruehestens so viele ns nach CLK (Nr. 18; das Datenbuch nennt nur den Hoechstwert)
+    int mreq = 0;
     const Zeittabelle* tabelle = nullptr; ///< nur Tests (verfaelschte Zeiten); nullptr = erzeugte Tabelle, muss lange genug leben
-    /// "lang|kurz|ecken|zufall[,saat=N][,neu=N][,ab=N][,fenster=W/P][,osz][,gleichlauf=NS][,mhz=4|7|8[,taktfrei]]"; an beliebiger Stelle
+    /// "lang|kurz|ecken|zufall[,saat=N][,neu=N][,ab=N][,fenster=W/P][,osz][,gleichlauf=NS][,mreq=NS][,mhz=4|7|8[,taktfrei]]"; an beliebiger Stelle
     /// "bestueckung=voll|em256" und "ram=128|512" (nur em256), auch allein (dann ohne Zeiten).
     /// false + @p fehler bei falscher Schreibweise
     static bool lies(const std::string& text, Zeitoption& o, std::string& fehler);
     std::string text() const;
+    bool takt8() const;                   ///< JP401 steht bei diesem Takt auf 8 MHz
     /// Aus EM_NETZ_ZEIT (Tests); leer oder fehlend = ohne Zeiten, falsche Schreibweise beendet das Programm
     static Zeitoption ausUmgebung();
 };

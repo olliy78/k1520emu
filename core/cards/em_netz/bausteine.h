@@ -172,6 +172,23 @@ public:
 };
 
 /**
+ * Widerstand zwischen einem Ausgang und einem Netz, das zeitweise ein anderer treibt (R303, R304: B0H Bit 3, 4 -> MA20, MA21).
+ * Netze: Quelle, Ziel.  Er zieht das Ziel auf den Pegel der Quelle; jeder starke Treiber setzt sich durch.  @p rc = Ticks, bis das
+ * Ziel nach einem Wechsel der Quelle gueltig ist (vorher unbestimmt).  Laesst der andere Treiber los, gilt der Pegel sofort: diese
+ * Zeit prueft das Modell NICHT (mutos8k em1024mmu/doc/ram4m.md).
+ */
+class Ziehwiderstand : public Baustein {
+public:
+    Ziehwiderstand(Netzwerk& n, std::string name, std::vector<int> netze, uint64_t rc);
+    void auswerten() override;
+    std::string pinName(int pin) const override { return pin ? "2" : "1"; }
+    bool ohneZeiten() const override { return true; }
+private:
+    uint64_t rc_;
+    Pegel letzter_ = Pegel::U;
+};
+
+/**
  * Platte am IDE-Stecker: als Registerfeld (Nachspiel gegen die Python-Simulation) oder, nach erwarte(), als
  * Schatten der GIDE des Emulators: sie antwortet nur auf den erwarteten Zyklus und schreibt jeden Strobe mit.
  * Netze: /IORD, /IOWR, /CS0, /CS1, DA0, DA1, DA2, D0..D15.

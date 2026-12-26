@@ -41,10 +41,11 @@ struct U8001Zeit {
 #define FELD(n) uint64_t n = 0;
     U8001_ZEITEN(FELD)
 #undef FELD
-    uint64_t osz(uint64_t j) const { return j * tcc / 4; }      ///< Beginn der j-ten Oszillatorperiode (Teiler durch 4)
+    uint64_t teiler = 4;                                        ///< JP401: Oszillator / 4 oder / 2
+    uint64_t osz(uint64_t j) const { return j * tcc / teiler; } ///< Beginn der j-ten Oszillatorperiode
     /// Bedingung an den Aufbau (am Messstift TP704 zu messen): laengste H-Phase des CLK; 0 = keine
     uint64_t twchMax = 0;
-    explicit U8001Zeit(const Zeittabelle& t) {
+    U8001Zeit(const Zeittabelle& t, int teilerJp401) : teiler(uint64_t(teilerJp401)) {
         const auto wert = [&t](const char* name, bool pflicht = true) -> uint64_t {
             for (int i = 0; i < t.anzahlBus; ++i)
                 if (!std::strcmp(t.bus[i].name, "u8001"))
@@ -65,7 +66,7 @@ struct U8001Zeit {
 /// Ein gewaehltes Zeitmass je CPU-Ausgang; @c SPAET: in Lang die groesste Zeit, sonst die kleinste
 #define CPU_ZEITEN(X) \
     X(sn, u.tdC_SNn, u.tdC_SN, SPAET) X(snu, u.tdC_SNn, u.tdC_SN, FRUEH) X(st, 0, u.tdC_S, SPAET) X(adr, 0, u.tdC_A, SPAET) \
-    X(adrfrei, 0, u.tdC_Az, FRUEH) X(asf, 0, u.tdC_ASf, FRUEH) X(asr, 0, u.tdC_ASr, FRUEH) X(mrf, 0, u.tdC_MRf, FRUEH) \
+    X(adrfrei, 0, u.tdC_Az, FRUEH) X(asf, 0, u.tdC_ASf, FRUEH) X(asr, 0, u.tdC_ASr, FRUEH) X(mrf, mreqMin, u.tdC_MRf, FRUEH) \
     X(mrr, 0, u.tdC_MRr, FRUEH) X(dsrf, 0, u.tdC_DSRf, FRUEH) X(dswf, 0, u.tdC_DSWf, FRUEH) X(dsif, 0, u.tdC_DSIf, FRUEH) \
     X(dsaf, 0, u.tdC_DSAf, FRUEH) X(dsr, 0, u.tdC_DSr, FRUEH) X(dw, 0, u.tdC_DW, SPAET) \
     X(dwlos, u.tdDS_DW, u.tdDS_DW + 500, FRUEH) \
@@ -75,12 +76,12 @@ struct U8001Zeit {
     X(dlos, 1200, 2000, FRUEH) X(dholen, 0, 1900, SPAET)
 
 struct Adapter::Zeitlage {
-    explicit Zeitlage(const Zeittabelle& t) : u(t) {}
+    Zeitlage(const Zeittabelle& t, int teiler) : u(t, teiler) {}
     const U8001Zeit u;
 #define FELD(n, lo, hi, r) uint64_t n = 0;
     CPU_ZEITEN(FELD)
 #undef FELD
-    // Oszillator: Gruppen zu 4 Impulsen; CLK steigt am Impuls k0 jeder Gruppe, am Pin dr spaeter
+    // Oszillator: Gruppen zu 4 (JP401 auf 8 MHz: 2) Impulsen; CLK steigt am Impuls k0 jeder Gruppe, am Pin dr spaeter
     uint64_t gitter = 0;                   ///< Beginn der naechsten noch nicht vorgemerkten Gruppe
     uint64_t k0 = 0, dr = 0, df = 0;
     int clk = -1;
@@ -100,6 +101,8 @@ Adapter::~Adapter() = default;
 void Adapter::zeitWeg() { z_.reset(); }
 uint64_t Adapter::taktZ8k() const { return z_->u.tcc; }
 
+bool Zeitoption::takt8() const { return em1024::teiler(mhz) == 2; }
+
 bool Zeitoption::lies(const std::string& s, Zeitoption& o, std::string& fehler) {
     Zeitoption n;
     size_t von = 0;
@@ -117,8 +120,9 @@ bool Zeitoption::lies(const std::string& s, Zeitoption& o, std::string& fehler) 
             return true;
         };
         if (k == "bestueckung") {
-            gut = v == "voll" || v == "em256";
+            gut = v == "voll" || v == "em256" || v == "voll4m";
             n.em256 = v == "em256";
+            n.ram4m = v == "voll4m";
             bestueckung = true;
         } else if (k == "ram") {
             gut = v == "128" || v == "512";
@@ -143,6 +147,11 @@ bool Zeitoption::lies(const std::string& s, Zeitoption& o, std::string& fehler) 
             gut = zahl(v, m) && m < 1000 && em1024::kenntTempo(static_cast<int>(m));
             n.mhz = static_cast<int>(m);
         }
+        else if (k == "mreq") {
+            uint64_t ns = 0;
+            gut = zahl(v, ns) && ns <= 50;        // kleinster Hoechstwert aller Tempi
+            n.mreq = static_cast<int>(ns);
+        }
         else if (k == "gleichlauf") {
             uint64_t ns = 0;
             gut = zahl(v, ns) && ns <= 100;
@@ -150,8 +159,8 @@ bool Zeitoption::lies(const std::string& s, Zeitoption& o, std::string& fehler) 
         } else gut = false;
     }
     if (!gut || !(art || bestueckung) || (ram && !n.em256)) {
-        fehler = "\"" + w + "\" in \"" + s + "\"; erwartet [bestueckung=voll|em256[,ram=128|512],]"
-                 "lang|kurz|ecken|zufall[,saat=N][,neu=N][,ab=N][,fenster=W/P][,osz][,gleichlauf=NS][,mhz=4|7|8[,taktfrei]]";
+        fehler = "\"" + w + "\" in \"" + s + "\"; erwartet [bestueckung=voll|voll4m|em256[,ram=128|512],]"
+                 "lang|kurz|ecken|zufall[,saat=N][,neu=N][,ab=N][,fenster=W/P][,osz][,gleichlauf=NS][,mreq=NS][,mhz=4|7|8[,taktfrei]]";
         return false;
     }
     o = n;
@@ -171,7 +180,7 @@ Zeitoption Zeitoption::ausUmgebung() {
 
 std::string Zeitoption::text() const {
     static const char* const arten[] = {"lang", "kurz", "ecken", "zufall"};
-    std::string s = em256 ? std::string("bestueckung=em256,") + (ram512 ? "ram=512," : "") : "";
+    std::string s = em256 ? std::string("bestueckung=em256,") + (ram512 ? "ram=512," : "") : ram4m ? "bestueckung=voll4m," : "";
     if (!an) return s.empty() ? s : s.substr(0, s.size() - 1);
     s += arten[static_cast<int>(art)];
     s += ",saat=" + std::to_string(saat);
@@ -181,6 +190,7 @@ std::string Zeitoption::text() const {
     if (osz) s += ",osz";
     if (mhz != 4) s += ",mhz=" + std::to_string(mhz);
     if (taktfrei) s += ",taktfrei";
+    if (mreq) s += ",mreq=" + std::to_string(mreq);
     if (gleichlauf >= 0) s += ",gleichlauf=" + std::to_string(gleichlauf);
     return s;
 }
@@ -195,17 +205,25 @@ void Adapter::stelleZeit(const Zeitoption& o) {
 
 void Adapter::zeitAn() {
     ruhe();
-    const Zeittabelle& tabelle = opt_.tabelle ? *opt_.tabelle : em1024::zeiten(gebaut_.em256, gebaut_.ram512, opt_.mhz);
+    if (!opt_.tabelle && opt_.takt8() != gebaut_.takt8)
+        throw std::runtime_error("Netzadapter: JP401 (Optionen::takt8) passt nicht zu mhz=" + std::to_string(opt_.mhz));
+    const Zeittabelle& tabelle = opt_.tabelle ? *opt_.tabelle : em1024::zeiten(gebaut_.em256, gebaut_.ram512, opt_.mhz, gebaut_.ram4m);
     p_->netz.setzeGleichlauf(opt_.gleichlauf < 0 ? -1 : int64_t(opt_.gleichlauf) * TICKS_JE_NS);
     p_->netz.setzeZeiten(tabelle, opt_.art, opt_.saat);
     p_->netz.setzePruefungen(false);
-    z_ = std::make_unique<Zeitlage>(tabelle);
+    z_ = std::make_unique<Zeitlage>(tabelle, gebaut_.teiler());
     Zeitlage& z = *z_;
     // Erwartete Verletzungen.  Eng: Baustein, Pin, Art UND Zugriffsart.  Alles andere ist ein Befund.
     //  * U602 (IDE D0..7), A-Register: LH taktet es auch am Ende des ersten LESEzugriffs auf D8H, und dann haengt KD
     //    in der Luft.  Der Inhalt wird nie benutzt: vor jedem Schreiben mit SAB = H laedt das erste Byte ihn neu.
-    const int nrd = p_->netz.finde("NRD"), nwr = p_->netz.finde("NWR");
-    p_->netz.setzeAusnahme([this, nrd, nwr](const std::string& teil, const std::string& pin, Pruefart art) {
+    //  * U509 2D (VIOLM am Flipflop VT) am fallenden CLK in T3: /MREQ ist gerade weggegangen und VIOLM faellt mit.  Ob VT noch H
+    //    oder schon L uebernimmt, ist gleich: ein zweiter Takt an U510/U511 laedt dasselbe Fehlerwort (Adresse und Tabelle
+    //    stehen bis zum naechsten /AS), die Anforderung haelt sich ueber /S.  Eng: nur bis 25 ns nach dem Ende von /MREQ.
+    const int nrd = p_->netz.finde("NRD"), nwr = p_->netz.finde("NWR"), nmreq = p_->netz.finde("NMREQ16");
+    p_->netz.setzeAusnahme([this, nrd, nwr, nmreq](const std::string& teil, const std::string& pin, Pruefart art) {
+        if (teil == "U509" && (pin == "2D" || pin == "1D") && art == Pruefart::Setz && p_->netz.pegel(nmreq) == Pegel::H &&
+            p_->netz.zeit() - p_->netz.wechselZeit(nmreq) < 25 * uint64_t(TICKS_JE_NS))
+            return true;
         const bool lesen = p_->netz.wechselZeit(nrd) > p_->netz.wechselZeit(nwr);
         return teil == "U602" && pin.size() == 2 && pin[0] == 'A' && (art == Pruefart::Setz || art == Pruefart::Halt) && lesen;
     });
@@ -259,6 +277,7 @@ void Adapter::wuerfle(uint64_t saat) {
     };
     constexpr bool SPAET = true, FRUEH = false;
     const U8001Zeit& u = z_->u;
+    const uint64_t mreqMin = uint64_t(opt_.mreq) * TICKS_JE_NS;
 #define ZUG(n, lo, hi, r) z_->n = zug(lo, hi, r);
     CPU_ZEITEN(ZUG)
 #undef ZUG
@@ -294,11 +313,11 @@ void Adapter::kalibriere() {
         um(s_.osz, 0, (t + naechste) / 2);
         n.laufe(naechste - 1);
         if (n.wechselZeit(z_->clk) < t) continue;
-        if (n.pegel(z_->clk) == Pegel::H) z_->k0 = uint64_t(j % 4), z_->dr = n.wechselZeit(z_->clk) - t, r = true;
+        if (n.pegel(z_->clk) == Pegel::H) z_->k0 = uint64_t(j) % u.teiler, z_->dr = n.wechselZeit(z_->clk) - t, r = true;
         else z_->df = n.wechselZeit(z_->clk) - t, f = true;
     }
     if (!r || !f) throw std::runtime_error("Netzadapter: CLK am U8001 schwingt nicht");
-    z_->gitter = t0 + 2 * u.tcc;
+    z_->gitter = t0 + u.osz(8);
     n.setzePruefungen(pruefen_);
 }
 
@@ -311,7 +330,7 @@ void Adapter::planeOsz(uint64_t bis) {
     g = std::max(g, jetzt() + 1);          // stand er still, beginnt das Raster neu
     const U8001Zeit& u = z_->u;
     for (; g <= bis; g += u.tcc)
-        for (uint64_t j = 0; j < 4; ++j) {
+        for (uint64_t j = 0; j < u.teiler; ++j) {
             um(s_.osz, 1, g + u.osz(j));
             um(s_.osz, 0, g + (u.osz(j) + u.osz(j + 1)) / 2);
         }
@@ -591,8 +610,8 @@ Ablauf Adapter::planeZ8k(uint64_t t0, const Z8kBusCycle& c, bool schreiben, uint
     a.punkte.push_back({wait + u.thWAIT, [this, wait, w] { pruefeGehalten("Z-WAIT", &s_.waitnetz, 1, wait, w.c_str()); }});
     if (mem) {
         const uint64_t t3 = steigt(2);
-        // VIOLM am Flipflop VT: an T2 (Verstoss) und an T1 des Folgezyklus (wieder L).  Nur Messwerte; ob es verletzt ist, meldet U509
-        const uint64_t t2 = steigt(1), t1 = a.ende;
+        // VIOLM am Flipflop VT, fallender CLK: in T2 (Verstoss) und in T1 des Folgezyklus (wieder L).  Nur Messwerte; ob es verletzt ist, meldet U509
+        const uint64_t t2 = faellt(1), t1 = faellt(takte);
         a.punkte.push_back({t2 - 1, [this, t2] { pruefeAnkunft("Z-VIOL", z_->violm, t2); }});
         a.punkte.push_back({t1 - 1, [this, t1] { pruefeAnkunft("Z-VIOL-E", z_->violm, t1); }});
         a.punkte.push_back({t3, [this, t3, w] { pruefeStabil("Z-SEGT", &z_->segt, 1, t3, z_->u.tsSEGT, w.c_str()); }});

@@ -20,7 +20,7 @@
  *     --em-zufall <n>   mit --em: Einschaltzustand des EM zufaellig, Startzahl n (gleiche Zahl = gleiche Werte)
  *     --em-mhz <n>      mit --em: Takt des U8001 in MHz (Vorgabe 4)
  *     --em-schatten     mit --em: Netzmodell der EM1024/MMU-Platine mitlaufen lassen (Bericht am Ende)
- *     --em-schatten=lang|kurz|ecken|zufall[,saat=N][,neu=N][,ab=N][,fenster=W/P][,osz][,gleichlauf=NS][,mhz=4|7|8[,taktfrei]]
+ *     --em-schatten=lang|kurz|ecken|zufall[,saat=N][,neu=N][,ab=N][,fenster=W/P][,osz][,gleichlauf=NS][,mhz=4|7|8[,taktfrei]][,mreq=NS]
  *                       dasselbe mit den Laufzeiten der Bausteine und Buszeiten (Stufe N6)
  *     --em [em256|em064|em1024|em1024+mapper]  A5120.16: Maschine MIT Erweiterungsmodul; jede
  *                    Kommunikationstransaktion der Karte (PIO A32, A33–A36, A22,

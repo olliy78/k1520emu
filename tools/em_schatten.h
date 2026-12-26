@@ -1,8 +1,10 @@
 #pragma once
 // --em-schatten (boot_trace, k1520dbg): Netzmodell der EM1024/MMU-Platine neben der Karte EM (Entwurf 53 N4, N5: mit GIDE und Uhr).
 // Die Karte EM bleibt fuehrend; der Bericht kommt beim Abbau der Maschine auf stderr.
-// --em-schatten=bestueckung=em256[,ram=512][,lang,...]: die Platine als EM256 bestueckt (nur mit --em em256).
-// N6: --em-schatten=lang|kurz|ecken|zufall[,saat=N][,neu=N][,ab=N][,fenster=W/P][,osz][,gleichlauf=NS][,mhz=4|7|8[,taktfrei]] rechnet mit Laufzeiten.
+// --em-schatten=bestueckung=em256[,ram=512][,lang,...]: die Platine als EM256 bestueckt (nur mit --em em256);
+//   bestueckung=voll4m: mit der 4-MB-RAM-Platine und ihrem GAL MAPCTL (die Software nutzt das unterste Megabyte).
+// N6, mit Laufzeiten: --em-schatten=lang|kurz|ecken|zufall[,saat=N][,neu=N][,ab=N][,fenster=W/P][,osz][,gleichlauf=NS][,mhz=4|7|8[,taktfrei]][,mreq=NS]
+//   mhz=8 stellt auch JP401 (Takt des U8001); mreq=NS: kleinster Abstand CLK fallend -> /MREQ (ANNAHME 1).
 #include <cstdio>
 #include <memory>
 

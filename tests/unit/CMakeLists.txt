@@ -169,6 +169,7 @@ if(K1520_EM_NETZ)
                    LIBS k1520_em_netz_schatten k1520_gide k1520_k3526 LABELS "${_lbl}")
     # N6: dieselben Schattenlaeufe mit Buszeiten (EM_NETZ_ZEIT).  Befunde der Platine prueft test_em_netz_zeitlauf.cpp
     # als genaue Mengen.  Alle Faelle hier muessen gruen sein.
+    # mreq=1: Annahme, /MREQ faellt fruehestens 1 ns nach CLK (Adapter, FruehesMreqGibtFehlalarm)
     #   Programm | Zeitoption | gtest-Filter
     set(_zeitfaelle "gide|lang|*")
     # mhz=7 (7,3728) und mhz=8: U8001-Seite schneller, mit der Bestueckung dafuer (mutos8k em1024mmu/doc/takt8.md)
@@ -186,7 +187,7 @@ if(K1520_EM_NETZ)
         list(GET _f 2 _filter)
         set(_name "EmNetzZeit.${_prog}.${_zeit}")
         add_test(NAME "${_name}" COMMAND k1520_test_em_netz_${_prog} "--gtest_filter=${_filter}")
-        set_tests_properties("${_name}" PROPERTIES ENVIRONMENT "EM_NETZ_ZEIT=${_zeit}" LABELS "${_lbl}"
+        set_tests_properties("${_name}" PROPERTIES ENVIRONMENT "EM_NETZ_ZEIT=${_zeit},mreq=1" LABELS "${_lbl}"
                              TIMEOUT 300)
     endforeach()
 endif()

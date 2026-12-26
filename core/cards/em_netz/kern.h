@@ -98,6 +98,8 @@ protected:
     bool steigend(int pin) const { return vorher(pin) == Pegel::L && lies(pin) == Pegel::H; }
     void setze(int pin, Pegel p);            ///< stark treiben (U = treibt Unbekanntes)
     void loslassen(int pin);                 ///< hochohmig
+    /// Schwach treiben (Widerstand), mit Zeiten erst @p t Ticks spaeter
+    void ziehe(int pin, Pegel p, uint64_t t);
     /// Wie loslassen(), mit Zeiten erst @p t Ticks spaeter (Haltezeit eines Ausgangs, fuer den die Tabelle keinen Wert hat)
     void loslassenNach(int pin, uint64_t t);
     /// Wie setze(), aber mit Zeiten erst unbestimmt ab der kleinsten und @p p ab der groessten Zeit der Wege

@@ -23,17 +23,27 @@ using namespace emnetz;
 namespace {
 
 int mhz = 4;                              ///< Takt des U8001 im laufenden Test
+bool ram4m = false;                       ///< Bestueckung voll4m (RAM-Platine mit 4 MB)
+
+struct Fall { int mhz; bool ram4m; };
+Optionen bestueckung() { Optionen o; o.ram4m = ram4m; o.takt8 = em1024::teiler(mhz) == 2; return o; }
+/// Adapter mit der Bestueckung des laufenden Tests
+struct Pruefling : Adapter { Pruefling() : Adapter(bestueckung()) {} };
 
 /// Alle Tests zweimal: Platine wie gezeichnet (4 MHz) und mit der schnelleren Bestueckung bei 7,37 und 8 MHz (mutos8k em1024mmu/doc/takt8.md)
-class EmNetzZeitlauf : public ::testing::TestWithParam<int> {
+class EmNetzZeitlauf : public ::testing::TestWithParam<Fall> {
 protected:
-    void SetUp() override { mhz = GetParam(); }
-    void TearDown() override { mhz = 4; }
+    void SetUp() override { mhz = GetParam().mhz; ram4m = GetParam().ram4m; }
+    void TearDown() override { mhz = 4; ram4m = false; }
 };
-INSTANTIATE_TEST_SUITE_P(Takt, EmNetzZeitlauf, ::testing::Values(4, 7, 8),
-                         [](const auto& i) { return std::to_string(i.param) + "MHz"; });
+INSTANTIATE_TEST_SUITE_P(Takt, EmNetzZeitlauf, ::testing::Values(Fall{4, false}, Fall{7, false}, Fall{8, false}, Fall{4, true}, Fall{8, true}),
+                         [](const auto& i) { return std::to_string(i.param.mhz) + "MHz" + (i.param.ram4m ? "_4MB" : ""); });
 
 Zeitoption zeit(std::string s) {
+    if (ram4m) s = "bestueckung=voll4m," + s;
+    // U509 tastet mit dem fallenden CLK ab: /MREQ darf nicht frueher als 1 ns danach fallen (ANNAHME, das Datenbuch nennt
+    // keinen Kleinstwert; Gegenprobe FruehesMreqGibtFehlalarm)
+    if (s.find("mreq=") == std::string::npos) s += ",mreq=1";
     if (mhz != 4) s += ",mhz=" + std::to_string(mhz);
     Zeitoption o;
     std::string f;
@@ -155,10 +165,10 @@ double reserveNs(Adapter& a, const char* name) {
  * @brief Jede Zyklusart liefert mit Zeiten dieselben Daten wie ohne und verletzt in keiner Betriebsart etwas.
  */
 TEST_P(EmNetzZeitlauf, AlleZyklenInVierBetriebsarten) {
-    Adapter ohne;
+    Pruefling ohne;
     const auto soll = ablauf(ohne);
     for (const char* art : {"lang", "kurz", "ecken", "zufall"}) {
-        Adapter a;
+        Pruefling a;
         a.stelleZeit(zeit(art));
         a.netzEin();
         const auto ist = ablauf(a);
@@ -180,7 +190,7 @@ TEST_P(EmNetzZeitlauf, AlleZyklenInVierBetriebsarten) {
  */
 TEST(EmNetzZeitoption, ReserveGegenHandrechnung) {
     for (const bool lang : {true, false}) {
-        Adapter a;
+        Pruefling a;
         a.stelleZeit(zeit(lang ? "lang" : "kurz"));
         a.netzEin();
         a.loescheRandbefunde();
@@ -196,7 +206,7 @@ TEST(EmNetzZeitoption, ReserveGegenHandrechnung) {
  *   muss als Randverstoss gemeldet werden.
  */
 TEST_P(EmNetzZeitlauf, ZuLangsamerBausteinFaelltAuf) {
-    const Zeittabelle& echt = em1024::zeiten(false, false, mhz);
+    const Zeittabelle& echt = em1024::zeiten(false, false, mhz, ram4m);
     std::deque<std::vector<Zeitwert>> werte;
     std::deque<Zeitgruppe> gruppen;
     std::vector<Teilzeit> teile(echt.teile, echt.teile + echt.anzahlTeile);
@@ -212,7 +222,7 @@ TEST_P(EmNetzZeitlauf, ZuLangsamerBausteinFaelltAuf) {
     falsch.teile = teile.data();
     Zeitoption o = zeit("lang");
     o.tabelle = &falsch;
-    Adapter a;
+    Pruefling a;
     a.stelleZeit(o);
     a.netzEin();
     ablauf(a);
@@ -226,7 +236,7 @@ TEST_P(EmNetzZeitlauf, ZuLangsamerBausteinFaelltAuf) {
  */
 TEST_P(EmNetzZeitlauf, EaDerAchtBitSeiteMittenInSpeicherzyklen) {
     for (const char* art : {"lang", "kurz"}) {
-        Adapter a;
+        Pruefling a;
         a.stelleZeit(zeit(art));
         a.netzEin();
         pio8(a);
@@ -295,7 +305,7 @@ TEST_P(EmNetzZeitlauf, BehobenSnUndTabellenPuffer) {
     const auto daten = static_cast<Z8kStatus>(8);
     for (const char* art : {"lang", "kurz", "ecken", "zufall"}) {
         const bool wurf = std::string(art) == "ecken" || std::string(art) == "zufall";
-        Adapter a;
+        Pruefling a;
         a.stelleZeit(zeit(art));
         a.netzEin();
         segmentVorbereitung(a);
@@ -342,7 +352,7 @@ TEST_P(EmNetzZeitlauf, BefundTabelleSchreibenDannLesen) {
     for (const char* art : {"lang", "kurz", "ecken", "zufall"}) {
         const bool wurf = std::string(art) == "ecken" || std::string(art) == "zufall";
         for (const auto& f : faelle) {
-            Adapter a;
+            Pruefling a;
             a.stelleZeit(zeit(art));
             a.netzEin();
             pio8(a);
@@ -382,7 +392,7 @@ TEST_P(EmNetzZeitlauf, SystemdatenUeberDenMapper) {
     struct Schritt { Z8kBusCycle c; bool schreiben; uint16_t wert; };
     for (const char* art : {"lang", "kurz", "ecken", "zufall"}) {
         const bool wurf = std::string(art) == "ecken" || std::string(art) == "zufall";
-        Adapter a;
+        Pruefling a;
         a.stelleZeit(zeit(art));
         a.netzEin();
         pio8(a);
@@ -493,13 +503,123 @@ TEST_P(EmNetzZeitlauf, SystemdatenUeberDenMapper) {
 }
 
 /**
+ * @test EmNetzZeitlauf/JumperPasstZumTakt
+ * @brief JP401 in der falschen Stellung: der Adapter faehrt nicht mit den Zeiten des anderen Takts, sondern bricht ab.
+ */
+TEST_P(EmNetzZeitlauf, JumperPasstZumTakt) {
+    Optionen o = bestueckung();
+    o.takt8 = !o.takt8;
+    Adapter falsch(o);
+    EXPECT_THROW(falsch.stelleZeit(zeit("lang")), std::runtime_error);
+    Pruefling richtig;
+    EXPECT_NO_THROW(richtig.stelleZeit(zeit("lang")));
+}
+
+/**
+ * @test EmNetzZeitlauf/SchutzAnDerFallendenFlanke
+ * @brief U509 tastet VIOLM/SEGD mit dem fallenden CLK ab: ein Verstoss zieht /SEGT noch vor T3 desselben Zyklus, die Quittung
+ *   nimmt sie weg, und kein erlaubter Zyklus (auch direkt nach einem gesperrten, /MREQ ohne Mindestverzug) loest sie aus.
+ *   Dazu der Rahmen ueber den ganzen Speicher: gleiche untere acht Bits, verschiedene obere (nur voll4m).
+ */
+TEST_P(EmNetzZeitlauf, SchutzAnDerFallendenFlanke) {
+    using S = Z8kStatus;
+    const S daten = static_cast<S>(8);
+    for (const char* art : {"lang", "kurz", "ecken", "zufall"}) {
+        const bool wurf = std::string(art) == "ecken" || std::string(art) == "zufall";
+        Pruefling a;
+        a.stelleZeit(zeit(art));
+        a.netzEin();
+        pio8(a);
+        pio16(a);
+        const int segt = a.platine().netzVon("U401", "14");
+        const auto pegel = [&] { return a.platine().netz.pegel(segt); };
+        const auto tab = [&](int seg, int seite, uint16_t v) { a.z8k(zyklus(daten, 0x40 | seg, seite << 12), true, v); };
+        a.z8k(zyklus(S::Io, 0, 0x0080), true, 0x00C0);
+        a.z8k(zyklus(S::SpecialIo, 0, 0), true, 0);
+        tab(0, 1, 0x2103);                                               // frei
+        tab(15, 14, 0x2201);                                             // nur lesen; Adressbits moeglichst verschieden
+        for (int i = 0; i < 4; ++i) tab(1, i, uint16_t(0x4503 | i << 3));    // Rahmenbits 8 und 9
+        a.z8k(zyklus(S::SpecialIo, 0, 0), true, 0x50);
+        a.z8k(zyklus(S::SegTrapAck, 0, 0), false, 0);
+        a.nachlauf();
+        a.loescheRandbefunde();
+        a.platine().netz.loescheBefunde();
+        const Z8kBusCycle frei = zyklus(daten, 0, 0x1000), zu = zyklus(daten, 15, 0xEFFE);
+        for (int saat = 1; saat <= (wurf ? 200 : 1); ++saat) {
+            if (wurf) a.wuerfle(uint64_t(saat));
+            for (int i = 0; i < 4; ++i) {
+                a.z8k(frei, i & 1, 0x1234, &zu);
+                a.z8k(zu, false, 0, &frei);
+                ASSERT_EQ(pegel(), Pegel::H) << "Fehlalarm " << art << " saat " << saat;
+            }
+            a.z8k(frei, false, 0, &zu);
+            a.z8k(zu, true, 0xDEAD, &frei);
+            ASSERT_EQ(pegel(), Pegel::L) << art << " saat " << saat;
+            a.z8k(frei, false, 0);
+            ASSERT_EQ(pegel(), Pegel::L) << "Anforderung verloren " << art << " saat " << saat;
+            a.z8k(zyklus(S::SegTrapAck, 0, 0), false, 0);
+            a.nachlauf();
+            ASSERT_EQ(pegel(), Pegel::H) << "Quittung " << art << " saat " << saat;
+            const uint16_t w = uint16_t(saat * 0x1357);
+            for (int i = 0; i < 4; ++i) a.z8k(zyklus(daten, 1, i << 12 | 0x100), true, uint16_t(w + i));
+            for (int i = 0; i < 4; ++i)
+                ASSERT_EQ(a.z8k(zyklus(daten, 1, i << 12 | 0x100), false, 0).wert.daten, uint16_t(w + (ram4m ? i : 3))) << art << " saat " << saat;
+            a.nachlauf();
+            ASSERT_EQ(verletzt(a), "") << art << " saat " << saat;
+        }
+        if (ram4m)
+            EXPECT_EQ(a.platine().teil<Sram>("U302")->groesse(), 1u << 21);
+        for (const char* n : {"Z-VIOL", "Z-VIOL-E", "Z-SEGT"}) std::printf("  %-6s %-9s %7.1f ns\n", art, n, reserveNs(a, n));
+    }
+}
+
+/**
+ * @test EmNetzZeitlauf/FruehesMreqGibtFehlalarm
+ * @brief Gegenprobe zur Annahme mreq=1: faellt /MREQ gleichzeitig mit CLK und schalten die beiden Ausgaenge des Teilers U403
+ *   an entgegengesetzten Grenzen, tastet U509 die Entscheidung mit noch alter Adresse ab.  Laufen sie auf 2 ns gleich, nicht.
+ */
+TEST_P(EmNetzZeitlauf, FruehesMreqGibtFehlalarm) {
+    const Z8kStatus daten = static_cast<Z8kStatus>(8);
+    int falsch[3] = {};
+    const char* const arten[3] = {"ecken,mreq=0", "ecken,mreq=0,gleichlauf=2", "ecken,mreq=1"};
+    for (int k = 0; k < 3; ++k) {
+        Pruefling a;
+        a.stelleZeit(zeit(arten[k]));
+        a.netzEin();
+        pio8(a);
+        pio16(a);
+        const int segt = a.platine().netzVon("U401", "14");
+        a.z8k(zyklus(Z8kStatus::Io, 0, 0x0080), true, 0x00C0);
+        a.z8k(zyklus(Z8kStatus::SpecialIo, 0, 0), true, 0);
+        a.z8k(zyklus(daten, 0x40, 0x1000), true, 0x2103);
+        a.z8k(zyklus(daten, 0x4F, 0xE000), true, 0x2201);
+        a.z8k(zyklus(Z8kStatus::SpecialIo, 0, 0), true, 0x50);
+        const Z8kBusCycle frei = zyklus(daten, 0, 0x1000), zu = zyklus(daten, 15, 0xEFFE);
+        for (int saat = 1; saat <= 200; ++saat) {
+            a.wuerfle(uint64_t(saat));
+            a.z8k(zyklus(Z8kStatus::SegTrapAck, 0, 0), false, 0);
+            for (int i = 0; i < 4; ++i) {
+                a.z8k(frei, i & 1, 0x1234, &zu);
+                a.z8k(zu, false, 0, &frei);
+            }
+            falsch[k] += a.platine().netz.pegel(segt) != Pegel::H;
+            a.nachlauf();
+        }
+        std::printf("  %-26s %3d/200 Wuerfe mit Fehlalarm\n", arten[k], falsch[k]);
+    }
+    EXPECT_GT(falsch[0], 0);
+    EXPECT_EQ(falsch[1], 0);
+    EXPECT_EQ(falsch[2], 0);
+}
+
+/**
  * @test EmNetzZeitlauf/BehobenU880Datenhaltezeit
  * @brief Befund 6: RAMCTL haelt NOEDH/NOEDL, bis /NWEM weg ist.  Schreiben und Lesen des U880 im Fenster.
  */
 TEST_P(EmNetzZeitlauf, BehobenU880Datenhaltezeit) {
     for (const char* art : {"lang", "kurz", "ecken", "zufall"}) {
         const bool wurf = std::string(art) == "ecken" || std::string(art) == "zufall";
-        Adapter a;
+        Pruefling a;
         a.stelleZeit(zeit(art));
         a.netzEin();
         pio8(a);
@@ -518,13 +638,61 @@ TEST_P(EmNetzZeitlauf, BehobenU880Datenhaltezeit) {
 }
 
 /**
+ * @test EmNetzZeitlauf/U880ErreichtJedesMegabyte
+ * @brief B0H Bit 3 und 4 sind ueber R303/R304 MA20 und MA21 des U880-Fensters (nur voll4m).  Jedes Megabyte ist eigener Speicher,
+ *   der Zugriff folgt unmittelbar auf das OUT; danach findet der U8001 dieselben Zellen ueber den Mapper, egal was im Latch steht.
+ *   Mit 1 MB haben die beiden Bits keine Wirkung.
+ */
+TEST_P(EmNetzZeitlauf, U880ErreichtJedesMegabyte) {
+    using S = Z8kStatus;
+    const S daten = static_cast<S>(8);
+    for (const char* art : {"lang", "kurz", "ecken", "zufall"}) {
+        const bool wurf = std::string(art) == "ecken" || std::string(art) == "zufall";
+        Pruefling a;
+        a.stelleZeit(zeit(art));
+        a.netzEin();
+        for (int saat = 1; saat <= (wurf ? 60 : 1); ++saat) {
+            pio8(a);
+            a.loescheRandbefunde();
+            a.platine().netz.loescheBefunde();
+            if (wurf) a.wuerfle(uint64_t(saat));
+            const auto wert = [&](int mb, int k) { return uint8_t(saat * 0x35 + mb * 0x1D + k * 0x5B); };
+            for (int mb = 0; mb < 4; ++mb) {
+                aus(a, 0xB0, uint8_t(mb << 3));
+                for (int k = 0; k < 2; ++k) a.u880(false, true, uint16_t(0x4100 + k), wert(mb, k));
+            }
+            for (int mb : {2, 1, 3, 0, 3}) {
+                aus(a, 0xB0, uint8_t(mb << 3));
+                for (int k = 0; k < 2; ++k)
+                    ASSERT_EQ(a.u880(false, false, uint16_t(0x4100 + k), 0).wert.daten & 0xFF, wert(ram4m ? mb : 3, k))
+                        << art << " saat " << saat << " MB " << mb;
+            }
+            a.nachlauf();
+            ASSERT_EQ(verletzt(a), "") << art << " saat " << saat;
+            pio16(a);
+            a.z8k(zyklus(S::Io, 0, 0x0080), true, 0x00C0);
+            a.z8k(zyklus(S::SpecialIo, 0, 0), true, 0);
+            for (int mb = 0; mb < 4; ++mb) a.z8k(zyklus(daten, 0x41, mb << 12), true, uint16_t(0x0403 | mb << 3));
+            a.z8k(zyklus(S::SpecialIo, 0, 0), true, 0x50);
+            for (int mb = 0; mb < 4; ++mb) {
+                const int w = ram4m ? mb : 3;
+                ASSERT_EQ(a.z8k(zyklus(daten, 1, mb << 12 | 0x100), false, 0).wert.daten, uint16_t(wert(w, 0) << 8 | wert(w, 1)))
+                    << art << " saat " << saat << " MB " << mb;
+            }
+            a.nachlauf();
+            ASSERT_EQ(verletzt(a), "") << art << " saat " << saat;
+        }
+    }
+}
+
+/**
  * @test EmNetzZeitlauf/SegmentLatchNieZuFaelltAuf
  * @brief Gegenprobe zu Befund 1: sieht nur SEGSEL NAS dauernd L, schliesst sein Latch nie.  Die ungueltige SN ab T2
  *   muss dann als falsche Adresse am Mapper auffallen, sonst koennte der Test oben nichts sehen.
  */
 TEST_P(EmNetzZeitlauf, SegmentLatchNieZuFaelltAuf) {
     for (const char* art : {"lang", "kurz"}) {
-        Adapter a;
+        Pruefling a;
         a.stelleZeit(zeit(art));
         a.netzEin();
         a.platine().teil<Gal22V10>("U501")->halte(13, Pegel::L);
@@ -551,7 +719,7 @@ TEST_P(EmNetzZeitlauf, SegmentLatchNieZuFaelltAuf) {
  */
 TEST_P(EmNetzZeitlauf, BefundIdeStecker) {
     for (const char* art : {"kurz", "ecken,saat=1"}) {
-        Adapter a;
+        Pruefling a;
         a.stelleZeit(zeit(art));
         a.netzEin();
         a.loescheRandbefunde();
@@ -590,7 +758,7 @@ TEST_P(EmNetzZeitlauf, GleichlaufImChip) {
     for (const char* art : {"zufall", "ecken"})
         for (const bool gl : {false, true}) {
             Zahl befund[4];
-            Adapter a;
+            Pruefling a;
             a.stelleZeit(zeit(std::string(art) + (gl ? ",gleichlauf=2" : "")));
             a.netzEin();
             pio8(a);
@@ -652,7 +820,7 @@ TEST_P(EmNetzZeitlauf, GleichlaufImChip) {
  *   "lang Reserve" liest mutos8k tools/em1024/reserven.py (Gegenprobe zur statischen Rechnung).
  */
 TEST_P(EmNetzZeitlauf, ReserveTabelle) {
-    Adapter a;
+    Pruefling a;
     a.stelleZeit(zeit("lang"));
     a.netzEin();
     ablauf(a);
@@ -673,7 +841,7 @@ TEST_P(EmNetzZeitlauf, ReserveTabelle) {
 namespace {
 /// Meldet das Netzmodell etwas, wenn bei den Bausteinen @p refs die Werte @p namen um @p ns langsamer sind?
 std::string sonde(const std::set<std::string>& refs, const std::set<std::string>& namen, unsigned ns) {
-    const Zeittabelle& echt = em1024::zeiten(false, false, mhz);
+    const Zeittabelle& echt = em1024::zeiten(false, false, mhz, ram4m);
     std::deque<std::vector<Zeitwert>> werte;
     std::deque<Zeitgruppe> gruppen;
     std::vector<Teilzeit> teile(echt.teile, echt.teile + echt.anzahlTeile);
@@ -689,7 +857,7 @@ std::string sonde(const std::set<std::string>& refs, const std::set<std::string>
     falsch.teile = teile.data();
     Zeitoption o = zeit("lang");
     o.tabelle = &falsch;
-    Adapter a;
+    Pruefling a;
     a.stelleZeit(o);
     ablauf(a, true);
     // dazu ein Zugriff ueber den Mapper (MAPEN): Datenseite 1 des Segments 0 steht seit ablauf() in der Tabelle
@@ -766,7 +934,7 @@ TEST(EmNetzZeitoption, Zeitoption) {
  */
 TEST_P(EmNetzZeitlauf, Geschwindigkeit) {
     for (const bool mit : {false, true}) {
-        Adapter a;
+        Pruefling a;
         if (mit) a.stelleZeit(zeit("lang"));
         a.netzEin();
         pio8(a);

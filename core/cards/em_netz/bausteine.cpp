@@ -563,6 +563,19 @@ Oszillator::Oszillator(Netzwerk& n, std::string name, std::vector<int> netze) : 
     ausgang(0, "OUT");
 }
 
+Ziehwiderstand::Ziehwiderstand(Netzwerk& n, std::string name, std::vector<int> netze, uint64_t rc)
+    : Baustein(n, std::move(name), std::move(netze)), rc_(rc) {
+    eingang(0);
+    ausgang(1, "2");
+}
+
+void Ziehwiderstand::auswerten() {
+    const Pegel p = lies(0);
+    if (p == letzter_) return;
+    letzter_ = p;
+    ziehe(1, p, rc_);
+}
+
 namespace {
 /// ATA-3 t6: die Platte haelt die Daten nach /IORD mindestens 5 ns (steht noch nicht in laufzeiten.json)
 constexpr uint64_t kAtaHalten = 50;

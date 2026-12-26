@@ -169,7 +169,7 @@ void Adapter::takte(int n) {
         return;
     }
     for (int t = 0; t < n; ++t)
-        for (int i = 0; i < 4; ++i) {
+        for (int i = 0; i < gebaut_.teiler(); ++i) {
             setze(s_.osz, true); ruhe();
             setze(s_.osz, false); ruhe();
         }

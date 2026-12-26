@@ -21,6 +21,9 @@ struct Optionen {
     bool jp109Gekreuzt = false;   ///< JP109: MDI/MDO getauscht
     bool em256 = false;           ///< Bestueckung em256: ohne Mapper und GIDE, Draehte in U502/U504 (mutos8k em256.md)
     bool ram512 = false;          ///< nur mit em256: 2 x 512K x 8 statt 2 x 128K x 8 (JP301 1-2)
+    bool ram4m = false;           ///< Bestueckung voll4m: RAM-Platine 2 x 2M x 8, MAPCTL-Fassung voll4m (mutos8k ram4m.md)
+    bool takt8 = false;           ///< JP401 auf 8 MHz: Takt des U8001 aus der ersten Teilerstufe (Oszillator / 2 statt / 4)
+    int teiler() const { return takt8 ? 2 : 4; }
 };
 
 struct Platine {
