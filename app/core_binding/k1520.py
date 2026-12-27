@@ -1148,7 +1148,7 @@ A5120_KONFIG_WERTE = {
     "tastatur": ("k7637", "k7636"),
     "laderom": ("v09_2", "v09_1", "v06", "ul4"),
     "kassette": ("0", "1"),
-    "em": ("none", "em064", "em256", "em1024", "em1024+mapper"),
+    "em": ("none", "em064", "em256", "em1024", "em1024+mapper", "em1024+mapper+4m"),
     # Einschaltzustand des EM zufaellig: Startzahl 0..4294967295, 0 = festes Muster (keine Werteliste).
     "em_zufall": ("0",),
     # Takt des U8001 in MHz (4 = Platine wie gezeichnet, 8 = schnellere Bestueckung).
@@ -1561,7 +1561,7 @@ class K1520Emulator:
                 Bei ``machine="p8000-terminal"`` (Originalterminal ohne Rechner) die Schlüssel
                 von ``k1520_create_p8000_terminal``, z. B. ``{"rolle": "client", "port": 5001}``.
             em: Erweiterungsmodul des A5120.16 — ``None``/``"none"`` = ohne EM,
-                ``"em064"``, ``"em256"``, ``"em1024"`` (Neuentwicklung, 1 MB) oder ``"em1024+mapper"``
+                ``"em064"``, ``"em256"``, ``"em1024"`` (Neuentwicklung, 1 MB) ``"em1024+mapper"`` oder ``"em1024+mapper+4m"`` (4 MB Haupt-RAM)
                 (EM1024 mit Seitenabbildung und Schutz, Entwurf 52).  Nur am A5120 (sonst ValueError).
             raf: RAM-Floppy — ``None``/``"none"`` = ohne, ``"raf128"``, ``"raf512"``
                 oder ``"raf2m"``; an jeder Maschine.  Wird direkt nach dem Anlegen

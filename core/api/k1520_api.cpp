@@ -935,8 +935,13 @@ K1520Handle k1520_create_with_em(K1520MachineType type,
             cfg.em = A5120Machine::Config::Em::em1024;
             cfg.em_mapper = true;
         }
+        else if (e == "em1024+mapper+4m") {                                         // 4 MB Haupt-RAM
+            cfg.em = A5120Machine::Config::Em::em1024;
+            cfg.em_mapper = true;
+            cfg.em_ram4m = true;
+        }
         else {
-            g_init_error = "Unbekanntes Erweiterungsmodul '" + e + "' (none|em064|em256|em1024|em1024+mapper)";
+            g_init_error = "Unbekanntes Erweiterungsmodul '" + e + "' (none|em064|em256|em1024|em1024+mapper|em1024+mapper+4m)";
             return nullptr;
         }
         K1520Machine* m = new A5120Machine(cfg);   // Handle = K1520Machine* (s. toMachine)

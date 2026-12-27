@@ -153,14 +153,8 @@ Voller Stand: `doc/format.md` §8. Alles hier ist Randlage, nichts blockiert.
 Die Platine EM1024/MMU kann mit einer RAM-Platine 4 MB und mit JP401 8 MHz (Projekt mutos8k, `em1024mmu/doc/ram4m.md`, `takt8.md`). Die normale Karte
 `EM` (`core/cards/em/`), mit der MUTOS im Alltag läuft, soll beides abbilden.
 
-**4 MB.** `EM` kennt nur 1 MB; die 4 MB gibt es bisher nur im Netzmodell (`--em-schatten=bestueckung=voll4m`, Entwurf 53).
-
-- Neue Bestückung neben `em1024+mapper`, durchgängig: `Config`, Konfigurationstext, C-API, Python-Bindung, `boot_trace`, `k1520dbg`, Auswahl in der
-  Oberfläche (`app/profil.py`), gespeicherte Zustände.
-- **U8001:** Seitennummer 10 Bit = Bit 4 und 3 des Schutzbytes, dann das Rahmenbyte. Nur abgebildete Zyklen benutzen sie; Bypass und Tabellenfenster nicht.
-- **U880:** Port B0H Bit 3 = `MA20`, Bit 4 = `MA21`, auch für nicht abgebildete Zyklen des U8001; `/RESET` löscht beide.
-- Mit 1 MB haben die Bits weiterhin keine Wirkung (Spiegelung), daran erkennt Software die Größe.
-- **Nachweis:** Schattenlauf mit `voll4m`, der auch oberhalb von 1 MB vergleicht; bisher prüfen das nur `SchutzAnDerFallendenFlanke` und `U880ErreichtJedesMegabyte`.
+**4 MB — erledigt 2026-12-27** (`em=em1024+mapper+4m`, `doc/design/52_em1024_mapper.md` §11).  Offen davon: Anzeige des Latches `MA21:MA20` in der Oberfläche
+(die C-ABI führt es nicht); ein Zeitlauf des Netzschattens mit MUTOS, das die oberen 3 MB wirklich benutzt, erst mit dem Kernel aus mutos8k Plan 70.
 
 **8 MHz.** Der Kern rechnet schon mit einstellbarem Takt: `--em-mhz 8` (`boot_trace`, `k1520dbg`), Konfigurationsschlüssel `em_mhz`; MUTOS bootet damit. Es fehlen:
 

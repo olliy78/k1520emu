@@ -226,3 +226,19 @@ Tabellenfenster Schreiben/Lesen (Stapel/Normalbetrieb/Segmente ohne SN6 unberüh
 (`Z8001_Normalbetrieb_CodeUndDatenGetrennt_SegtBeiSchreibschutz`): der System-Teil füllt die Tabelle über Segment 65 und springt per `IRET` in ein nichtsegmentiertes Normalprogramm, das Code
 von einer und Daten von einer anderen Seite holt, `LDR` auf die Code-Seite trifft und dann eine schreibgeschützte Seite beschreibt — der Segmenttrap kommt am Befehlsende, die Routine liest den Latch.
 CLI: `mutos8000_boot_em1024_mapper` (Original-MUTOS 8000 bootet mit Option an, `mem = 196608`).
+
+## 11. 4 MB Haupt-RAM (`em=em1024+mapper+4m`, 2026-12-27)
+
+Die RAM-Platine mit 2 x 2M x 8 und dem GAL MAPCTL `voll4m` (Projekt mutos8k, `em1024mmu/doc/ram4m.md`).  Nur mit Mapper (die Platine gibt es nur dort);
+`EM::Config::ram4m`, Maschinenschlüssel `em=em1024+mapper+4m` (`boot_trace --em`, `k1520dbg --em`, C-API, Python, Oberfläche).  `k1520_em_variant` meldet weiter `em1024`.
+
+* **Abgebildete Zyklen:** Seitennummer 10 Bit = Schutzbyte Bit 4 und 3, dann das Rahmenbyte.  Auch mit `PROTEN` = 0.
+* **Alle anderen Speicherzyklen** (U880-Fenster, U8001 ohne Abbildung): `MA20` = Port B0H Bit 3, `MA21` = Bit 4.  `/RESET` löscht beide; sie sind nicht rücklesbar.
+* **Tabellenfenster:** unberührt (greift nicht auf den Hauptspeicher zu).
+* **Mit 1 MB** haben beide Bitpaare keine Wirkung (Spiegelung), wie bisher.
+* **Einschaltzustand** (`--em-zufall`): alle 4 MB.  **Save-State:** Variantenbyte Bit 6, dahinter (nach SG2P/SG3P) ein Byte `MA21:MA20`; Blöcke der anderen Größe werden abgewiesen.
+* **Debugger:** `em:ZELLE` bis `3FFFFF`; `dev emmap` zeigt die 10-Bit-Seite; `dev em` zeigt `MA21:MA20`.
+* **Netzschatten:** eine Karte mit 4 MB wird immer gegen die Bestückung `voll4m` verglichen, über den ganzen Speicher.
+* **Tests:** `EMMapper4M.*` (auch als `em_netz_schatten_mapper` gegen das Netzmodell), CLI `mutos8000_boot_em1024_mapper_4m`.
+
+Nicht nachgebildet: die RC-Zeit von R303/R304 (nur im Netzmodell mit Zeiten) und eine 4-MB-Platine mit Standard-GAL (Fehlbestückung).

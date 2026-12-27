@@ -61,7 +61,7 @@ static Z8kConfig z8kConfigFor(const EM::Config& cfg) {
 
 EM::EM(K1520Bus& bus, const Config& cfg)
     : bus_(bus), cfg_(cfg),
-      dram_(cfg.variante == Variante::EM1024 ? 1024u * 1024u
+      dram_(cfg.variante == Variante::EM1024 ? (cfg.ram4m && cfg.mapper ? 4u : 1u) * 1024u * 1024u
             : cfg.variante == Variante::EM256 ? 256u * 1024u : 64u * 1024u, 0xFF),
       u8k_(z8kConfigFor(cfg))
 {
@@ -92,7 +92,7 @@ void EM::attachToBus() {
         bus_.registerIO(this, uint8_t(cfg_.modadr + kRegSegX), 1);   // Zusatzlatch SG2P/SG3P
     bus_.addMemdiDriver(this);
     LOG_INFO("EM", "%s an MODADR %02XH-%02XH",
-             cfg_.variante == Variante::EM1024 ? "EM1024 (Neuentwicklung)"
+             cfg_.variante == Variante::EM1024 ? (dram_.size() > 0x100000u ? "EM1024 mit 4 MB (Neuentwicklung)" : "EM1024 (Neuentwicklung)")
              : cfg_.variante == Variante::EM256 ? "EM256" : "EM064",
              cfg_.modadr, cfg_.modadr + 7);
 }
@@ -139,6 +139,7 @@ void EM::reset() {
     per_ff_ = false;
     guthaben_ = 0;
     segx_ = 0;             // Zusatzlatch SG2P/SG3P: /RESET loescht, Vorgabe = bisheriges Verhalten
+    mb_ = 0;               // MA20/MA21 ebenso
     led_test_ = false;
     dgo_ = false;
     diag_wait_ = false;
@@ -209,6 +210,7 @@ void EM::schreibeTor(uint8_t port, uint8_t data) {
             break;
         case kRegSegX:                     // nur EM1024 angemeldet
             segx_ = data & 0x03;
+            if (dram_.size() > 0x100000u) mb_ = data >> 3 & 3;   // mit 1 MB haben die Bits keine Leitung zum RAM
             led_test_ = (data & 0x80) != 0;
             if (dgo_ != ((data & 0x04) != 0)) { dgo_ = !dgo_; diag_wait_ = false; }
             rebuildMap();
@@ -289,7 +291,7 @@ void EM::rebuildMap() {
             base |= uint32_t(seg_) << 16;      // SG1·128K + SG0·64K
         else if (cfg_.variante == Variante::EM1024)
             base |= uint32_t(seg_ | (segx_ << 2)) << 16;   // SG3..SG0 · 64K
-        page_base_[p] = base;
+        page_base_[p] = base | (uint32_t(mb_) << 20);
         if (on && !(a & kAttrNPen)) men_mask_ |= uint16_t(1u << p);
         if (!(a & kAttrNWe))        we_mask_  |= uint16_t(1u << p);
     }
@@ -598,19 +600,19 @@ uint32_t EM::segment16(const Z8kBusCycle& c) const {
 uint32_t EM::cellForSeg16(const Z8kBusCycle& c) const {
     // Modus 0/1 liefern nur 2 Bit (A33 Bit 5/6 bzw. INSTR/N-S): auch am EM1024 nur Segment 0..3.
     // EM064: SG0/SG1 gehen nicht in die Matrix => Modulo 64 KB spiegelt.
-    return ((segment16(c) << 16) | c.addr) % uint32_t(dram_.size());
+    // MA20/MA21: die Schutztabelle schweigt, es gilt das Latch B0H (ohne 4 MB ist mb_ = 0).
+    return ((uint32_t(mb_) << 20) | (segment16(c) << 16) | c.addr) % uint32_t(dram_.size());
 }
 
 uint32_t EM::cellFor16(const Z8kBusCycle& c) const {
-    if (mapTranslates(c))
-        return ((uint32_t(map_sram_[mapIndex(c)]) << 12) | (c.addr & 0x0FFFu)) % uint32_t(dram_.size());
+    if (mapTranslates(c)) return mappedCell(map_sram_[mapIndex(c)], prot_sram_[mapIndex(c)], c.addr);
     return cellForSeg16(c);
 }
 
 // ─── Mapper (Entwurf 52) ─────────────────────────────────────────────────────
 bool EM::mapResolve(const Z8kBusCycle& c, bool write, uint32_t& cell) {
     const unsigned idx = mapIndex(c);
-    cell = ((uint32_t(map_sram_[idx] & flt_.map_and) << 12) | (c.addr & 0x0FFFu)) % uint32_t(dram_.size());
+    cell = mappedCell(map_sram_[idx] & flt_.map_and, prot_sram_[idx] & flt_.prot_and, c.addr);
     if (!(map_reg_ & kMapProt)) return true;
     const uint8_t pr = prot_sram_[idx] & flt_.prot_and;
     const bool block = !(pr & kProtV) || (write && !(pr & kProtW));
@@ -828,7 +830,8 @@ template <class T> bool get(const uint8_t*& p, const uint8_t* end, T& v) {
 void EM::serialize(std::vector<uint8_t>& o) const {
     put(o, kEmStateVersion);
     // Bit 7 = Mapper bestueckt: so weist ein Block der jeweils anderen Bestueckung ab; ohne Mapper bleibt das Byte bitgleich.
-    put(o, uint8_t(uint8_t(cfg_.variante) | (map_present_ ? 0x80 : 0)));
+    // Bit 6 = 4 MB; dann folgt hinter SG2P/SG3P das Latch MA20/MA21.
+    put(o, uint8_t(uint8_t(cfg_.variante) | (map_present_ ? 0x80 : 0) | (dram_.size() > 0x100000u ? 0x40 : 0)));
     put(o, uint32_t(dram_.size()));
     o.insert(o.end(), dram_.begin(), dram_.end());
     o.insert(o.end(), attr_.begin(), attr_.end());
@@ -845,6 +848,7 @@ void EM::serialize(std::vector<uint8_t>& o) const {
     put(o, u8k_.psapSeg); put(o, u8k_.psapOff); put(o, u8k_.refresh); put(o, u8k_.cycles);
     put(o, u8k_.runState());
     if (cfg_.variante == Variante::EM1024) put(o, segx_);   // nur die Neuentwicklung; EM064/256 bitgleich
+    if (dram_.size() > 0x100000u) put(o, mb_);
     if (map_present_) {                                      // Mapper: Register, Latches, beide SRAMs
         put(o, map_reg_); put(o, uint8_t(segt_pending_)); put(o, flt_word_);
         o.insert(o.end(), map_sram_.begin(), map_sram_.end());
@@ -857,7 +861,7 @@ bool EM::deserialize(const uint8_t*& p, const uint8_t* end) {
     uint8_t ver = 0, var = 0;
     uint32_t n = 0;
     if (!get(q, end, ver) || ver != kEmStateVersion) return false;
-    if (!get(q, end, var) || var != uint8_t(uint8_t(cfg_.variante) | (map_present_ ? 0x80 : 0))) return false;
+    if (!get(q, end, var) || var != uint8_t(uint8_t(cfg_.variante) | (map_present_ ? 0x80 : 0) | (dram_.size() > 0x100000u ? 0x40 : 0))) return false;
     if (!get(q, end, n) || n != dram_.size() || size_t(end - q) < n + attr_.size()) return false;
     const uint8_t* dram = q;
     q += n;
@@ -881,6 +885,8 @@ bool EM::deserialize(const uint8_t*& p, const uint8_t* end) {
         return false;
     uint8_t segx = 0;
     if (cfg_.variante == Variante::EM1024 && !get(q, end, segx)) return false;
+    uint8_t mb = 0;
+    if (dram_.size() > 0x100000u && !get(q, end, mb)) return false;
     uint8_t mreg = 0, mseg = 0;
     uint16_t mword = 0;
     const uint8_t *msram = nullptr, *mprot = nullptr;
@@ -901,6 +907,7 @@ bool EM::deserialize(const uint8_t*& p, const uint8_t* end) {
     pio_b_in_ = f[9]; a53_ = f[10]; a54_zaehlt_ = f[11];
     guthaben_ = guthaben;
     segx_ = segx & 0x03;
+    mb_ = mb & 0x03;
     if (map_present_) {
         map_reg_ = mreg & kMapMask; segt_pending_ = mseg != 0; flt_word_ = mword;
         std::memcpy(map_sram_.data(), msram, kMapEntries);

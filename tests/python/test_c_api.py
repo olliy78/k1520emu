@@ -1005,7 +1005,7 @@ def test_machine_with_em_after_power_on(variant, model):
 def test_em1024_mapper_option():
     """EM1024 mit Mapper (Entwurf 52): Option ueber den EM-Namen, k1520_em_variant bleibt "em1024"."""
     from app.core_binding.k1520 import K1520Emulator
-    for name, mapper in (("em1024", False), ("em1024+mapper", True)):
+    for name, mapper in (("em1024", False), ("em1024+mapper", True), ("em1024+mapper+4m", True)):
         emu = K1520Emulator(em=name)
         try:
             emu.power_on()

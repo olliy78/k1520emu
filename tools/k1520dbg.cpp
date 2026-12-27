@@ -359,7 +359,8 @@ int main(int argc, char** argv){
         else if (e=="em064") mcfg.em = A5120Machine::Config::Em::em064;
         else if (e=="em1024") mcfg.em = A5120Machine::Config::Em::em1024;
         else if (e=="em1024+mapper"){ mcfg.em = A5120Machine::Config::Em::em1024; mcfg.em_mapper = true; }   // Entwurf 52
-        else if (e!="none"){ fprintf(stderr,"--em: unbekanntes Modul '%s' (none|em064|em256|em1024|em1024+mapper)\n",em_opt); return 2; }
+        else if (e=="em1024+mapper+4m"){ mcfg.em = A5120Machine::Config::Em::em1024; mcfg.em_mapper = true; mcfg.em_ram4m = true; }
+        else if (e!="none"){ fprintf(stderr,"--em: unbekanntes Modul '%s' (none|em064|em256|em1024|em1024+mapper|em1024+mapper+4m)\n",em_opt); return 2; }
     }
     if (em_mhz_opt && (mcfg.em==A5120Machine::Config::Em::none || !a5120konfig::mhz(em_mhz_opt, mcfg.em_mhz))){
         fprintf(stderr,"--em-mhz: nur mit --em, Takt des U8001 1..20 (MHz)\n"); return 2;
@@ -4531,7 +4532,7 @@ int main(int argc, char** argv){
                 else {
                     const Z8000& z=z16();
                     fprintf(stderr,"  EM %s an MODADR %02XH  %s-Bit-Mode (A29)  LED V1(RAMEN)=%d V2(8-Bit)=%d\n",
-                            em->config().variante==EM::Variante::EM1024?"EM1024 (U8001, 1 MB, Neuentwicklung)":
+                            em->config().variante==EM::Variante::EM1024?(em->size()>0x100000u?"EM1024 (U8001, 4 MB, Neuentwicklung)":"EM1024 (U8001, 1 MB, Neuentwicklung)"):
                             em->config().variante==EM::Variante::EM256?"EM256 (U8001, 256 KB)":"EM064 (U8002, 64 KB)",
                             em->config().modadr, em->mode8()?"8":"16", em->ledV1(), em->ledV2());
                     fprintf(stderr,"  A22 Seiten (PEN WE A15 A14):");
@@ -4542,6 +4543,8 @@ int main(int argc, char** argv){
                             em->status16(), em->status8(), em->vector8(), em->viPending()?" (VI anstehend)":"");
                     if (em->config().variante==EM::Variante::EM1024)
                         fprintf(stderr,"  Zusatzlatch MODADR+8: SG3P:SG2P=%u (Fenster-Segment = %u)\n", em->segmentX(), em->segment()|(em->segmentX()<<2));
+                    if (em && em->size()>0x100000u)
+                        fprintf(stderr,"  4 MB: MA21:MA20 (B0H Bit 4:3) = %u (Megabyte der nicht abgebildeten Zyklen)\n", em->megabyte());
                     if (em->stepMode()){
                         const auto& st=em->standing();
                         fprintf(stderr,"  Schrittbetrieb: %u Zyklen frei, LED TEST=%d", em->stepCount(), em->ledTest());
@@ -4591,9 +4594,10 @@ int main(int argc, char** argv){
                     for (int id=0; id<2; ++id) for (unsigned sg=0; sg<16; ++sg) for (unsigned pg=0; pg<16; ++pg){
                         const unsigned idx=EM::mapperIndex(ctx,id==0,sg,(uint16_t)(pg<<12));
                         const uint8_t me=em->mapperEntry(idx), pr=em->mapperProt(idx);
+                        const unsigned seite=em->mapperPage(idx);
                         if (!all && me==0xFF && pr==0x00) continue;
                         fprintf(stderr,"    %c seg %2u off %X000 -> Seite %02X (phys %05X)  prot=%02X  V=%d W=%d X=%d\n",
-                                id==0?'I':'D', sg, pg, me, me<<12, pr, pr&1, (pr>>1)&1, (pr>>2)&1);
+                                id==0?'I':'D', sg, pg, seite, seite<<12, pr, pr&1, (pr>>1)&1, (pr>>2)&1);
                         ++n; }
                     if (!n) fprintf(stderr,"    (alle Eintraege im Anfangsmuster)\n"); } }
             else { auto k=m.k5122State();

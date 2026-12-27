@@ -22,7 +22,7 @@
  *     --em-schatten     mit --em: Netzmodell der EM1024/MMU-Platine mitlaufen lassen (Bericht am Ende)
  *     --em-schatten=lang|kurz|ecken|zufall[,saat=N][,neu=N][,ab=N][,fenster=W/P][,osz][,gleichlauf=NS][,mhz=4|7|8[,taktfrei]][,mreq=NS]
  *                       dasselbe mit den Laufzeiten der Bausteine und Buszeiten (Stufe N6)
- *     --em [em256|em064|em1024|em1024+mapper]  A5120.16: Maschine MIT Erweiterungsmodul; jede
+ *     --em [em256|em064|em1024|em1024+mapper|em1024+mapper+4m]  A5120.16: Maschine MIT Erweiterungsmodul; jede
  *                    Kommunikationstransaktion der Karte (PIO A32, A33–A36, A22,
  *                    Quittungen, Moduswechsel, TREN/BUSRQ/BUSAK, RESET16, NVI) wird
  *                    eine Zeile "EM …" (Vorgabe em256)
@@ -521,7 +521,7 @@ int main(int argc, char** argv) {
         else if (!strcmp(argv[i], "--em-mhz") && i+1 < argc) em_mhz_opt = argv[++i];
         else if (!strcmp(argv[i], "--em")) {
             em_variant = "em256";
-            if (i+1 < argc && (!strcmp(argv[i+1],"em256") || !strcmp(argv[i+1],"em064") || !strcmp(argv[i+1],"em1024") || !strcmp(argv[i+1],"em1024+mapper")))
+            if (i+1 < argc && (!strcmp(argv[i+1],"em256") || !strcmp(argv[i+1],"em064") || !strcmp(argv[i+1],"em1024") || !strcmp(argv[i+1],"em1024+mapper") || !strcmp(argv[i+1],"em1024+mapper+4m")))
                 em_variant = argv[++i];
         }
         else if (!strcmp(argv[i], "--cpu") && i+1 < argc) {
@@ -705,9 +705,10 @@ int main(int argc, char** argv) {
     if (trace_u8000 && !em_variant) em_variant = "em256";
     A5120Machine::Config mcfg;
     if (em_variant) mcfg.em = !strcmp(em_variant,"em064")  ? A5120Machine::Config::Em::em064
-                            : (!strcmp(em_variant,"em1024") || !strcmp(em_variant,"em1024+mapper")) ? A5120Machine::Config::Em::em1024
+                            : !strncmp(em_variant,"em1024",6) ? A5120Machine::Config::Em::em1024
                                                            : A5120Machine::Config::Em::em256;
-    if (em_variant && !strcmp(em_variant,"em1024+mapper")) mcfg.em_mapper = true;   // Entwurf 52
+    if (em_variant && !strncmp(em_variant,"em1024+mapper",13)) mcfg.em_mapper = true;   // Entwurf 52
+    if (em_variant && !strcmp(em_variant,"em1024+mapper+4m")) mcfg.em_ram4m = true;
     if (em_mhz_opt && (!em_variant || !a5120konfig::mhz(em_mhz_opt, mcfg.em_mhz))) {
         fprintf(stderr, "--em-mhz: nur mit --em, Takt des U8001 1..20 (MHz)\n"); return 2;
     }

@@ -109,12 +109,14 @@ inline bool wert(A5120Machine::Config& cfg, const std::string& schluessel_in,
         else if (v == "0" || v == "nein") cfg.kassette = false;
         else { err = "kassette: unbekannt '" + v + "' (0|1)"; return false; }
     } else if (k == "em") {
+        cfg.em_ram4m = false;
         if      (v == "none")  cfg.em = C::Em::none;
         else if (v == "em064") cfg.em = C::Em::em064;
         else if (v == "em256") cfg.em = C::Em::em256;
         else if (v == "em1024") { cfg.em = C::Em::em1024; cfg.em_mapper = false; }
         else if (v == "em1024+mapper") { cfg.em = C::Em::em1024; cfg.em_mapper = true; }   // Entwurf 52
-        else { err = "em: unbekannt '" + v + "' (none|em064|em256|em1024|em1024+mapper)"; return false; }
+        else if (v == "em1024+mapper+4m") { cfg.em = C::Em::em1024; cfg.em_mapper = true; cfg.em_ram4m = true; }
+        else { err = "em: unbekannt '" + v + "' (none|em064|em256|em1024|em1024+mapper|em1024+mapper+4m)"; return false; }
     } else if (k == "em_mapper") {
         if      (v == "1" || v == "ja")   cfg.em_mapper = true;
         else if (v == "0" || v == "nein") cfg.em_mapper = false;

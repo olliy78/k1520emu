@@ -118,6 +118,7 @@ private:
     };
     bool zeitFaellig() const;
     void bestuecke() {                             ///< Bestueckung aus der Zeitoption an den Adapter (wirkt bei netzEin)
+        if (em_.size() > 0x100000u) zeit_.ram4m = true;   // die Karte mit 4 MB gibt es nur als voll4m
         Optionen o;
         o.em256 = zeit_.em256;
         o.ram512 = zeit_.ram512;

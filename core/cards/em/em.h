@@ -112,6 +112,11 @@ public:
         /// mit 4-KB-Seiten und optionalem Schutz im U8001-Pfad.  Aus (Vorgabe) ist die Karte
         /// bitgleich der EM1024 ohne Mapper.
         bool      mapper = false;
+        /// **4 MB Haupt-RAM** (RAM-Platine 2 x 2M x 8 mit GAL MAPCTL `voll4m`, mutos8k em1024mmu/doc/ram4m.md); nur EM1024
+        /// mit Mapper, sonst ohne Wirkung.  Seitennummer 10 Bit (Bit 8/9 = Schutzbyte Bit 3/4), MA20/MA21 aller nicht
+        /// abgebildeten Zyklen (U880-Fenster, U8001 ohne Abbildung) aus B0H Bit 3/4.  Aus (Vorgabe): 1 MB, beide Bits
+        /// wirkungslos (Spiegelung).
+        bool      ram4m = false;
         /// Startzahl fuer den Einschaltzustand: 0 (Vorgabe) = festes Muster; sonst fuellt powerOn() alles, was am
         /// Geraet nach Netz-Ein unbestimmt ist (Hauptspeicher, A22, A35, Mapper-SRAMs, Fehlerlatch), mit
         /// Zufallswerten.  Gleiche Zahl = gleiche Werte.  Ein Reset aendert sie nicht.
@@ -363,6 +368,13 @@ public:
     /// Schutzbyte: Bit 0 V (gueltig), 1 W (beschreibbar), 2 X (Warnzone), 3..7 reserviert.
     static constexpr uint8_t kProtV = 0x01, kProtW = 0x02, kProtX = 0x04;
     bool    mapperPresent() const { return map_present_; }
+    /// MA21:MA20 aus B0H Bit 4/3 (Megabyte der nicht abgebildeten Zyklen); ohne 4 MB immer 0.
+    uint8_t megabyte() const      { return mb_; }
+    /// Physische 4-KB-Seite eines Tabelleneintrags wie an den RAM-Adressen: 10 Bit mit 4 MB, sonst 8 Bit.
+    unsigned mapperPage(unsigned index) const {
+        const unsigned p = mapperEntry(index);
+        return dram_.size() > 0x100000u ? p | (unsigned(mapperProt(index) >> 3 & 3u) << 8) : p;
+    }
     uint8_t mapperReg() const     { return map_reg_; }
     bool    mapperEnabled() const { return map_present_ && (map_reg_ & kMapEn); }
     uint8_t mapperEntry(unsigned index) const { return map_sram_.empty() ? 0 : map_sram_[index & 0x1FFF]; }
@@ -453,6 +465,11 @@ private:
     unsigned mapIndex(const Z8kBusCycle& c) const {
         return mapperIndex(map_reg_ & kMapCtx, c.isInstructionFetch(), segment16(c), c.addr);
     }
+    /// Zelle hinter der Abbildung.  MA20/MA21 = Schutzbyte Bit 3/4 (die Schutztabelle treibt nur in abgebildeten Zyklen);
+    /// mit 1 MB fallen sie durch das Modulo weg.
+    uint32_t mappedCell(uint8_t page, uint8_t prot, uint16_t addr) const {
+        return ((uint32_t(prot >> 3 & 3u) << 20) | (uint32_t(page) << 12) | (addr & 0x0FFFu)) % uint32_t(dram_.size());
+    }
     /// Zelle samt Schutzpruefung; false = Zugriff unterdrueckt.  Meldet Verstoesse (SEGT, Latch).
     bool mapResolve(const Z8kBusCycle& c, bool write, uint32_t& cell);
     uint16_t mapWinRead(const Z8kBusCycle& c) const;
@@ -505,6 +522,7 @@ private:
     // PIO B (Pins)
     uint8_t seg_      = 3;
     uint8_t segx_     = 0;      ///< SG3P:SG2P (EM1024, Zusatzlatch; System-/RESET loescht)
+    uint8_t mb_       = 0;      ///< MA21:MA20 = B0H Bit 4:3 (nur mit 4 MB gesetzt; System-/RESET loescht)
     bool    ramen_    = false;
     bool    reset16_  = true;
     bool    trq8_     = false;

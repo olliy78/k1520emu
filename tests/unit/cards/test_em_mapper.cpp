@@ -816,3 +816,155 @@ TEST(EMMapper, Einschaltzustand_VergessenerEintragFaelltAuf) {
         if (saat) EXPECT_GT(still, 20); else EXPECT_EQ(still, 0);
     }
 }
+
+// ─── 4 MB (RAM-Platine, GAL MAPCTL voll4m; mutos8k em1024mmu/doc/ram4m.md) ────
+// Diese Faelle laufen als em_netz_schatten_mapper auch gegen das Netzmodell voll4m (Vergleich nach jedem Zyklus und
+// am Ende ueber den ganzen Speicher).
+
+namespace {
+
+EM::Config cfg4m(uint32_t saat = 0) {
+    EM::Config c = cfgMapper();
+    c.ram4m = true;
+    c.einschalt_saat = saat;
+    return c;
+}
+constexpr uint16_t kB0 = 0xA8 + EM::kRegSegX;
+/// Schutzbyte mit den Seitenbits 8/9 (Bit 3/4)
+constexpr uint8_t prot4(unsigned mb) { return uint8_t((mb << 3) | EM::kProtV | EM::kProtW); }
+/// U880-Fenster: Seite 4 (4000H) als schreibbare Seite der Karte, A15/A14 = 01, im 8-Bit-Mode
+void fenster(Rig& r) {
+    r.portB(RESET16 | N_TRQ8);                        // 8-Bit-Mode, RAMEN
+    r.attr(4, 0x08);                                  // PEN, WE; A14 = 1, A15 = 0
+}
+
+}  // namespace
+
+/**
+ * @test EMMapper4M/Seitennummer10Bit
+ * @brief Schutzbyte Bit 3/4 sind Seitenbit 8/9: dieselben unteren acht Bits treffen in jedem Megabyte eigene Zellen, mit und
+ *   ohne PROTEN, egal was in B0H steht.
+ */
+TEST(EMMapper4M, Seitennummer10Bit) {
+    Rig r(cfg4m());
+    ASSERT_EQ(r.em.size(), 4u << 20);
+    for (unsigned mb = 0; mb < 4; ++mb) r.prog(0, false, 1, mb, 0x23, prot4(mb));
+    r.mapReg(EN);
+    for (unsigned mb = 0; mb < 4; ++mb) r.wr(Z8kStatus::MemData, false, 1, uint16_t(mb << 12 | 0x456), uint16_t(0xA000 + mb));
+    for (unsigned mb = 0; mb < 4; ++mb) {
+        const uint32_t cell = (mb << 20) | 0x23456;
+        EXPECT_EQ(r.w(cell), 0xA000 + mb) << mb;
+        EXPECT_EQ(r.em.cellFor16(r.cyc(Z8kStatus::MemData, false, 1, uint16_t(mb << 12 | 0x456))), cell) << mb;
+        EXPECT_EQ(r.em.mapperPage(EM::mapperIndex(0, false, 1, uint16_t(mb << 12))), (mb << 8) | 0x23u) << mb;
+    }
+    r.bus.ioWrite(kB0, 0x18);                          // Latch auf MB 3: abgebildete Zyklen kuemmert es nicht
+    r.mapReg(EN | PROT);
+    for (unsigned mb = 0; mb < 4; ++mb)
+        EXPECT_EQ(r.rd(Z8kStatus::MemData, false, 1, uint16_t(mb << 12 | 0x456)), 0xA000 + mb) << mb;
+    EXPECT_FALSE(r.em.segtPending());
+}
+
+/**
+ * @test EMMapper4M/LatchFuerNichtAbgebildeteZyklen
+ * @brief B0H Bit 3/4 = MA20/MA21 des U8001 ohne Abbildung (MAPEN = 0); das Tabellenfenster haengt nicht daran;
+ *   /RESET loescht das Latch.
+ */
+TEST(EMMapper4M, LatchFuerNichtAbgebildeteZyklen) {
+    Rig r(cfg4m());
+    for (unsigned mb = 0; mb < 4; ++mb) {
+        r.bus.ioWrite(kB0, uint8_t(mb << 3));
+        EXPECT_EQ(r.em.megabyte(), mb);
+        r.wr(Z8kStatus::MemData, false, 2, 0x1234, uint16_t(0xB000 + mb));
+        EXPECT_EQ(r.rd(Z8kStatus::MemData, false, 2, 0x1234), 0xB000 + mb);
+    }
+    for (unsigned mb = 0; mb < 4; ++mb) EXPECT_EQ(r.w((mb << 20) | 0x21234), 0xB000 + mb) << mb;
+    r.prog(0, false, 3, 5, 0x42, prot4(2));            // Latch steht auf MB 3
+    EXPECT_EQ(r.rd(Z8kStatus::MemData, true, 64 + 3, 5 << 12), (0x42 << 8) | prot4(2));
+    r.em.reset();
+    EXPECT_EQ(r.em.megabyte(), 0);
+}
+
+/**
+ * @test EMMapper4M/U880ErreichtJedesMegabyte
+ * @brief Das U880-Fenster liegt im Megabyte von B0H Bit 3/4; der U8001 findet dieselben Zellen ueber den Mapper.
+ */
+TEST(EMMapper4M, U880ErreichtJedesMegabyte) {
+    Rig r(cfg4m(), false);
+    fenster(r);
+    for (unsigned mb = 0; mb < 4; ++mb) {
+        r.bus.ioWrite(kB0, uint8_t(mb << 3));
+        r.bus.memWrite(0x4100, uint8_t(0x30 + mb));
+    }
+    for (unsigned mb : {2u, 0u, 3u, 1u}) {
+        r.bus.ioWrite(kB0, uint8_t(mb << 3));
+        EXPECT_EQ(r.bus.memRead(0x4100), 0x30 + mb) << mb;
+        EXPECT_EQ(r.em.cellFor(0x4100) >> 20, mb);
+    }
+    // PIO B1:B0 = 00 (Segment 0): Zelle mb:0:4100H
+    for (unsigned mb = 0; mb < 4; ++mb) EXPECT_EQ(r.em.peek((mb << 20) | 0x04100), 0x30 + mb) << mb;
+    r.portB(N_TRQ8 | N_STOP);
+    r.io(kPortA33, 0x00C0);
+    for (unsigned mb = 0; mb < 4; ++mb) r.prog(0, false, 1, mb, 0x04, prot4(mb));
+    r.mapReg(EN);
+    for (unsigned mb = 0; mb < 4; ++mb)
+        EXPECT_EQ(r.rd(Z8kStatus::MemData, false, 1, uint16_t(mb << 12 | 0x100), false) >> 8, 0x30 + mb) << mb;
+}
+
+/**
+ * @test EMMapper4M/MitEinemMegabyteSpiegelung
+ * @brief Gegenprobe: ohne die RAM-Platine haben Schutzbyte Bit 3/4 und B0H Bit 3/4 keine Wirkung.
+ */
+TEST(EMMapper4M, MitEinemMegabyteSpiegelung) {
+    Rig r;
+    ASSERT_EQ(r.em.size(), 1u << 20);
+    r.prog(0, false, 1, 0, 0x23, prot4(3));
+    r.mapReg(EN);
+    r.wr(Z8kStatus::MemData, false, 1, 0x0456, 0x1111);
+    EXPECT_EQ(r.w(0x23456), 0x1111);
+    r.mapReg(0);
+    r.bus.ioWrite(kB0, 0x18);
+    EXPECT_EQ(r.em.megabyte(), 0);
+    r.wr(Z8kStatus::MemData, false, 2, 0x1234, 0x2222);
+    EXPECT_EQ(r.w(0x21234), 0x2222);
+}
+
+/**
+ * @test EMMapper4M/SaveStateMitLatch
+ * @brief Der Zustand traegt 4 MB und das Latch; 1-MB- und 4-MB-Karte weisen den Block der anderen ab.
+ */
+TEST(EMMapper4M, SaveStateMitLatch) {
+    Rig r(cfg4m());
+    r.em.poke(0x3FFFFF, 0x5A);
+    r.bus.ioWrite(kB0, 0x10);
+    std::vector<uint8_t> blob, klein;
+    r.em.serialize(blob);
+    Rig b(cfg4m());
+    const uint8_t* p = blob.data();
+    ASSERT_TRUE(b.em.deserialize(p, blob.data() + blob.size()));
+    EXPECT_EQ(p, blob.data() + blob.size());
+    EXPECT_EQ(b.em.peek(0x3FFFFF), 0x5A);
+    EXPECT_EQ(b.em.megabyte(), 2);
+    Rig eins;
+    p = blob.data();
+    EXPECT_FALSE(eins.em.deserialize(p, blob.data() + blob.size()));
+    eins.em.serialize(klein);
+    p = klein.data();
+    EXPECT_FALSE(b.em.deserialize(p, klein.data() + klein.size()));
+}
+
+/**
+ * @test EMMapper4M/EinschaltzustandBisOben
+ * @brief --em-zufall fuellt auch die oberen 3 MB, mit derselben Saat gleich.
+ */
+TEST(EMMapper4M, EinschaltzustandBisOben) {
+    Rig a(cfg4m(7)), b(cfg4m(7));
+    for (unsigned mb = 1; mb < 4; ++mb) {
+        unsigned anders = 0;
+        for (uint32_t i = 0; i < 4096; ++i) {
+            const uint32_t z = (mb << 20) + i * 251;
+            ASSERT_EQ(a.em.peek(z), b.em.peek(z));
+            anders += a.em.peek(z) != 0xFF;
+        }
+        EXPECT_GT(anders, 3900u) << mb;
+    }
+}

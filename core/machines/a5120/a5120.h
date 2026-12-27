@@ -52,6 +52,8 @@ public:
         Em em = Em::none;
         /// Mapper (Seitenabbildung mit Schutz, Entwurf 52) auf der EM1024; sonst ohne Wirkung.
         bool em_mapper = false;
+        /// 4 MB Haupt-RAM auf der EM1024 mit Mapper (EM::Config::ram4m); sonst ohne Wirkung.
+        bool em_ram4m = false;
         /// Einschaltzustand des EM zufaellig (EM::Config::einschalt_saat); 0 = festes Muster.
         uint32_t em_zufall = 0;
         /// Takt des U8001 in MHz: 4 = Quarz 16 MHz / 4 der Karte; 8 mit schnellerem Prozessor (mutos8k em1024mmu/doc/takt8.md).

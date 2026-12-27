@@ -129,6 +129,11 @@ Schatten::Ram Schatten::ram(const char* ref, const char* const* vorsilben) const
         const int n = r.s->netzVon(pin);
         if (n < 0) return -1;
         const std::string name = p.netz.netzName(n);
+        // RAM-Platine (voll4m): MA20 und MA21 heissen im Schaltplan PD3 und PD4 (Leitungen der Schutztabelle).
+        if (!std::strcmp(vorsilben[0], "MA") && !vorsilben[1]) {
+            if (name == "PD3") return 20;
+            if (name == "PD4") return 21;
+        }
         for (int i = 0; vorsilben[i]; ++i) {
             const size_t l = std::strlen(vorsilben[i]);
             if (name.compare(0, l, vorsilben[i]) == 0 && name.size() > l && name[l] >= '0' && name[l] <= '9')
