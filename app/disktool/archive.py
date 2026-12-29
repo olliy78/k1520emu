@@ -155,12 +155,13 @@ def protokoll_gewuenscht(argv) -> bool:
     return any(a.startswith("--progress") for a in argv)
 
 
-def zip_schreiben(ziel, fuellen) -> Path:
+def zip_schreiben(ziel, fuellen, vor_ersetzen=None) -> Path:
     """Eine `.zip` unteilbar schreiben: ``fuellen(ZipFile)`` fuellt ``<ziel>.part``.
 
     Erst nach Gegenpruefung (``testzip``) und ``fsync`` ersetzt ``os.replace`` das Ziel.
     Bei jeder Ausnahme, auch KeyboardInterrupt, verschwindet die Teildatei und ein
-    vorhandenes Ziel bleibt bytegleich.
+    vorhandenes Ziel bleibt bytegleich.  ``vor_ersetzen()`` laeuft unmittelbar vor
+    ``os.replace`` und bricht mit einer Ausnahme ab (Ziel inzwischen geaendert).
     """
     ziel = Path(ziel)
     ziel.parent.mkdir(parents=True, exist_ok=True)
@@ -176,6 +177,8 @@ def zip_schreiben(ziel, fuellen) -> Path:
         if kaputt is not None:
             raise zipfile.BadZipFile(f"Gegenpruefung von {teil.name} scheiterte bei {kaputt}")
         pruefe_abbruch()
+        if vor_ersetzen is not None:
+            vor_ersetzen()
         os.replace(teil, ziel)
     except BaseException:
         with contextlib.suppress(OSError):
@@ -623,6 +626,11 @@ INVENTAR_KOPF = """\
 #                 cpm, udos, udos1715, wega, tar, fat, sios, bs600) und je Datentraeger
 #                 (volumes) dir, label, total, used, free in Byte.  Ohne Dateisystem
 #                 sind die Texte leer.  Dieselben Werte wie im Kopf des .txt.
+#   collection    Einordnung durch den Anwender (fehlt, solange nichts eingetragen
+#                 ist): id (bleibt ueber alle Aenderungen gleich), title, description,
+#                 tags, machines, os, location (wird nie exportiert), private.
+#   refreshed     Zeit, zu der dateien/, disk: und .txt zuletzt neu aus dem Abbild
+#                 gelesen wurden (fehlt bei einem nie aufgefrischten Archiv).
 #   source_container  nur bei einer .cqm-Quelle: ihre Metadaten (type, description, label,
 #                 comment, interleave, skew, cylinders, crc) und sha256 der Quelldatei.
 #   provenance    nur wenn der Aufrufer Herkunftsangaben mitgab (z. B. Webseite, Satz,
