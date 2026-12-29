@@ -957,3 +957,5 @@ Im Menü *Werkzeuge* des Emulators und des DiskTool steht der Eintrag *K1520 Ker
 Programm läuft dann als eigener Prozess neben dem Emulator. Für die Arbeit mit der WEGA ergänzen sich
 drei Programme: der Emulator (`p8000emu`) führt die WEGA aus, das DiskTool liest und schreibt ihre
 Platten und Disketten, und K1520 Kermit tauscht Dateien mit der laufenden WEGA aus.
+
+*Datei ▸ DiskKatalog starten* öffnet die Verwaltung der Diskettenarchive als eigenes Programm.

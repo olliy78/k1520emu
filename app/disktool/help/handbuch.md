@@ -1485,6 +1485,9 @@ Diskettenwerkzeug weiter.
 *K1520 Printer starten* öffnet den Nadeldrucker-Emulator (SD 1157, K6316), ebenfalls als eigenes Programm mit
 eigenem Handbuch.
 
+*DiskKatalog starten* öffnet die Verwaltung der Diskettenarchive (`.zip`): alle Archive eines Ordners im Browser
+durchsuchen, beschriften und neue Disketten archivieren. Auch DiskKatalog hat ein eigenes Handbuch.
+
 Beide Emulatoren lesen dieselbe Datei, aber jedes für sich. Hat die Diskette hier
 ungespeicherte Änderungen, wird vor dem Start danach gefragt — der Emulator
 sieht sonst den Stand der **Datei**, nicht den auf dem Bildschirm. Und umgekehrt:

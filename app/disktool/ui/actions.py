@@ -201,6 +201,9 @@ _SPEC: List[Tuple] = [
     ("printer", "K1520 &Printer starten", None, None,
      "K1520 Printer öffnen — den Nadeldrucker SD 1157 oder K6316 nachbilden; "
      "es läuft neben dem DiskTool weiter", "_printer_starten", False),
+    ("diskkatalog", "DiskKata&log starten", None, None,
+     "DiskKatalog öffnen — die Diskettenarchive verwalten und durchsuchen; "
+     "es läuft neben dem DiskTool weiter", "_diskkatalog_starten", False),
     ("emulator", "&A5120 Emulator starten", None, None,
      "Den A5120 Emulator öffnen — er bootet von einer Diskette und läuft neben "
      "dem DiskTool weiter", "_emulator_starten", False),
@@ -256,6 +259,7 @@ KURZ = {'oeffnen': 'Öffnen',
     'k8915emu': 'K8915',
     'kermit': 'Kermit',
     'printer': 'Drucker',
+    'diskkatalog': 'Katalog',
     'hilfe': 'Handbuch',
     'ueber': 'Über'}
 

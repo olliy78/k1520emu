@@ -346,11 +346,17 @@ class Dienst:
 
     # ── Konfiguration im Betrieb ────────────────────────────────────────────
 
+    def _keine_offenen_auftraege(self) -> None:
+        if self.auftraege.liste(offen=True, grenze=1):
+            raise SammlungFehler("auftraege_laufen",
+                                 "Erst die offenen Aufträge beenden oder abbrechen.")
+
     def konfig_uebernehmen(self, konfig: Konfig) -> None:
         """Neue Einstellungen wirksam machen.
 
         Raises:
-            SammlungFehler: ``auftraege_laufen`` bei Ordnerwechsel mit offenen Auftraegen.
+            SammlungFehler: ``auftraege_laufen`` bei offenen Auftraegen, wenn Ordner, Port
+                oder Datenbank wechseln (die beiden letzten starten den Dienst neu).
         """
         neu = copy.deepcopy(konfig)
         alt = self.konfig
@@ -358,16 +364,17 @@ class Dienst:
             self.konfig = neu
             return
         if (datenbank_pfad(neu), neu.port) != (datenbank_pfad(alt), alt.port):
+            with self.schreibsperre:
+                self._keine_offenen_auftraege()
             self.stop()
             self.konfig = neu
             self.start()
             return
         with self.schreibsperre:
             ordner_neu = (neu.archiv_ordner != alt.archiv_ordner)
-            if ordner_neu and self.auftraege.liste(offen=True, grenze=1):
+            if ordner_neu:
                 # Laufende und wartende Auftraege meinen Dateien und Nummern des alten Ordners.
-                raise SammlungFehler("auftraege_laufen",
-                                     "Erst die offenen Aufträge beenden oder abbrechen.")
+                self._keine_offenen_auftraege()
             abgleich_neu = ordner_neu or (neu.unterordner, neu.volltext, neu.intervall) != \
                 (alt.unterordner, alt.volltext, alt.intervall)
             if abgleich_neu:

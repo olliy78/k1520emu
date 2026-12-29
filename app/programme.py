@@ -1,7 +1,7 @@
 """Die Nachbarprogramme starten — DiskTool, Emulator, Werkzeugkonsole.
 
-Die Installation bringt elf Programme mit, die dieselben Disketten anfassen:
-die neun Oberflächen (``a5120emu``, ``k8915emu``, ``prg710emu``, ``pc1715emu``, ``p8000emu``, ``mc80emu``, ``k1520DiskTool``, ``K1520 Kermit`` und ``K1520 Printer``) und die
+Die Installation bringt zwölf Programme mit, die dieselben Disketten anfassen:
+die zehn Oberflächen (``a5120emu``, ``k8915emu``, ``prg710emu``, ``pc1715emu``, ``p8000emu``, ``mc80emu``, ``k1520DiskTool``, ``K1520 Kermit``, ``K1520 Printer`` und ``DiskKatalog``) und die
 beiden Konsolenwerkzeuge (``k1520dbg``, ``k1520disktool-cli``).  Wer eines davon offen
 hat, braucht regelmässig ein zweites — deshalb kann jede Oberfläche die andere
 aufrufen, und der Emulator zusätzlich eine **Eingabeaufforderung**, in der die
@@ -51,6 +51,7 @@ MC80EMU = "mc80emu"
 DISKTOOL = "disktool"
 KERMIT = "kermit"
 PRINTER = "printer"
+DISKKATALOG = "diskkatalog"
 
 #: (Skript unterhalb der Wurzel, Anzeigename, feste Argumente) je Kennung.  Der
 #: K8915 Emulator ist DASSELBE Skript mit einem anderen Programmprofil
@@ -65,6 +66,7 @@ _PROGRAMME = {
     DISKTOOL: ("app/disktool/main.py", "k1520DiskTool", ()),
     KERMIT: ("app/kermittool/main.py", "K1520 Kermit", ()),
     PRINTER: ("app/printertool/main.py", "K1520 Printer", ()),
+    DISKKATALOG: ("app/diskkatalog/main.py", "DiskKatalog", ()),
 }
 
 #: Kennung des Emulators je Maschinenname des Programmprofils.

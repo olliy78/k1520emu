@@ -789,6 +789,19 @@ def test_ordnerwechsel_im_betrieb_und_beim_start(dienst, aufbau):
     assert dienst.abgleich is None and dienst.status()["archiv_ordner"] == ""
 
 
+def test_portwechsel_nicht_bei_offenen_auftraegen(dienst, aufbau):
+    q = dienst.ereignisse.abonnieren()
+    a = dienst.auftraege.anlegen("diskette_archivieren", {})
+    warte_auftrag(q, ("rueckfrage",))
+    port = dienst.http.port
+    aufbau.konfig.port = port + 1
+    with pytest.raises(SammlungFehler) as e:
+        dienst.konfig_uebernehmen(aufbau.konfig)
+    assert e.value.kennung == "auftraege_laufen"
+    assert dienst.http.port == port                            # laeuft unveraendert weiter
+    assert dienst.auftraege.auftrag(a["id"])["zustand"] == "rueckfrage"
+
+
 def test_ordnerwechsel_nicht_bei_offenen_auftraegen(dienst, aufbau):
     q = dienst.ereignisse.abonnieren()
     a = dienst.auftraege.anlegen("diskette_archivieren", {})

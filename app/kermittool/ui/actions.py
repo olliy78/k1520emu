@@ -22,6 +22,8 @@ _SPEC: List[Tuple] = [
     # ── Datei ───────────────────────────────────────────────────────────────
     ("ordner", "&Lokalen Ordner wählen…", "folder", None,
      "Den lokalen Ordner der rechten Seite wählen", "_ordner_dialog", False),
+    ("diskkatalog", "DiskKata&log starten", None, None,
+     "DiskKatalog öffnen — die Diskettenarchive verwalten und durchsuchen", "_diskkatalog_starten", False),
     ("beenden", "&Beenden", None, "Ctrl+Shift+Q", "K1520 Kermit beenden", "close", False),
 
     # ── Verbindung ──────────────────────────────────────────────────────────

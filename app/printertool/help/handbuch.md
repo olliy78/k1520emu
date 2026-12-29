@@ -747,3 +747,5 @@ K1520 Printer gehört zur selben Familie wie die übrigen Programme:
 * **K1520 Kermit**: Dateiaustausch mit der WEGA des P8000.
 
 Jedes Programm hat sein eigenes Handbuch.
+
+*Datei ▸ DiskKatalog starten* öffnet die Verwaltung der Diskettenarchive als eigenes Programm.

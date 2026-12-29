@@ -30,6 +30,9 @@ _SPEC: List[Tuple] = [
     ("standard", "&Standard zurücksetzen", "reset-view", None,
      "Fenster, Kästen, Ansicht, Tempo und Seitenlänge auf die Auslieferung zurücksetzen — überschreibt die "
      "gespeicherte Konfiguration", "_standard_zuruecksetzen", False),
+    # Kein Kuerzel (Kuerzeltabelle des Handbuchs).
+    ("diskkatalog", "DiskKata&log starten", None, None,
+     "DiskKatalog öffnen — die Diskettenarchive verwalten und durchsuchen", "_diskkatalog_starten", False),
     ("beenden", "&Beenden", None, "Ctrl+Shift+Q", "K1520 Printer beenden", "close", False),
 
     # ── Drucker ─────────────────────────────────────────────────────────────

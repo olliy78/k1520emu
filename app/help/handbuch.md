@@ -2088,6 +2088,8 @@ gehören und dieselben Disketten anfassen:
   oder RFC 2217 (Client und Server); eigenes Programm mit eigenem Handbuch.
 * **K1520 Printer starten** — der Nadeldrucker-Emulator (SD 1157, K6316); eigenes Programm mit eigenem
   Handbuch (siehe „Einen Drucker anschließen“ im Kapitel „Serielle Schnittstellen“).
+* **DiskKatalog starten** — die mit dem DiskTool angelegten Diskettenarchive im Browser durchsuchen und
+  pflegen; eigenes Programm mit eigenem Handbuch.
 * **Werkzeugkonsole öffnen** — ein Konsolenfenster, in dem der Debugger
   `k1520dbg` und die Kommandozeile des DiskTool **ohne Pfadangabe** laufen. Es
   steht bereits im Diskettenordner, und beim Öffnen steht ein Beispielaufruf

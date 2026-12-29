@@ -1222,6 +1222,7 @@ class MainWindow(QMainWindow):
         tools_menu.addAction(self.act_disktool)
         tools_menu.addAction(self.act_kermit)
         tools_menu.addAction(self.act_printer)
+        tools_menu.addAction(self.act_diskkatalog)
         if hasattr(self, "act_terminal"):       # nur P8000: dieselbe Aktion wie im Menue Maschine
             tools_menu.addAction(self.act_terminal)
         # Der jeweils andere Emulator (dasselbe Programm, anderes Profil).
@@ -3707,6 +3708,13 @@ class MainWindow(QMainWindow):
             programme.programm_starten(programme.PRINTER)
         except RuntimeError as e:
             QMessageBox.warning(self, "K1520 Printer", str(e))
+
+    def _diskkatalog_starten(self):
+        """DiskKatalog als eigenständiges Programm daneben öffnen (eigener Prozess)."""
+        try:
+            programme.programm_starten(programme.DISKKATALOG)
+        except RuntimeError as e:
+            QMessageBox.warning(self, "DiskKatalog", str(e))
 
     def _emulator_starten(self, maschine: str):
         """Einen der ANDEREN Emulatoren starten (A5120, K8915, PRG710).
