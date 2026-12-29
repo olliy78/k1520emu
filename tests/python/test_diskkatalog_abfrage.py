@@ -454,6 +454,9 @@ def test_pflege_und_zaehler(best):
     assert [x["anzeige"] for x in abfrage.pflege(best.con, "fehler")["treffer"]] == [
         "Drucker kaputt"]
     assert [x["anzeige"] for x in abfrage.pflege(best.con, "veraltet")["treffer"]] == ["Zz leer"]
+    with best.db.schreiben() as con:       # nur Dateien archiviert: nichts neu auszulesen
+        con.execute("DELETE FROM abbild WHERE archiv_id=?", (best.ids["leer"],))
+    assert abfrage.pflege(best.con, "veraltet")["treffer"] == []
     with pytest.raises(SammlungFehler):
         abfrage.pflege(best.con, "x")
     assert abfrage.zaehler(best.con) == {"archive": 3, "dateien": 8, "inhalte": 6, "fehler": 1,

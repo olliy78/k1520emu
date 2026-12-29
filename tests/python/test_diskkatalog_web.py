@@ -125,6 +125,7 @@ class Stand:
         self.konflikt = 0
         self.letzter = {"rueckfrage": 0, "ordner_fehlt": False}
         self.sammelfehler = {}
+        self.weitere = 0
         self.auftraege = []
         self.sse = []
         self.sse_verbindungen = 0
@@ -300,7 +301,9 @@ class Behandler(BaseHTTPRequestHandler):
             art = query["art"][0]
             if art == "fehler":
                 return seite([kurz(3, BOESE, zustand="fehler", fehler="CRC " + SKRIPT)], query)
-            return seite([kurz(1, "Grundsoftware"), kurz(2, "Zweite Scheibe")] if art == "unbeschriftet" else [], query)
+            return seite([kurz(1, "Grundsoftware"), kurz(2, "Zweite Scheibe")]
+                         + [kurz(i, f"Weitere {i}") for i in range(10, 10 + s.weitere)]
+                         if art == "unbeschriftet" else [], query)
         if pfad == "/eingang":
             if methode == "POST":
                 return {"name": query["name"][0]}
@@ -656,10 +659,11 @@ def test_leer_und_fehler(b, stand):
     b.da(".leer", "Nichts gefunden")
     b.tippe("#suchfeld", "kaputt")
     b.da(".fehler", "Interner Fehler")
-    stand.anfragen.clear()
+    b.js("document.querySelector('.fehler').dataset.alt = '1'")
+    vorher = len(stand.rufe("GET", "/suche"))
     b.klick(".fehler button")
-    b.da(".fehler", "Interner Fehler")
-    assert stand.rufe("GET", "/suche")
+    b.da(".fehler:not([data-alt])", "Interner Fehler")      # der neue Kasten, nicht der alte
+    assert len(stand.rufe("GET", "/suche")) == vorher + 1
     b.oeffnen("#/diskette/99")
     b.da(".fehler", "gibt es nicht")
 
@@ -741,6 +745,29 @@ def test_datei_und_dubletten(b, stand):
     b.da("h1", "Gleicher Inhalt")
     assert b.js("location.hash") == "#/inhalt/" + SHA
     b.da("main tbody", "Zweite Scheibe")
+
+
+def test_diskette_ohne_abbild(b, stand):
+    stand.archive[2]["abbilder"] = []
+    b.oeffnen("#/diskette/2")
+    b.da("main .leiste", "Ohne Abbild")
+    assert b.js("document.querySelector('#neu-auslesen, #probelauf, #oeffnen') === null")
+
+
+def test_pflege_viele_in_haeppchen(b, stand):
+    stand.weitere = 21
+    stand.sammelfehler = {30: "Archiv ist schreibgeschützt"}
+    b.oeffnen("#/pflege")
+    b.klick("#alle")
+    b.da("#auswahlzahl", "23 Disketten")
+    b.klick("#sammel summary")
+    b.tippe("input[name=ort]", "Fach 7")
+    b.klick("#sammel-speichern")
+    b.da("#sammel-ergebnis", "22 Disketten geändert")
+    b.da("#sammel-ergebnis li", "Weitere 30: Archiv ist schreibgeschützt")
+    teile = [a[3]["archive"] for a in stand.rufe("POST", "/archive/angaben")]
+    assert [len(t) for t in teile] == [10, 10, 3]
+    assert sorted(sum(teile, [])) == [1, 2, *range(10, 31)]
 
 
 def test_pflege_mehrfachauswahl(b, stand):

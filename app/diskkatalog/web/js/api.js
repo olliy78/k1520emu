@@ -52,22 +52,32 @@ export const alsListe = (d) => (Array.isArray(d) ? d : (d && (d.treffer || d.dat
 export function ereignisStrom(namen, beiEreignis, beiWiederkehr) {
   let warte = 1000;
   let abgerissen = false;
+  let quelle = null;
+  // Verdeckte Reiter geben ihre Verbindung frei: HTTP/1.1 erlaubt nur sechs je Rechner.
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      if (quelle) { quelle.close(); quelle = null; abgerissen = true; }
+    } else if (!quelle) verbinden();
+  });
   const verbinden = () => {
-    const quelle = new EventSource(`${URL_API}/ereignisse`);
-    quelle.addEventListener('open', () => {
+    if (document.hidden || (quelle && quelle.readyState !== EventSource.CLOSED)) return;
+    const q = new EventSource(`${URL_API}/ereignisse`);
+    quelle = q;
+    q.addEventListener('open', () => {
       warte = 1000;
       if (abgerissen) { abgerissen = false; beiWiederkehr(); }
     });
-    quelle.addEventListener('error', () => {
+    q.addEventListener('error', () => {
+      if (q !== quelle) return;
       abgerissen = true;
       // Bei einem HTTP-Fehler gibt der Browser auf; dann selbst neu verbinden.
-      if (quelle.readyState === EventSource.CLOSED) {
+      if (q.readyState === EventSource.CLOSED) {
         setTimeout(verbinden, warte);
         warte = Math.min(warte * 2, 30000);
       }
     });
     for (const name of namen) {
-      quelle.addEventListener(name, (e) => {
+      q.addEventListener(name, (e) => {
         let daten;
         try { daten = JSON.parse(e.data); } catch { return; }
         beiEreignis(name, daten);

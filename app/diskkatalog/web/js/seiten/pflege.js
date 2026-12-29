@@ -7,6 +7,9 @@ const ARTEN = [['unbeschriftet', 'Unbeschriftet', 'Disketten ohne Beschriftung.'
   ['fehler', 'Fehlerhaft', 'Dateien, die sich nicht als Archiv lesen lassen.'],
   ['veraltet', 'Veraltet', 'Ältere Archive ohne Formatangaben – „Neu auslesen“ ergänzt sie.']];
 
+// Je Archiv wird eine ganze .zip neu geschrieben: in Haeppchen, damit der Fortschritt sichtbar ist.
+const JE_ANFRAGE = 10;
+
 export function pflege({ ziel, p, signal }) {
   const gewaehlt = new Map();
   let art = 'unbeschriftet';
@@ -81,10 +84,14 @@ export function pflege({ ziel, p, signal }) {
     let gut = 0;
     try {
       if (dazu.length) aenderung.schlagworte_dazu = dazu;
-      const antwort = await api('/archive/angaben', { methode: 'POST', daten: { archive: [...gewaehlt.keys()], aenderung }, signal });
-      for (const r of antwort.ergebnisse) {
-        if (r.ok) gut += 1;
-        else fehler.push(`${(gewaehlt.get(r.id) || {}).anzeige || r.id}: ${r.fehler}`);
+      const nummern = [...gewaehlt.keys()];
+      for (let i = 0; i < nummern.length; i += JE_ANFRAGE) {
+        if (i) ergebnis.replaceChildren(laedt(`Speichere … ${i} von ${nummern.length}`));
+        const antwort = await api('/archive/angaben', { methode: 'POST', daten: { archive: nummern.slice(i, i + JE_ANFRAGE), aenderung }, signal });
+        for (const r of antwort.ergebnisse) {
+          if (r.ok) gut += 1;
+          else fehler.push(`${(gewaehlt.get(r.id) || {}).anzeige || r.id}: ${r.fehler}`);
+        }
       }
     } catch (e) {
       if (signal.aborted) return;

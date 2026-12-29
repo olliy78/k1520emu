@@ -22,3 +22,7 @@ Zweig, auf dem er entstand, heißt noch `sammlung`.
 
 **Falle:** `app/diskkatalog/http/` verdeckt die Standardbibliothek `http`, wenn `app/diskkatalog/` in `sys.path` steht;
 `main.py` entfernt den eigenen Ordner deshalb aus dem Pfad.
+
+**Falle:** HTTP/1.1 erlaubt dem Browser nur sechs Verbindungen je Rechner; jeder Reiter hält den Ereignisstrom.  Verdeckte
+Reiter schließen ihn deshalb (`web/js/api.js`, Wächter `test_diskkatalog_gesamt::test_viele_offene_reiter_bleiben_bedienbar`).
+Sechs gleichzeitig SICHTBARE Fenster blockieren weiterhin.

@@ -500,6 +500,14 @@ def _vergleich(alt_satz, neu_satz, alt_disk, neu_disk: dict, ohne_fs: bool) -> d
     hinweise = []
     dazu = sorted(set(neu) - set(alt))
     fehlt = sorted(set(alt) - set(neu))
+    # Nur im Archiv anders benannt (gleicher Name auf der Diskette, gleiche Bytes): kein
+    # Verlust - etwa ``wega`` neben ``WEGA``, das heute ``wega~1`` heisst.
+    for n in list(dazu):
+        m = f"{neu[n].ordner}/{neu[n].disk_name}".lstrip("/")
+        if neu[n].disk_name and m in fehlt and alt[m].sha256 == neu[n].sha256:
+            dazu.remove(n)
+            fehlt.remove(m)
+            hinweise.append(f"{m} heißt im Archiv jetzt {n}.")
     anders, verloren = [], bool(fehlt)
     for n in sorted(set(alt) & set(neu)):
         if alt[n].sha256 != neu[n].sha256:
@@ -526,7 +534,7 @@ def _vergleich(alt_satz, neu_satz, alt_disk, neu_disk: dict, ohne_fs: bool) -> d
     elif system[0] and system[0] != system[1]:
         hinweise.append(f"Dateisystem jetzt '{system[1]}' statt '{system[0]}'.")
     if not isinstance(alt_disk, dict):
-        hinweise.append("Das Archiv hatte noch keinen Abschnitt disk:.")
+        hinweise.append("Das Archiv hatte noch keine Formatangaben (Abschnitt disk).")
     return {"geaendert": bool(dazu or fehlt or anders or alt_disk != neu_disk),
             "uebernommen": False, "verlust": verloren, "format": format_,
             "dateisystem": system,

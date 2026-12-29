@@ -50,7 +50,8 @@ bestimmen, wo gesucht wird.
 | `-test` | Treffer mit diesem Wort ausschließen |
 
 Alle Wörter müssen im selben Bereich stehen: bei Dateiname und Text in derselben Datei, bei den Angaben im selben
-Archiv.  Das letzte Wort darf auch ein Wortanfang sein.  Mehr als 32 Wörter werden nicht ausgewertet.  Je Diskette
+Archiv.  In Dateinamen wird ab drei Zeichen auch mitten im Namen gefunden (`pip` findet `copypipes.c`); in Texten und Angaben
+darf das letzte Wort ein Wortanfang sein.  Mehr als 32 Wörter werden nicht ausgewertet.  Je Diskette
 stehen höchstens zehn Dateien in der Trefferliste, darunter „und N weitere Dateien auf dieser Diskette".
 
 Die **Sortierung** ist wählbar: Beste Treffer, Name, Neueste zuerst, Meiste Dateien, Am vollsten.  Die **Filter**
@@ -128,8 +129,8 @@ nichts; räumen Sie im Dateimanager auf.
 
 ## Pflege
 
-Drei Listen: **Unbeschriftet** (weder Titel noch Beschriftung), **Fehlerhaft** und **Veraltet** (Archive ohne
-mitgespeichertes Abbild-Auslesen).  Wählen Sie Einträge aus (**Alle auf dieser Seite**, **Auswahl aufheben**) und lesen
+Drei Listen: **Unbeschriftet** (weder Titel noch Beschriftung), **Fehlerhaft** und **Veraltet** (ältere
+Archive ohne Formatangaben, deren Abbild sich neu auslesen lässt).  Wählen Sie Einträge aus (**Alle auf dieser Seite**, **Auswahl aufheben**) und lesen
 Sie sie neu aus oder ändern Sie **Gemeinsame Angaben**.  Dabei werden nur ausgefüllte Felder geschrieben: Rechner,
 Betriebssystem, Aufbewahrungsort, Privat und Beschreibung ersetzen den Wert, Schlagworte kommen hinzu.
 

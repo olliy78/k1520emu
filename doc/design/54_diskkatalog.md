@@ -1,6 +1,6 @@
 # 54 — DiskKatalog: Diskettenarchive verwalten und durchsuchen
 
-Stand 2026-12-29, Zweig `sammlung` (von `main`): **Umsetzung läuft** (Stand je Paket: 54a §5).  Name des Programms:
+Stand 2026-12-29, Zweig `sammlung` (von `main`): **A1–A13 umgesetzt** (Pakete: 54a §5), offen: Greaseweazle-Probe, Windows, MySQL 8.  Name des Programms:
 **DiskKatalog** (`diskkatalog`).  Es indiziert die `.zip`-Archive des DiskTools in eine lokale Datenbank, macht
 sie über eine Web-Oberfläche im Browser durchsuchbar, stößt neue Archivierungen an und pflegt die Angaben vorhandener
 Archive.  Ausgelegt auf rund 1000 Disketten.

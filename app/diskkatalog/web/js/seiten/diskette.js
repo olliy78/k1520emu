@@ -25,6 +25,8 @@ export function diskette({ ziel, teile, signal }) {
   const angaben = h('div', null);
   const bearbeiten = h('details', { class: 'abschnitt', id: 'bearbeiten' });
   const meldebereich = h('div', { id: 'stand-hinweis' });
+  const kopf = h('h1', null);
+  const kurz = h('div', null);
 
   async function holen() {
     const [archiv, d] = await Promise.all([
@@ -46,6 +48,10 @@ export function diskette({ ziel, teile, signal }) {
   }
 
   function angabenZeigen() {
+    // Auch Ueberschrift und Kurzzeile: nach dem Speichern heisst die Diskette anders.
+    kopf.textContent = a.anzeige || a.pfad;
+    kurz.replaceChildren(angabenZeile(a));
+    document.title = `${a.anzeige || a.pfad} – DiskKatalog`;
     const zeile = (name, v) => v !== '' && v !== null && v !== undefined && [h('dt', null, name), h('dd', null, v)];
     angaben.replaceChildren(h('dl', { class: 'angaben' },
       zeile('Beschriftung', a.beschriftung), zeile('Titel', a.titel), zeile('Beschreibung', a.beschreibung),
@@ -234,24 +240,25 @@ export function diskette({ ziel, teile, signal }) {
 
   function bauen() {
     const abbilder = a.abbilder || [];
-    document.title = `${a.anzeige} – DiskKatalog`;
     angabenZeigen();
     ziel.replaceChildren(
-      h('h1', null, a.anzeige || a.pfad),
-      angabenZeile(a),
-      a.fehler && h('div', { class: 'fehler' }, a.fehler),
+      kopf,
+      kurz,
+      a.fehler ? h('div', { class: 'fehler' }, a.fehler) : '',   // replaceChildren schriebe "false"
       h('div', { class: 'leiste' },
         h('a', { class: 'knopf', href: `${URL_API}/archive/${id}/download`, download: '' }, 'Archiv (.zip)'),
         abbilder.map((b) => h('a', { class: 'knopf', href: `${URL_API}/archive/${id}/abbild?nr=${Number(b.nr) || 1}`, download: '' },
           abbilder.length > 1 ? `Abbild ${Number(b.nr)} (.hfe)` : 'Abbild (.hfe)')),
-        h('button', { type: 'button', id: 'oeffnen', on: { click: () => auftrag(`/archive/${id}/oeffnen`, {}, 'Das DiskTool wird mit einer Kopie geöffnet.') } }, 'Im DiskTool öffnen'),
-        h('button', { type: 'button', id: 'probelauf', title: 'Zeigt nur, was sich ändern würde',
-          on: { click: () => auftrag(`/archive/${id}/neu-auslesen`, { probelauf: true }, 'Probelauf angelegt.', '#/auftraege') } }, 'Neu auslesen (Probelauf)'),
-        h('button', { type: 'button', id: 'neu-auslesen',
-          on: { click: () => auftrag(`/archive/${id}/neu-auslesen`, { probelauf: false }, 'Auftrag angelegt.', '#/auftraege') } }, 'Neu auslesen')),
+        abbilder.length ? [
+          h('button', { type: 'button', id: 'oeffnen', on: { click: () => auftrag(`/archive/${id}/oeffnen`, {}, 'Das DiskTool wird mit einer Kopie geöffnet.') } }, 'Im DiskTool öffnen'),
+          h('button', { type: 'button', id: 'probelauf', title: 'Zeigt nur, was sich ändern würde',
+            on: { click: () => auftrag(`/archive/${id}/neu-auslesen`, { probelauf: true }, 'Probelauf angelegt.', '#/auftraege') } }, 'Neu auslesen (Probelauf)'),
+          h('button', { type: 'button', id: 'neu-auslesen',
+            on: { click: () => auftrag(`/archive/${id}/neu-auslesen`, { probelauf: false }, 'Auftrag angelegt.', '#/auftraege') } }, 'Neu auslesen'),
+        ] : h('span', { class: 'leise' }, 'Ohne Abbild: nur die Dateien sind archiviert.')),
       angaben, bearbeiten, dateiKasten(), verzeichnisKasten(),
-      (a.gleiche || []).length > 0 && h('section', null, h('h2', null, 'Gleiche Disketten'),
-        h('ul', { class: 'treffer' }, a.gleiche.map((g) => h('li', null, archivEintrag(g))))),
+      (a.gleiche || []).length > 0 ? h('section', null, h('h2', null, 'Gleiche Disketten'),
+        h('ul', { class: 'treffer' }, a.gleiche.map((g) => h('li', null, archivEintrag(g))))) : '',
       h('p', null, h('a', { href: adr.diskette(id) }, 'Feste Adresse dieser Diskette')));
     formularBauen();
   }

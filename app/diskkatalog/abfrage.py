@@ -702,7 +702,9 @@ def pflege(con: sqlite3.Connection, art: str, seite: int = 1, je_seite: int = 50
     seite, je_seite = _pruefe_seite(seite, je_seite)
     bedingung = {"unbeschriftet": "a.zustand='ok' AND a.titel='' AND a.beschriftung=''",
                  "fehler": "a.zustand='fehler'",
-                 "veraltet": "a.zustand='ok' AND a.hat_disk=0"}.get(art)
+                 # Ohne Abbild (nur Dateien) gibt es nichts neu auszulesen.
+                 "veraltet": "a.zustand='ok' AND a.hat_disk=0 AND EXISTS "
+                             "(SELECT 1 FROM abbild b WHERE b.archiv_id=a.id)"}.get(art)
     if bedingung is None:
         raise _ungueltig(f"unbekannte Art: {art}")
     geordnet = _sortiere(con.execute(

@@ -68,7 +68,7 @@ export function datei({ ziel, teile, signal }) {
       h('dl', { class: 'angaben' }, [['Pfad im Archiv', d.pfad], ['Name auf der Diskette', d.disk_name], ['Größe', groesse(d.groesse)],
         ['Typ', d.typ], ['Attribute', d.attribute], ['Datum', d.datum], ['Art', d.art === 'text' ? 'Text' : 'Binärdatei'], ['SHA-256', d.sha256]]
         .filter(([, v]) => v).map(([k, v]) => [h('dt', null, k), h('dd', { class: 'dateiname' }, v)])),
-      d.beschaedigt && h('div', { class: 'fehler' }, 'Diese Datei wurde nur beschädigt gelesen.'),
+      d.beschaedigt ? h('div', { class: 'fehler' }, 'Diese Datei wurde nur beschädigt gelesen.') : '',
       h('div', { class: 'leiste reiter' }, knoepfe.text, knoepfe.hex,
         h('a', { class: 'knopf', href: `${URL_API}/dateien/${id}/inhalt`, download: '' }, 'Herunterladen')),
       vorschau,
