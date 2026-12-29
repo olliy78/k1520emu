@@ -80,22 +80,11 @@ export function pflege({ ziel, p, signal }) {
     const fehler = [];
     let gut = 0;
     try {
-      if (dazu.length) {
-        // Schlagworte je Archiv zusammenfuehren, deshalb einzeln mit dem gelesenen Stand.
-        for (const [id, kurz] of gewaehlt) {
-          try {
-            const a = await api(`/archive/${id}`, { signal });
-            const schlagworte = [...new Set([...(a.schlagworte || []), ...dazu])];
-            await api(`/archive/${id}/angaben`, { methode: 'PATCH', daten: { aenderung: { ...aenderung, schlagworte }, erwartet_sha256: a.sha256 }, signal });
-            gut += 1;
-          } catch (e) {
-            if (signal.aborted) return;
-            fehler.push(`${kurz.anzeige}: ${e.text || e.message}`);
-          }
-        }
-      } else {
-        await api('/archive/angaben', { methode: 'POST', daten: { archive: [...gewaehlt.keys()], aenderung }, signal });
-        gut = gewaehlt.size;
+      if (dazu.length) aenderung.schlagworte_dazu = dazu;
+      const antwort = await api('/archive/angaben', { methode: 'POST', daten: { archive: [...gewaehlt.keys()], aenderung }, signal });
+      for (const r of antwort.ergebnisse) {
+        if (r.ok) gut += 1;
+        else fehler.push(`${(gewaehlt.get(r.id) || {}).anzeige || r.id}: ${r.fehler}`);
       }
     } catch (e) {
       if (signal.aborted) return;

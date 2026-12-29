@@ -1,0 +1,1346 @@
+openapi: 3.1.0
+info: {title: K1520 Sammlung, version: '1', description: 'Nur 127.0.0.1. Anmeldung ueber das Sitzungscookie aus dem Startlink.
+    Fehler: {fehler: {kennung, text}}.'}
+security:
+- sitzung: []
+paths:
+  /api/v1/status:
+    get:
+      summary: Fassung, Ordner, Zaehler, Abgleich
+      responses:
+        '200':
+          description: Erfolg
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Status'}
+        default:
+          description: Fehler
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Fehler'}
+  /api/v1/suche:
+    get:
+      summary: Suche, Treffer nach Diskette
+      parameters:
+      - name: q
+        in: query
+        required: false
+        schema: {type: string}
+      - name: in
+        in: query
+        required: false
+        schema: {type: string}
+        description: name,text,angaben
+      - name: fs
+        in: query
+        required: false
+        schema:
+          type: array
+          items: {type: string}
+        description: wiederholbar; innerhalb ODER, untereinander UND
+      - name: format
+        in: query
+        required: false
+        schema:
+          type: array
+          items: {type: string}
+        description: wiederholbar; innerhalb ODER, untereinander UND
+      - name: rechner
+        in: query
+        required: false
+        schema:
+          type: array
+          items: {type: string}
+        description: wiederholbar; innerhalb ODER, untereinander UND
+      - name: schlagwort
+        in: query
+        required: false
+        schema:
+          type: array
+          items: {type: string}
+        description: wiederholbar; innerhalb ODER, untereinander UND
+      - name: typ
+        in: query
+        required: false
+        schema:
+          type: array
+          items: {type: string}
+        description: wiederholbar; innerhalb ODER, untereinander UND
+      - name: von
+        in: query
+        required: false
+        schema: {type: string}
+      - name: bis
+        in: query
+        required: false
+        schema: {type: string}
+      - name: sort
+        in: query
+        required: false
+        schema: {type: string}
+      - name: seite
+        in: query
+        required: false
+        schema: {type: integer}
+      - name: je_seite
+        in: query
+        required: false
+        schema: {type: integer}
+      responses:
+        '200':
+          description: Erfolg
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Suche'}
+        default:
+          description: Fehler
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Fehler'}
+  /api/v1/archive:
+    get:
+      summary: Liste der Disketten
+      parameters:
+      - name: fs
+        in: query
+        required: false
+        schema:
+          type: array
+          items: {type: string}
+        description: wiederholbar; innerhalb ODER, untereinander UND
+      - name: format
+        in: query
+        required: false
+        schema:
+          type: array
+          items: {type: string}
+        description: wiederholbar; innerhalb ODER, untereinander UND
+      - name: rechner
+        in: query
+        required: false
+        schema:
+          type: array
+          items: {type: string}
+        description: wiederholbar; innerhalb ODER, untereinander UND
+      - name: schlagwort
+        in: query
+        required: false
+        schema:
+          type: array
+          items: {type: string}
+        description: wiederholbar; innerhalb ODER, untereinander UND
+      - name: typ
+        in: query
+        required: false
+        schema:
+          type: array
+          items: {type: string}
+        description: wiederholbar; innerhalb ODER, untereinander UND
+      - name: von
+        in: query
+        required: false
+        schema: {type: string}
+      - name: bis
+        in: query
+        required: false
+        schema: {type: string}
+      - name: sort
+        in: query
+        required: false
+        schema: {type: string}
+      - name: zustand
+        in: query
+        required: false
+        schema: {type: string}
+      - name: seite
+        in: query
+        required: false
+        schema: {type: integer}
+      - name: je_seite
+        in: query
+        required: false
+        schema: {type: integer}
+      responses:
+        '200':
+          description: Erfolg
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ArchivSeite'}
+        default:
+          description: Fehler
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Fehler'}
+  /api/v1/archive/angaben:
+    post:
+      summary: Angaben mehrerer Disketten aendern
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                archive:
+                  type: array
+                  items: {type: integer}
+                aenderung: {$ref: '#/components/schemas/SammelAenderung'}
+              required: [archive, aenderung]
+      responses:
+        '200':
+          description: Erfolg
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/SammelErgebnis'}
+        default:
+          description: Fehler
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Fehler'}
+  /api/v1/archive/{id}:
+    get:
+      summary: Eine Diskette
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema: {type: integer}
+      responses:
+        '200':
+          description: Erfolg
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Archiv'}
+        default:
+          description: Fehler
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Fehler'}
+  /api/v1/archive/{id}/dateien:
+    get:
+      summary: Dateiliste
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema: {type: integer}
+      responses:
+        '200':
+          description: Erfolg
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DateiListe'}
+        default:
+          description: Fehler
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Fehler'}
+  /api/v1/archive/{id}/verzeichnis:
+    get:
+      summary: Das .txt
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema: {type: integer}
+      responses:
+        '200':
+          description: Erfolg
+          content:
+            text/plain:
+              schema: {type: string}
+        default:
+          description: Fehler
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Fehler'}
+  /api/v1/archive/{id}/download:
+    get:
+      summary: Die .zip
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema: {type: integer}
+      responses:
+        '200':
+          description: Erfolg
+          content:
+            application/zip:
+              schema: {type: string, format: binary}
+        default:
+          description: Fehler
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Fehler'}
+  /api/v1/archive/{id}/abbild:
+    get:
+      summary: Ein Abbild
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema: {type: integer}
+      - name: nr
+        in: query
+        required: false
+        schema: {type: integer}
+      responses:
+        '200':
+          description: Erfolg
+          content:
+            application/octet-stream:
+              schema: {type: string, format: binary}
+        default:
+          description: Fehler
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Fehler'}
+  /api/v1/archive/{id}/angaben:
+    patch:
+      summary: Angaben aendern
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema: {type: integer}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                aenderung: {$ref: '#/components/schemas/Aenderung'}
+                erwartet_sha256: {type: string}
+              required: [aenderung, erwartet_sha256]
+      responses:
+        '200':
+          description: Erfolg
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Archiv'}
+        default:
+          description: Fehler
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Fehler'}
+  /api/v1/archive/{id}/neu-auslesen:
+    post:
+      summary: Neu auslesen (Auftrag)
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema: {type: integer}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                probelauf: {type: boolean}
+              required: []
+      responses:
+        '200':
+          description: Erfolg
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Auftrag'}
+        default:
+          description: Fehler
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Fehler'}
+  /api/v1/archive/{id}/oeffnen:
+    post:
+      summary: Kopie im DiskTool oeffnen
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema: {type: integer}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                nr: {type: integer}
+              required: []
+      responses:
+        '200':
+          description: Erfolg
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Geoeffnet'}
+        default:
+          description: Fehler
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Fehler'}
+  /api/v1/dateien/{id}:
+    get:
+      summary: Eine Datei
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema: {type: integer}
+      responses:
+        '200':
+          description: Erfolg
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Datei'}
+        default:
+          description: Fehler
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Fehler'}
+  /api/v1/dateien/{id}/vorschau:
+    get:
+      summary: Vorschau als Text oder Hex
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema: {type: integer}
+      - name: als
+        in: query
+        required: false
+        schema:
+          type: string
+          enum: [text, hex]
+      - name: ab
+        in: query
+        required: false
+        schema: {type: integer}
+        description: Versatz bei als=hex
+      responses:
+        '200':
+          description: Erfolg
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Vorschau'}
+        default:
+          description: Fehler
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Fehler'}
+  /api/v1/dateien/{id}/inhalt:
+    get:
+      summary: Datei herunterladen
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema: {type: integer}
+      responses:
+        '200':
+          description: Erfolg
+          content:
+            application/octet-stream:
+              schema: {type: string, format: binary}
+        default:
+          description: Fehler
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Fehler'}
+  /api/v1/inhalte/{sha256}:
+    get:
+      summary: Alle Vorkommen eines Inhalts
+      parameters:
+      - name: sha256
+        in: path
+        required: true
+        schema: {type: string}
+      responses:
+        '200':
+          description: Erfolg
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Inhalt'}
+        default:
+          description: Fehler
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Fehler'}
+  /api/v1/fassungen:
+    get:
+      summary: Dateien gleichen Namens
+      parameters:
+      - name: name
+        in: query
+        required: true
+        schema: {type: string}
+      responses:
+        '200':
+          description: Erfolg
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Fassungen'}
+        default:
+          description: Fehler
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Fehler'}
+  /api/v1/dubletten:
+    get:
+      summary: Doppelte Disketten oder Dateien
+      parameters:
+      - name: art
+        in: query
+        required: false
+        schema:
+          type: string
+          enum: [diskette, datei]
+      - name: seite
+        in: query
+        required: false
+        schema: {type: integer}
+      - name: je_seite
+        in: query
+        required: false
+        schema: {type: integer}
+      responses:
+        '200':
+          description: Erfolg
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DublettenSeite'}
+        default:
+          description: Fehler
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Fehler'}
+  /api/v1/filterwerte:
+    get:
+      summary: Werte der Auswahlfelder
+      responses:
+        '200':
+          description: Erfolg
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Filterwerte'}
+        default:
+          description: Fehler
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Fehler'}
+  /api/v1/pflege:
+    get:
+      summary: Unbeschriftete, fehlerhafte, veraltete
+      parameters:
+      - name: art
+        in: query
+        required: true
+        schema:
+          type: string
+          enum: [unbeschriftet, fehler, veraltet]
+      - name: seite
+        in: query
+        required: false
+        schema: {type: integer}
+      - name: je_seite
+        in: query
+        required: false
+        schema: {type: integer}
+      responses:
+        '200':
+          description: Erfolg
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ArchivSeite'}
+        default:
+          description: Fehler
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Fehler'}
+  /api/v1/eingang:
+    get:
+      summary: Abbilder im Eingangsordner
+      responses:
+        '200':
+          description: Erfolg
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/EingangListe'}
+        default:
+          description: Fehler
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Fehler'}
+    post:
+      summary: Abbild hochladen
+      parameters:
+      - name: name
+        in: query
+        required: true
+        schema: {type: string}
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema: {type: string, format: binary}
+      responses:
+        '200':
+          description: Erfolg
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Hochgeladen'}
+        default:
+          description: Fehler
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Fehler'}
+  /api/v1/auftraege:
+    get:
+      summary: Warteschlange und Verlauf
+      parameters:
+      - name: offen
+        in: query
+        required: false
+        schema: {type: string}
+      - name: grenze
+        in: query
+        required: false
+        schema: {type: integer}
+      responses:
+        '200':
+          description: Erfolg
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AuftragListe'}
+        default:
+          description: Fehler
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Fehler'}
+    post:
+      summary: Auftrag anlegen
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                art: {type: string}
+                angaben: {type: object, additionalProperties: true}
+              required: [art]
+      responses:
+        '200':
+          description: Erfolg
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Auftrag'}
+        default:
+          description: Fehler
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Fehler'}
+  /api/v1/auftraege/{id}:
+    get:
+      summary: Ein Auftrag
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema: {type: integer}
+      responses:
+        '200':
+          description: Erfolg
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Auftrag'}
+        default:
+          description: Fehler
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Fehler'}
+  /api/v1/auftraege/{id}/abbrechen:
+    post:
+      summary: Auftrag abbrechen
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema: {type: integer}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties: {}
+              required: []
+      responses:
+        '200':
+          description: Erfolg
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Auftrag'}
+        default:
+          description: Fehler
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Fehler'}
+  /api/v1/auftraege/{id}/antwort:
+    post:
+      summary: Rueckfrage beantworten
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema: {type: integer}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, additionalProperties: true}
+      responses:
+        '200':
+          description: Erfolg
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Auftrag'}
+        default:
+          description: Fehler
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Fehler'}
+  /api/v1/index/abgleich:
+    post:
+      summary: Sofort abgleichen
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                loeschen_bestaetigt: {type: boolean}
+              required: []
+      responses:
+        '200':
+          description: Erfolg
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Angestossen'}
+        default:
+          description: Fehler
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Fehler'}
+  /api/v1/export/vorschau:
+    get:
+      summary: Was der Export enthielte
+      parameters:
+      - name: abbilder
+        in: query
+        required: false
+        schema: {type: string}
+      responses:
+        '200':
+          description: Erfolg
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ExportVorschau'}
+        default:
+          description: Fehler
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Fehler'}
+  /api/v1/export:
+    post:
+      summary: Export erzeugen
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                abbilder: {type: boolean}
+              required: []
+      responses:
+        '200':
+          description: Erfolg
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Export'}
+        default:
+          description: Fehler
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Fehler'}
+  /api/v1/export/{name}:
+    get:
+      summary: Export herunterladen
+      parameters:
+      - name: name
+        in: path
+        required: true
+        schema: {type: string}
+      responses:
+        '200':
+          description: Erfolg
+          content:
+            application/zip:
+              schema: {type: string, format: binary}
+        default:
+          description: Fehler
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Fehler'}
+  /api/v1/startlink:
+    post:
+      summary: Neuen Startlink erzeugen (Kopf X-K1520-Zugang statt Cookie)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties: {}
+              required: []
+      responses:
+        '200':
+          description: Erfolg
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Adresse'}
+        default:
+          description: Fehler
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Fehler'}
+      security:
+      - zugang: []
+  /api/v1/ereignisse:
+    get:
+      summary: 'Ereignisstrom (SSE): abgleich, abgleich_fortschritt, archiv, auftrag'
+      responses:
+        '200':
+          description: Erfolg
+          content:
+            text/event-stream:
+              schema: {type: string}
+        default:
+          description: Fehler
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Fehler'}
+components:
+  securitySchemes:
+    sitzung: {type: apiKey, in: cookie, name: k1520sammlung_PORT}
+    zugang: {type: apiKey, in: header, name: X-K1520-Zugang}
+  schemas:
+    Fehler:
+      type: object
+      properties:
+        fehler:
+          type: object
+          properties:
+            kennung: {type: string}
+            text: {type: string}
+          required: [kennung, text]
+      required: [fehler]
+    ArchivKurz:
+      type: object
+      properties:
+        id: {type: integer}
+        kennung: {type: string}
+        anzeige: {type: string}
+        titel: {type: string}
+        beschriftung: {type: string}
+        pfad: {type: string}
+        zustand:
+          type: string
+          enum: [ok, fehler, kein_archiv]
+        fehler: {type: string}
+        format: {type: string}
+        format_anzeige: {type: string}
+        dateisystem: {type: string}
+        dateisystem_anzeige: {type: string}
+        fs_typ: {type: string}
+        rechner:
+          type: array
+          items: {type: string}
+        schlagworte:
+          type: array
+          items: {type: string}
+        betriebssystem: {type: string}
+        erstellt: {type: string}
+        dateizahl: {type: integer}
+        belegt:
+          type: [integer, 'null']
+        frei:
+          type: [integer, 'null']
+        gesamt:
+          type: [integer, 'null']
+        privat: {type: boolean}
+      required: [id, kennung, anzeige, titel, beschriftung, pfad, zustand, fehler, format, format_anzeige, dateisystem,
+        dateisystem_anzeige, fs_typ, rechner, schlagworte, betriebssystem, erstellt, dateizahl, belegt, frei, gesamt, privat]
+    Archiv:
+      type: object
+      properties:
+        id: {type: integer}
+        kennung: {type: string}
+        anzeige: {type: string}
+        titel: {type: string}
+        beschriftung: {type: string}
+        pfad: {type: string}
+        zustand:
+          type: string
+          enum: [ok, fehler, kein_archiv]
+        fehler: {type: string}
+        format: {type: string}
+        format_anzeige: {type: string}
+        dateisystem: {type: string}
+        dateisystem_anzeige: {type: string}
+        fs_typ: {type: string}
+        rechner:
+          type: array
+          items: {type: string}
+        schlagworte:
+          type: array
+          items: {type: string}
+        betriebssystem: {type: string}
+        erstellt: {type: string}
+        dateizahl: {type: integer}
+        belegt:
+          type: [integer, 'null']
+        frei:
+          type: [integer, 'null']
+        gesamt:
+          type: [integer, 'null']
+        privat: {type: boolean}
+        quelle: {type: string}
+        transfer: {type: string}
+        generator: {type: string}
+        indiziert: {type: string}
+        sha256: {type: string}
+        groesse: {type: integer}
+        inhalt_sha256: {type: string}
+        beschreibung: {type: string}
+        ort: {type: string}
+        hat_disk: {type: boolean}
+        kennung_abgeleitet: {type: boolean}
+        herkunft: {type: object, additionalProperties: true}
+        abbilder:
+          type: array
+          items:
+            type: object
+            properties:
+              nr: {type: integer}
+              pfad: {type: string}
+              groesse: {type: integer}
+              sha256: {type: string}
+            required: [nr, pfad, groesse, sha256]
+        gleiche:
+          type: array
+          items: {$ref: '#/components/schemas/ArchivKurz'}
+      required: [id, kennung, anzeige, titel, beschriftung, pfad, zustand, fehler, format, format_anzeige, dateisystem,
+        dateisystem_anzeige, fs_typ, rechner, schlagworte, betriebssystem, erstellt, dateizahl, belegt, frei, gesamt, privat,
+        quelle, transfer, generator, indiziert, sha256, groesse, inhalt_sha256, beschreibung, ort, hat_disk, kennung_abgeleitet,
+        herkunft, abbilder, gleiche]
+    Datei:
+      type: object
+      properties:
+        id: {type: integer}
+        archiv_id: {type: integer}
+        ordner: {type: string}
+        name: {type: string}
+        disk_name: {type: string}
+        pfad: {type: string}
+        groesse: {type: integer}
+        sha256: {type: string}
+        typ: {type: string}
+        attribute: {type: string}
+        datum: {type: string}
+        beschaedigt: {type: boolean}
+        art: {type: string}
+        kodierung: {type: string}
+        vorkommen: {type: integer}
+      required: [id, archiv_id, ordner, name, disk_name, pfad, groesse, sha256, typ, attribute, datum, beschaedigt, art,
+        kodierung, vorkommen]
+    DateiTreffer:
+      type: object
+      properties:
+        id: {type: integer}
+        archiv_id: {type: integer}
+        ordner: {type: string}
+        name: {type: string}
+        disk_name: {type: string}
+        pfad: {type: string}
+        groesse: {type: integer}
+        sha256: {type: string}
+        typ: {type: string}
+        attribute: {type: string}
+        datum: {type: string}
+        beschaedigt: {type: boolean}
+        art: {type: string}
+        kodierung: {type: string}
+        vorkommen: {type: integer}
+        auszug:
+          type: array
+          items:
+            type: object
+            properties:
+              t: {type: string}
+              m: {type: boolean}
+            required: [t, m]
+        grund: {type: string}
+      required: [id, archiv_id, ordner, name, disk_name, pfad, groesse, sha256, typ, attribute, datum, beschaedigt, art,
+        kodierung, vorkommen, auszug, grund]
+    DateiMitArchiv:
+      type: object
+      properties:
+        id: {type: integer}
+        archiv_id: {type: integer}
+        ordner: {type: string}
+        name: {type: string}
+        disk_name: {type: string}
+        pfad: {type: string}
+        groesse: {type: integer}
+        sha256: {type: string}
+        typ: {type: string}
+        attribute: {type: string}
+        datum: {type: string}
+        beschaedigt: {type: boolean}
+        art: {type: string}
+        kodierung: {type: string}
+        vorkommen: {type: integer}
+        archiv: {$ref: '#/components/schemas/ArchivKurz'}
+      required: [id, archiv_id, ordner, name, disk_name, pfad, groesse, sha256, typ, attribute, datum, beschaedigt, art,
+        kodierung, vorkommen, archiv]
+    Treffer:
+      type: object
+      properties:
+        archiv: {$ref: '#/components/schemas/ArchivKurz'}
+        gruende:
+          type: array
+          items: {type: string}
+        dateien:
+          type: array
+          items: {$ref: '#/components/schemas/DateiTreffer'}
+        dateien_gesamt: {type: integer}
+      required: [archiv, gruende, dateien, dateien_gesamt]
+    Filterwerte:
+      type: object
+      properties:
+        fs:
+          type: array
+          items:
+            type: object
+            properties:
+              wert: {type: string}
+              anzeige: {type: string}
+              anzahl: {type: integer}
+            required: [wert, anzeige, anzahl]
+        format:
+          type: array
+          items:
+            type: object
+            properties:
+              wert: {type: string}
+              anzeige: {type: string}
+              anzahl: {type: integer}
+            required: [wert, anzeige, anzahl]
+        rechner:
+          type: array
+          items:
+            type: object
+            properties:
+              wert: {type: string}
+              anzeige: {type: string}
+              anzahl: {type: integer}
+            required: [wert, anzeige, anzahl]
+        schlagwort:
+          type: array
+          items:
+            type: object
+            properties:
+              wert: {type: string}
+              anzeige: {type: string}
+              anzahl: {type: integer}
+            required: [wert, anzeige, anzahl]
+        typ:
+          type: array
+          items:
+            type: object
+            properties:
+              wert: {type: string}
+              anzeige: {type: string}
+              anzahl: {type: integer}
+            required: [wert, anzeige, anzahl]
+      required: [fs, format, rechner, schlagwort, typ]
+    Suche:
+      type: object
+      properties:
+        treffer:
+          type: array
+          items: {$ref: '#/components/schemas/Treffer'}
+        gesamt: {type: integer}
+        seite: {type: integer}
+        je_seite: {type: integer}
+        filter: {$ref: '#/components/schemas/Filterwerte'}
+      required: [treffer, gesamt, seite, je_seite, filter]
+    ArchivSeite:
+      type: object
+      properties:
+        treffer:
+          type: array
+          items: {$ref: '#/components/schemas/ArchivKurz'}
+        gesamt: {type: integer}
+        seite: {type: integer}
+        je_seite: {type: integer}
+      required: [treffer, gesamt, seite, je_seite]
+    DateiListe:
+      type: array
+      items: {$ref: '#/components/schemas/Datei'}
+    Fassungen:
+      type: array
+      items: {$ref: '#/components/schemas/DateiMitArchiv'}
+    Inhalt:
+      type: object
+      properties:
+        sha256: {type: string}
+        groesse: {type: integer}
+        art: {type: string}
+        kodierung: {type: string}
+        vorkommen:
+          type: array
+          items: {$ref: '#/components/schemas/DateiMitArchiv'}
+      required: [sha256, groesse, art, kodierung, vorkommen]
+    Dublette:
+      type: object
+      properties:
+        grund:
+          type: string
+          enum: [abbild, inhalt, kennung]
+        schluessel: {type: string}
+        archive:
+          type: array
+          items: {$ref: '#/components/schemas/ArchivKurz'}
+        sha256: {type: string}
+        name: {type: string}
+        groesse: {type: integer}
+        anzahl: {type: integer}
+      required: []
+    DublettenSeite:
+      type: object
+      properties:
+        treffer:
+          type: array
+          items: {$ref: '#/components/schemas/Dublette'}
+        gesamt: {type: integer}
+        seite: {type: integer}
+        je_seite: {type: integer}
+      required: [treffer, gesamt, seite, je_seite]
+    Vorschau:
+      type: object
+      properties:
+        text: {type: string}
+        kodierung: {type: string}
+        zeilen:
+          type: array
+          items:
+            type: object
+            properties:
+              adresse: {type: integer}
+              hex: {type: string}
+              zeichen: {type: string}
+            required: [adresse, hex, zeichen]
+        gekuerzt: {type: boolean}
+      required: [gekuerzt]
+    Status:
+      type: object
+      properties:
+        fassung: {type: string}
+        archiv_ordner: {type: string}
+        eingang_ordner: {type: string}
+        zaehler:
+          type: object
+          properties:
+            archive: {type: integer}
+            dateien: {type: integer}
+            inhalte: {type: integer}
+            fehler: {type: integer}
+            kein_archiv: {type: integer}
+          required: [archive, dateien, inhalte, fehler, kein_archiv]
+        abgleich:
+          type: object
+          properties:
+            laeuft: {type: boolean}
+            letzter: {type: object, additionalProperties: true}
+          required: [laeuft, letzter]
+        greaseweazle: {type: boolean}
+        sammler_name: {type: string}
+      required: [fassung, archiv_ordner, eingang_ordner, zaehler, abgleich, greaseweazle, sammler_name]
+    Auftrag:
+      type: object
+      properties:
+        id: {type: integer}
+        art:
+          type: string
+          enum: [abbild_archivieren, diskette_archivieren, neu_auslesen]
+        angaben: {type: object, additionalProperties: true}
+        zustand:
+          type: string
+          enum: [wartet, laeuft, rueckfrage, fertig, fehler, abgebrochen]
+        anteil: {type: number}
+        meldung: {type: string}
+        frage:
+          type: [object, 'null']
+          additionalProperties: true
+        ergebnis:
+          type: [object, 'null']
+          additionalProperties: true
+        protokoll: {type: string}
+        erstellt: {type: string}
+        begonnen: {type: string}
+        beendet: {type: string}
+      required: [id, art, angaben, zustand, anteil, meldung, frage, ergebnis, protokoll, erstellt, begonnen, beendet]
+    AuftragListe:
+      type: array
+      items: {$ref: '#/components/schemas/Auftrag'}
+    Aenderung:
+      type: object
+      properties:
+        titel: {type: string}
+        beschreibung: {type: string}
+        schlagworte:
+          type: array
+          items: {type: string}
+        rechner:
+          type: array
+          items: {type: string}
+        betriebssystem: {type: string}
+        ort: {type: string}
+        privat: {type: boolean}
+        beschriftung: {type: string}
+        herkunft: {type: object, additionalProperties: true}
+      required: []
+      additionalProperties: false
+    SammelAenderung:
+      type: object
+      properties:
+        titel: {type: string}
+        beschreibung: {type: string}
+        schlagworte:
+          type: array
+          items: {type: string}
+        rechner:
+          type: array
+          items: {type: string}
+        betriebssystem: {type: string}
+        ort: {type: string}
+        privat: {type: boolean}
+        beschriftung: {type: string}
+        herkunft: {type: object, additionalProperties: true}
+        schlagworte_dazu:
+          type: array
+          items: {type: string}
+      required: []
+      additionalProperties: false
+    SammelErgebnis:
+      type: object
+      properties:
+        ergebnisse:
+          type: array
+          items:
+            type: object
+            properties:
+              id: {type: integer}
+              ok: {type: boolean}
+              kennung: {type: string}
+              fehler: {type: string}
+              archiv:
+                anyOf:
+                - {$ref: '#/components/schemas/Archiv'}
+                - {type: 'null'}
+            required: [id, ok, kennung, fehler, archiv]
+      required: [ergebnisse]
+    EingangListe:
+      type: array
+      items:
+        type: object
+        properties:
+          name: {type: string}
+          groesse: {type: integer}
+          zeit: {type: string}
+        required: [name, groesse, zeit]
+    Hochgeladen:
+      type: object
+      properties:
+        name: {type: string}
+        groesse: {type: integer}
+      required: [name, groesse]
+    Angestossen:
+      type: object
+      properties:
+        angestossen: {type: boolean}
+      required: [angestossen]
+    Geoeffnet:
+      type: object
+      properties:
+        geoeffnet: {type: boolean}
+        name: {type: string}
+      required: [geoeffnet, name]
+    ExportVorschau:
+      type: object
+      properties:
+        disketten: {type: integer}
+        dateien: {type: integer}
+        inhalte: {type: integer}
+        privat: {type: integer}
+        fehler: {type: integer}
+        doppelt: {type: integer}
+        ausgelassene_herkunft: {type: integer}
+        abbilder: {type: integer}
+        abbilder_bytes: {type: integer}
+        uebergangen:
+          type: array
+          items:
+            type: object
+            properties:
+              id: {type: integer}
+              anzeige: {type: string}
+              grund: {type: string}
+            required: [id, anzeige, grund]
+      required: [disketten, dateien, inhalte, privat, fehler, doppelt, ausgelassene_herkunft, abbilder, abbilder_bytes,
+        uebergangen]
+    Adresse:
+      type: object
+      properties:
+        adresse: {type: string}
+      required: [adresse]
+    Export:
+      type: object
+      properties:
+        disketten: {type: integer}
+        dateien: {type: integer}
+        inhalte: {type: integer}
+        privat: {type: integer}
+        fehler: {type: integer}
+        doppelt: {type: integer}
+        ausgelassene_herkunft: {type: integer}
+        abbilder: {type: integer}
+        abbilder_bytes: {type: integer}
+        uebergangen:
+          type: array
+          items:
+            type: object
+            properties:
+              id: {type: integer}
+              anzeige: {type: string}
+              grund: {type: string}
+            required: [id, anzeige, grund]
+        datei: {type: string}
+      required: [disketten, dateien, inhalte, privat, fehler, doppelt, ausgelassene_herkunft, abbilder, abbilder_bytes,
+        uebergangen, datei]

@@ -124,6 +124,7 @@ class Stand:
         self.greaseweazle = True
         self.konflikt = 0
         self.letzter = {"rueckfrage": 0, "ordner_fehlt": False}
+        self.sammelfehler = {}
         self.auftraege = []
         self.sse = []
         self.sse_verbindungen = 0
@@ -241,7 +242,9 @@ class Behandler(BaseHTTPRequestHandler):
                 "fs": werte, "format": [], "rechner": [{"wert": "a5120", "anzeige": "A5120", "anzahl": 2}],
                 "schlagwort": [{"wert": BOESE, "anzeige": BOESE, "anzahl": 1}], "typ": []})
         if pfad == "/archive/angaben":
-            return {"geaendert": len(daten["archive"])}
+            return {"ergebnisse": [
+                {"id": i, "ok": i not in s.sammelfehler, "kennung": "", "archiv": None,
+                 "fehler": s.sammelfehler.get(i, "")} for i in daten["archive"]]}
         if teile[0] == "archive":
             a = s.archive.get(int(teile[1]))
             if a is None:
@@ -754,11 +757,16 @@ def test_pflege_mehrfachauswahl(b, stand):
     assert stand.rufe("POST", "/archive/angaben")[0][3] == {"archive": [1, 2], "aenderung": {"ort": "Fach 7"}}
     b.da("#auswahlzahl", "2 Disketten")
     b.tippe("input[name=schlagworte_dazu]", "neu, alt")
-    stand.archive[1]["schlagworte"] = ["alt"]
+    stand.sammelfehler = {2: "Archiv ist schreibgeschützt"}
+    b.klick("#sammel-speichern")
+    b.da("#sammel-ergebnis", "1 Diskette geändert")
+    b.da("#sammel-ergebnis li", "Zweite Scheibe: Archiv ist schreibgeschützt")
+    assert b.js("document.querySelector('input[name=schlagworte_dazu]').value") == "neu, alt"
+    stand.sammelfehler = {}
     b.klick("#sammel-speichern")
     b.warte("document.querySelector('input[name=schlagworte_dazu]').value === ''")
-    patches = stand.rufe("PATCH", r"/archive/\d/angaben")
-    assert [p[3]["aenderung"]["schlagworte"] for p in patches] == [["alt", "neu"], ["neu", "alt"]]
+    assert stand.rufe("POST", "/archive/angaben")[-1][3] == {
+        "archive": [1, 2], "aenderung": {"schlagworte_dazu": ["neu", "alt"]}}
     b.foto("pflege_hell")
     b.klick("#sammel-probelauf")
     b.da(".auftrag", "Probelauf")
