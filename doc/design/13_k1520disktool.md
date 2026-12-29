@@ -2484,7 +2484,7 @@ Dateiangaben des Dateisystems (UDOS-Kopfsektor, CP/M-Attribute, Nutzerbereich)
 stehen bewusst **nicht** darin — die führen das `.txt` und die Beiblätter, und eine
 zweite Quelle für dieselbe Angabe wäre eine Quelle, die irgendwann abweicht.
 
-Seit Entwurf 54 (K1520 Sammlung) gibt es **eine Ausnahme je Diskette**: den Abschnitt
+Seit Entwurf 54 (DiskKatalog) gibt es **eine Ausnahme je Diskette**: den Abschnitt
 `disk:` mit Format, Dateisystem, Familie und Belegung.  Für Filter über eine Sammlung
 ist das Zerlegen des `.txt` die schlechtere Lösung.  Damit nichts auseinanderläuft,
 erzeugt `disk_angaben()` **einen** Datensatz, aus dem sowohl `disk:` als auch die

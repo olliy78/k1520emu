@@ -21,8 +21,8 @@ from pathlib import Path
 import yaml
 
 from app.disktool import archiv_meta, archive
-from app.sammlung.archivleser import lies_archiv
-from app.sammlung.modelle import (ANGABEN, COLLECTION_FELDER, ArchivDefekt,
+from app.diskkatalog.archivleser import lies_archiv
+from app.diskkatalog.modelle import (ANGABEN, COLLECTION_FELDER, ArchivDefekt,
                                   SammlungFehler)
 
 #: Hoechstlaengen in Zeichen; ``LISTE_MAX`` je Liste (Schlagworte, Rechner).
@@ -430,7 +430,7 @@ def angaben_aendern(pfad, aenderung: dict, *, kennung=None, erwartet_sha256=None
 def _oeffne(pfade: list, satz_format: str):
     """Die Diskette(n) oeffnen; ohne erkanntes Dateisystem roh (eine) oder ``None`` (Satz)."""
     from app.core_binding.k1520disk import DiskTool, K1520DiskError
-    from app.sammlung import katalog
+    from app.diskkatalog import katalog
 
     if satz_format is None:
         try:

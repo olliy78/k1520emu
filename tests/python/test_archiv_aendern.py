@@ -21,10 +21,10 @@ import yaml
 
 from app.disktool import archiv_aendern, archive
 from app.disktool.archiv_aendern import ArchivGeaendert, angaben_aendern, neu_auslesen
-from app.sammlung.archivleser import lies_archiv
-from app.sammlung.modelle import ArchivDefekt, KeinArchiv, SammlungFehler
+from app.diskkatalog.archivleser import lies_archiv
+from app.diskkatalog.modelle import ArchivDefekt, KeinArchiv, SammlungFehler
 from conftest import FIXTURE_DISKS, PROJECT_ROOT, requires_disk
-from sammlung_hilfe import baue_archiv
+from diskkatalog_hilfe import baue_archiv
 
 YAML = archive.INVENTAR_DATEI
 CPM = "cpa_cpa780_k5601_noclock.hfe"
