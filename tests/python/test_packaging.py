@@ -30,7 +30,7 @@ from conftest import PROJECT_ROOT, ausgelieferte_diskette, requires_core
 
 PACKAGING = PROJECT_ROOT / "packaging"
 SCRIPTS = ["install.sh", "uninstall.sh", "build_payload.sh", "launcher.sh",
-           "disktool_launcher.sh", "kermit_launcher.sh", "printer_launcher.sh", "lib/common.sh"]
+           "disktool_launcher.sh", "kermit_launcher.sh", "printer_launcher.sh", "diskkatalog_launcher.sh", "lib/common.sh"]
 # Frisch geschlankt sind es ~146 MB OHNE Disketten (§8 des Entwurfs).  Mit der Vorgabeauswahl
 # kamen die P8000-WEGA-Saetze dazu (~13 MB, seit 2026-10-11) und K1520 Kermit (~2,4 MB,
 # AP K9); gemessen 2026-10-20: 179 MB.  Die alte Schranke 160 war dadurch unbemerkt
@@ -105,6 +105,7 @@ def test_disktool_launcher_hat_den_platzhalter():
     ("disktool_launcher.sh", "app/disktool/main.py"),
     ("kermit_launcher.sh", "app/kermittool/main.py"),
     ("printer_launcher.sh", "app/printertool/main.py"),
+    ("diskkatalog_launcher.sh", "app/diskkatalog/main.py"),
 ])
 def test_starter_haben_ihre_platzhalter(starter, einstieg):
     """@ROOT@/@DATEN@ setzt der Installer ein — bleibt einer stehen, startet nichts.
@@ -1089,6 +1090,7 @@ def test_iss_baut_die_adresse_aus_den_pins():
     ("disktool_launcher.cmd", r"app\disktool\main.py"),
     ("kermit_launcher.cmd", r"app\kermittool\main.py"),
     ("printer_launcher.cmd", r"app\printertool\main.py"),
+    ("diskkatalog_launcher.cmd", r"app\diskkatalog\main.py"),
 ])
 def test_windows_starter_haben_ihre_platzhalter(starter, einstieg):
     """Wie bei den .sh-Startern: beide Platzhalter, sonst startet nichts."""
@@ -1489,6 +1491,14 @@ def test_payload_enthaelt_alles_zum_starten(payload):
         "payload/app/disktool/ui/main_window.py",
         "payload/app/core_binding/k1520disk.py",
         "disktool_launcher.sh", "k1520disktool.desktop.in",
+        # DiskKatalog (Entwurf 54): Webdateien, Schema, Handbuch, Rauchtest, Starter, Symbol.
+        "diskkatalog_launcher.sh", "diskkatalog.desktop.in",
+        "payload/app/diskkatalog/main.py", "payload/app/diskkatalog/schema.sql",
+        "payload/app/diskkatalog/web/index.html", "payload/app/diskkatalog/web/js/main.js",
+        "payload/app/diskkatalog/web/css/stil.css", "payload/app/diskkatalog/web/symbol.svg",
+        "payload/app/diskkatalog/http/openapi.yaml", "payload/app/diskkatalog/ui/fenster.py",
+        "payload/app/diskkatalog/help/handbuch.md", "payload/app/diskkatalog/austausch/schema.json",
+        "payload/share/tools/diskkatalog_probe.py", "payload/share/icons/diskkatalog.ico",
         # K1520 Kermit (Entwurf 36, AP K9): Bibliothek, Kommandozeile, Oberflaeche
         # samt Handbuch, Starter, Eintrag.  Ohne die Bibliothek starte die Oberflaeche
         # beim Anwender mit „libk1520kermit.so nicht gefunden"; ohne `-cli` stuende unter
@@ -1652,6 +1662,9 @@ def test_installation_laeuft_durch_und_startet(tmp_path):
     assert os.access(ziel / "bin" / "k1520printer", os.X_OK)
     assert (heim / ".local" / "share" / "applications" / "k1520printer.desktop").is_file()
     assert (heim / ".local" / "bin" / "k1520printer").is_symlink()
+    assert os.access(ziel / "bin" / "diskkatalog", os.X_OK)
+    assert (heim / ".local" / "share" / "applications" / "diskkatalog.desktop").is_file()
+    assert "DiskKatalog: Dienst und Suchindex laufen" in inst.stdout
     assert "Printer" in inst.stdout, "Rauchtest hat das Druckerfenster nicht gebaut"
     assert os.access(ziel / "bin" / "k1520kermit", os.X_OK)
     assert os.access(ziel / "bin" / "k1520kermit-cli", os.X_OK)
@@ -1741,7 +1754,7 @@ def test_installation_laeuft_durch_und_startet(tmp_path):
                             capture_output=True, text=True, env=umgebung, timeout=300)
     assert deinst.returncode == 0, deinst.stderr
     assert not ziel.exists(), "Deinstallieren fand die Installation nicht"
-    for rest in ("k1520kermit", "k1520kermit-cli", "k1520printer"):
+    for rest in ("k1520kermit", "k1520kermit-cli", "k1520printer", "diskkatalog"):
         assert not os.path.lexists(heim / ".local" / "bin" / rest), \
             f"Deinstallieren liess den Verweis {rest} liegen"
     assert not (heim / ".local" / "share" / "applications" / "k1520kermit.desktop").exists()
@@ -1833,8 +1846,115 @@ def test_deinstallieren_raeumt_nach_inhalt_nicht_nach_namensliste():
     un = (PACKAGING / "uninstall.sh").read_text(encoding="utf-8")
     assert "entferne_menue_eintraege" in un and "entferne_installation" in un
     inst = (PACKAGING / "install.sh").read_text(encoding="utf-8")
-    assert 'WERKZEUGE="k1520disktool k1520kermit k1520printer"' in inst
+    assert 'WERKZEUGE="k1520disktool k1520kermit k1520printer diskkatalog"' in inst
     assert 'exec sh "$SELF_DIR/uninstall.sh"' in inst, "--uninstall ruft uninstall.sh nicht mehr"
+
+
+# ─── DiskKatalog im Paket (Entwurf 54, AP A12) ──────────────────────────────
+
+def test_diskkatalog_ist_in_allen_paketwegen():
+    """Starter, Eintrag, Symbol, Aufraeumen, Rauchtests - in jedem Weg."""
+    bp = (PACKAGING / "build_payload.sh").read_text(encoding="utf-8")
+    for teil in ("diskkatalog_launcher.sh", "diskkatalog_launcher.cmd", "diskkatalog.desktop.in",
+                 "diskkatalog_probe.py", "diskkatalog.ico", "web/index.html", "schema.sql"):
+        assert teil in bp, teil
+    inst = (PACKAGING / "install.sh").read_text(encoding="utf-8")
+    assert 'ersetze_platzhalter "$SELF_DIR/diskkatalog_launcher.sh"' in inst
+    assert '> "$PREFIX/bin/diskkatalog"' in inst and "diskkatalog.desktop.in" in inst
+    assert 'diskkatalog_probe.py" "$PREFIX" --fenster' in inst
+    desk = (PACKAGING / "diskkatalog.desktop.in").read_text(encoding="utf-8")
+    assert desk.startswith("[Desktop Entry]")
+    for feld in ("Name=DiskKatalog\n", 'Exec="@ROOT@/bin/diskkatalog"\n', "Icon=diskkatalog\n",
+                 "Terminal=false\n"):
+        assert feld in desk, feld
+    common = (PACKAGING / "lib" / "common.sh").read_text(encoding="utf-8")
+    assert "diskkatalog.svg" in common, "das eigene Symbol bliebe beim Deinstallieren liegen"
+    iss = (PACKAGING / "k1520emu.iss").read_text(encoding="utf-8")
+    assert 'diskkatalog_launcher.cmd"; Flags: dontcopy' in iss
+    assert r"{app}\bin\diskkatalog.cmd" in iss
+    assert r"{app}\app\diskkatalog\main.py" in iss and 'Name: "{group}\\DiskKatalog"' in iss
+    assert "diskkatalog_probe.py" in iss
+    rel = (PROJECT_ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
+    assert rel.count("diskkatalog_probe.py\" ") >= 2, "beide Release-Jobs muessen den Dienst starten"
+
+
+def test_diskkatalog_cmd_zeigt_die_ausgabe_der_unterbefehle():
+    """Das Fenster ohne Konsole (pythonw), dienst/index/suche mit python.exe."""
+    text = (PACKAGING / "diskkatalog_launcher.cmd").read_text(encoding="utf-8")
+    fenster, konsole = text.split("\n:konsole\n")
+    assert 'if not "%~1"=="" goto konsole' in fenster and "pythonw.exe" in fenster
+    assert r"\venv\Scripts\python.exe" in konsole and "%*" in konsole
+    assert "pythonw" not in konsole
+
+
+@nur_unix_installer
+def test_diskkatalog_starter_reicht_argumente_durch(tmp_path):
+    """Mit Argumenten bleibt das Verzeichnis des Aufrufers (``index ./ordner``)."""
+    wurzel = tmp_path / "K1520emu"
+    (wurzel / "venv" / "bin").mkdir(parents=True)
+    ersatz = wurzel / "venv" / "bin" / "python3"
+    ersatz.write_text('#!/bin/sh\n[ "$1" = -c ] && { echo "$ERSATZ_DATEN"; exit 0; }\n'
+                      'echo "cwd=$PWD"; printf "arg=%s\\n" "$@"\n')
+    ersatz.chmod(0o755)
+    starter = tmp_path / "diskkatalog"
+    starter.write_text((PACKAGING / "diskkatalog_launcher.sh").read_text(encoding="utf-8")
+                       .replace("@ROOT@", str(wurzel)).replace("@DATEN@", ""), encoding="utf-8")
+    hier, daten = tmp_path / "hier", tmp_path / "daten"
+    hier.mkdir()
+    umgebung = dict(os.environ, ERSATZ_DATEN=str(daten))
+    mit = _sh("sh", str(starter), "index", "ein ordner", cwd=hier, env=umgebung)
+    assert mit.returncode == 0, mit.stderr
+    assert f"cwd={hier}\n" in mit.stdout and "arg=index\narg=ein ordner\n" in mit.stdout
+    ohne = _sh("sh", str(starter), cwd=hier, env=umgebung)
+    assert f"cwd={daten}\n" in ohne.stdout, "das Fenster startet im Datenordner"
+
+
+def test_diskkatalog_rauchtest_startet_den_dienst_aus_dem_quellbaum(tmp_path):
+    """Dasselbe Skript, das install.sh, das Setup und release.yml fahren - ohne Spur im HOME."""
+    heim = tmp_path / "heim"
+    heim.mkdir()
+    umgebung = dict(os.environ, HOME=str(heim), APPDATA=str(heim), USERPROFILE=str(heim),
+                    XDG_CONFIG_HOME=str(heim / "c"), XDG_DATA_HOME=str(heim / "d"))
+    out = _sh(sys.executable, str(PACKAGING / "diskkatalog_probe.py"), str(PROJECT_ROOT),
+              env=umgebung, cwd=tmp_path)
+    assert out.returncode == 0, out.stdout + out.stderr
+    assert "laufen" in out.stdout
+    assert not list(heim.iterdir()), "der Rauchtest hat in die Benutzerumgebung geschrieben"
+
+
+@nur_unix_installer
+@pytest.mark.parametrize("weg", [("--uninstall",), ("--uninstall", "-y")])
+def test_deinstallieren_laesst_die_daten_des_diskkatalogs(tmp_path, weg):
+    """Konfiguration, Datenbank und Archive ueberleben; Starter, Eintrag und Symbol gehen."""
+    heim = tmp_path / "heim"
+    wurzel = _fake_installation(tmp_path / "K1520emu")
+    benutzer = [heim / ".config" / "k1520emu" / "diskkatalog.yaml",
+                heim / "Dokumente" / "K1520emu" / "diskkatalog" / "diskkatalog.sqlite",
+                heim / "Dokumente" / "K1520emu" / "archive" / "diskette.zip",
+                heim / "Sammlung" / "alt.zip"]
+    for datei in benutzer:
+        datei.parent.mkdir(parents=True, exist_ok=True)
+        datei.write_text("Benutzerdaten")
+    (heim / ".config" / "user-dirs.dirs").write_text('XDG_DOCUMENTS_DIR="$HOME/Dokumente"\n')
+    anwendungen = heim / ".local" / "share" / "applications"
+    symbole = heim / ".local" / "share" / "icons" / "hicolor" / "scalable" / "apps"
+    verweise = heim / ".local" / "bin"
+    for ordner in (anwendungen, symbole, verweise):
+        ordner.mkdir(parents=True)
+    (wurzel / "bin" / "diskkatalog").write_text("#!/bin/sh\n")
+    (verweise / "diskkatalog").symlink_to(wurzel / "bin" / "diskkatalog")
+    (anwendungen / "diskkatalog.desktop").write_text(
+        f'[Desktop Entry]\nExec="{wurzel}/bin/diskkatalog"\n')
+    (symbole / "diskkatalog.svg").write_text("<svg/>")
+
+    out = _install_sh(wurzel, heim, *weg)
+    assert out.returncode == 0, out.stdout + out.stderr
+    assert not wurzel.exists()
+    for datei in benutzer:
+        assert datei.read_text(encoding="utf-8") == "Benutzerdaten", datei
+    assert not (anwendungen / "diskkatalog.desktop").exists()
+    assert not (symbole / "diskkatalog.svg").exists()
+    assert not (verweise / "diskkatalog").is_symlink()
 
 
 # ─── K1520 Kermit im Paket (Entwurf 36, AP K9) ───────────────────────────────
@@ -1858,7 +1978,7 @@ def test_kermit_ist_in_allen_paketwegen():
     assert "libk1520kermit.so" in common and "k1520kermit.dll" in common
 
     inst = (PACKAGING / "install.sh").read_text(encoding="utf-8")
-    assert 'WERKZEUGE="k1520disktool k1520kermit k1520printer"' in inst
+    assert 'WERKZEUGE="k1520disktool k1520kermit k1520printer diskkatalog"' in inst
     assert 'KONSOLENWERKZEUGE="k1520dbg k1520disktool-cli k1520kermit-cli"' in inst
     assert 'ersetze_platzhalter "$SELF_DIR/kermit_launcher.sh"' in inst
     assert '> "$PREFIX/bin/k1520kermit"' in inst

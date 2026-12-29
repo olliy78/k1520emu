@@ -547,9 +547,10 @@ def test_menge_jede_suchform_unter_einer_sekunde(tmp_path):
     }
     zeiten = {}
     for name, ruf in faelle.items():
-        t0 = time.perf_counter()
+        # Rechenzeit statt Wanduhr: nebenher laufende Tests sollen das Ergebnis nicht bestimmen.
+        t0 = time.process_time()
         erg = ruf()
-        zeiten[name] = time.perf_counter() - t0
+        zeiten[name] = time.process_time() - t0
         assert erg, name
     for name, dauer in zeiten.items():
         print(f"{name:20} {dauer * 1000:7.1f} ms")

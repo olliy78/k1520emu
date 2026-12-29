@@ -232,7 +232,7 @@ nur über `textContent`, Herunterladen als Anhang mit `nosniff`, dazu eine stren
 - Hell/dunkel nach System, bedienbar mit der Tastatur.
 
 **Launcher:** Archiv- und Eingangsordner wählen, Dienst starten und beenden, *Im Browser öffnen*, Stand des Index,
-Meldungen, native Dateidialoge, Export, Einstellungen (Port, Abgleich, Volltext), wahlweise Symbol im Infobereich.  Eine
+Meldungen, native Dateidialoge, Einstellungen (Port, Abgleich, Volltext, Laufwerk).  Export und Archivieren stehen nur im Browser.  Eine
 zweite Instanz auf derselben Datenbank öffnet nur den Browser der ersten.  Aufruf auch aus *Werkzeuge* der anderen Programme.
 
 ## 9. Export und spätere Webanwendung

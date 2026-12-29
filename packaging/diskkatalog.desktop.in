@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=DiskKatalog
+GenericName=Diskettenarchiv
+Comment=Diskettenarchive des k1520DiskTool verzeichnen und durchsuchen
+Comment[en]=Index and search floppy disk archives made with k1520DiskTool
+Exec="@ROOT@/bin/diskkatalog"
+Icon=diskkatalog
+Terminal=false
+Categories=Utility;Archiving;
+Keywords=K1520;robotron;Diskette;Archiv;Suche;Index;
+StartupNotify=true
+StartupWMClass=main.py

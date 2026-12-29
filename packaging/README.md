@@ -137,6 +137,8 @@ Laufzeit (`dlopen`, keine Bauabhängigkeit); fehlt sie oder gibt es kein Ausgabe
 | `mc80emu.desktop.in` | Startmenü-Eintrag „MC80 Emulator" (gleiches Symbol) |
 | `k1520disktool.desktop.in`, `k1520kermit.desktop.in` | Startmenü-Einträge „k1520DiskTool" / „K1520 Kermit" (gleiches Symbol) |
 | `disktool_launcher.sh`, `kermit_launcher.sh`, `printer_launcher.sh` | Starter-Vorlagen der Nicht-Emulator-Programme (je EIGENE Vorlage; `k1520printer` hat keine Kommandozeile; die Kommandozeilen liegen als `bin/k1520disktool-cli` bzw. `bin/k1520kermit-cli` daneben, denn `bin/k1520kermit` ist der Starter der Oberfläche) |
+| `diskkatalog_launcher.sh`, `diskkatalog_launcher.cmd`, `diskkatalog.desktop.in`, `diskkatalog.ico` | DiskKatalog (Entwurf 54): Starter (ohne Argumente das Fenster, sonst `dienst`/`index`/`suche`; unter Windows dann mit `python.exe`), Startmenü-Eintrag, eigenes Symbol (aus `app/diskkatalog/web/symbol.svg`, Auffrischen mit `tools/svg_to_ico.py`) |
+| `diskkatalog_probe.py` | Rauchtest von DiskKatalog: Dienst auf freiem Port starten, anmelden, Status und Startseite holen, FTS5/trigram prüfen; liegt als `share/tools/` in der Installation und wird von `install.sh`, dem Setup und beiden Release-Jobs gefahren |
 | `icon.svg` | Symbol |
 | `paket_readme.md` | wird als `README.md` **ins Paket** gelegt (Anwendertext) |
 

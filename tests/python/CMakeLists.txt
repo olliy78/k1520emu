@@ -79,6 +79,10 @@ if (K1520_PYTEST_PYTHON AND _k1520_pydeps EQUAL 0)
         if (_mod MATCHES "^(k1520printer|drucker)")
             set_tests_properties(py_${_mod} PROPERTIES LABELS "python;fast;fach_drucker")
         endif()
+        # DiskKatalog samt dem Schreiben in Archive (tools/test_auswahl.py: app/diskkatalog/**).
+        if (_mod MATCHES "^(diskkatalog|archiv_schreiben|archiv_aendern)")
+            set_tests_properties(py_${_mod} PROPERTIES LABELS "python;fast;fach_diskkatalog")
+        endif()
     endforeach()
 
     list(LENGTH _py_modules _py_n)

@@ -81,6 +81,9 @@ Z80-Programme.
   als Client und als Server, auch mit Anmeldung —
   **[Handbuch](app/kermittool/help/handbuch.md)** (mit der Einrichtung unter WEGA) ·
   [Kommandozeile](tools/k1520kermit.md)
+- **DiskKatalog** — verzeichnet die Diskettenarchive (`.zip`) des DiskTools, macht Hunderte Disketten nach
+  Dateinamen, Text und Beschriftung durchsuchbar und archiviert neue; Bedienung im Browser, nur auf diesem Rechner —
+  **[Handbuch](app/diskkatalog/help/handbuch.md)**
 - **Debugger `k1520dbg`** —
   **[Handbuch des Debuggers](doc/handbuch_k1520dbg.md)** ·
   [Kommandoreferenz](tools/k1520dbg.md) ·

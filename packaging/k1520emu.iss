@@ -241,6 +241,7 @@ Source: "{#Paket}\launcher.cmd";           Flags: dontcopy
 Source: "{#Paket}\disktool_launcher.cmd";  Flags: dontcopy
 Source: "{#Paket}\kermit_launcher.cmd";    Flags: dontcopy
 Source: "{#Paket}\printer_launcher.cmd";   Flags: dontcopy
+Source: "{#Paket}\diskkatalog_launcher.cmd"; Flags: dontcopy
 ; Die Eingabeaufforderung fuer die Konsolenwerkzeuge (Debugger,
 ; k1520disktool-cli).  Wie die uebrigen Starter eine VORLAGE — der
 ; Installationsordner wird beim Einrichten eingetragen.
@@ -290,6 +291,9 @@ Name: "{group}\K1520 Kermit"; Filename: "{app}\venv\Scripts\pythonw.exe"; \
 Name: "{group}\K1520 Printer"; Filename: "{app}\venv\Scripts\pythonw.exe"; \
   Parameters: """{app}\app\printertool\main.py"""; WorkingDir: "{app}"; Comment: "Nadeldrucker SD 1157 und K6316 nachbilden"; \
   IconFilename: "{app}\share\icons\a5120emu.ico"
+Name: "{group}\DiskKatalog"; Filename: "{app}\venv\Scripts\pythonw.exe"; \
+  Parameters: """{app}\app\diskkatalog\main.py"""; WorkingDir: "{app}"; Comment: "Diskettenarchive verzeichnen und durchsuchen"; \
+  IconFilename: "{app}\share\icons\diskkatalog.ico"
 ; Die Werkzeug-Eingabeaufforderung — NICHT der Debugger.  Der Unterschied ist
 ; der Grund, warum dieser Eintrag den Zuschnitt aus §10a.2 nicht bricht: ein
 ; Symbol auf k1520dbg.exe selbst oeffnete ein Fenster, das mangels Diskette
@@ -1032,6 +1036,7 @@ begin
   ExtractTemporaryFile('disktool_launcher.cmd');
   ExtractTemporaryFile('kermit_launcher.cmd');
   ExtractTemporaryFile('printer_launcher.cmd');
+  ExtractTemporaryFile('diskkatalog_launcher.cmd');
   CreateDir(ExpandConstant('{app}\bin'));
   VorlageSchreiben(ExpandConstant('{tmp}\launcher.cmd'),
                    ExpandConstant('{app}\bin\a5120emu.cmd'));
@@ -1059,6 +1064,9 @@ begin
   { K1520 Printer: eigene Vorlage, nutzt k1520core.dll (keine Kommandozeile). }
   VorlageSchreiben(ExpandConstant('{tmp}\printer_launcher.cmd'),
                    ExpandConstant('{app}\bin\k1520printer.cmd'));
+  { DiskKatalog: ohne Argumente das Fenster, mit Argumenten die Kommandozeile. }
+  VorlageSchreiben(ExpandConstant('{tmp}\diskkatalog_launcher.cmd'),
+                   ExpandConstant('{app}\bin\diskkatalog.cmd'));
 
   { Der Debugger bekommt KEIN Symbol und keinen Doppelklick-Starter: er ist
     kein Programm, das man oeffnet und wieder schliesst, sondern eines, das
@@ -1170,6 +1178,11 @@ begin
   Result := Laufe(ExpandConstant('{app}\venv\Scripts\python.exe'),
                   '"' + Datei + '"', ExpandConstant('{app}'));
   DeleteFile(Datei);
+  { DiskKatalog: Dienst starten, Anmeldung und Startseite holen, beenden. }
+  if Result = 0 then
+    Result := Laufe(ExpandConstant('{app}\venv\Scripts\python.exe'),
+                    '"' + ExpandConstant('{app}\share\tools\diskkatalog_probe.py') + '" "' +
+                    ExpandConstant('{app}') + '" --fenster', ExpandConstant('{app}'));
 end;
 
 procedure Aufraeumen;

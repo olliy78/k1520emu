@@ -154,6 +154,10 @@ jobs:
             || { echo "FEHLER: k1520kermit-cli startet nicht"; cat "$RUNNER_TEMP/kermit_help.txt"; exit 1; }
           head -1 "$RUNNER_TEMP/kermit_help.txt"
 
+          echo "── DiskKatalog: Dienst starten, Status und Startseite holen, beenden ──"
+          python3 -c 'import yaml' 2>/dev/null || python3 -m pip install --quiet pyyaml
+          python3 "$root/share/tools/diskkatalog_probe.py" "$root"
+
           echo "── kein Pfad des Baurechners in der Bibliothek ──"
           # Der Debugger steht mit auf der Liste: er linkt den Kern STATISCH und
           # erbt K1520_FORMATS_DEFAULT ueber k1520_floppy2 — traegt also
@@ -190,6 +194,8 @@ jobs:
                        bin/libk1520kermit.so bin/k1520kermit-cli \
                        share/doc/k1520kermit.md \
                        app/kermittool/main.py app/kermittool/help/handbuch.md \
+                       app/diskkatalog/main.py app/diskkatalog/help/handbuch.md \
+                       share/tools/diskkatalog_probe.py \
                        share/doc/handbuch_k1520dbg.md \
                        share/tools/z80_disasm2.py \
                        share/doc/lizenzen/isocline-LICENSE.txt \
@@ -357,6 +363,11 @@ jobs:
           if ($LASTEXITCODE -ne 0) { $khilfe | Write-Host; throw 'k1520kermit-cli.exe startet nicht' }
           Write-Host "     $($khilfe | Select-Object -First 1)"
 
+          Write-Host '── DiskKatalog: Dienst starten, Status und Startseite holen, beenden ──'
+          & python -m pip install --quiet pyyaml
+          & python "$root\share\tools\diskkatalog_probe.py" $root
+          if ($LASTEXITCODE -ne 0) { throw 'DiskKatalog startet nicht' }
+
           Write-Host '── keine fremde C-Laufzeit ──'
           foreach ($dll in @('k1520core.dll', 'k1520kermit.dll')) {
             $abh = (& dumpbin /dependents "$root\bin\$dll") |
@@ -420,6 +431,8 @@ jobs:
                                'bin\k1520kermit.dll', 'bin\k1520kermit-cli.exe',
                                'share\doc\k1520kermit.md',
                                'app\kermittool\main.py', 'app\kermittool\help\handbuch.md',
+                               'app\diskkatalog\main.py', 'app\diskkatalog\help\handbuch.md',
+                               'share\tools\diskkatalog_probe.py',
                                'share\doc\handbuch_k1520dbg.md',
                                'share\tools\z80_disasm2.py',
                                'share\doc\lizenzen\isocline-LICENSE.txt',

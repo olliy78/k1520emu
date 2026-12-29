@@ -349,7 +349,7 @@ frage_jn() {
 # zweite Installation an anderem Ort bleibt unangetastet.  Gibt die Zahl der
 # entfernten Dateien aus.
 entferne_menue_eintraege() {
-    _w=$1; _n=0; _a5120=no
+    _w=$1; _n=0; _a5120=no; _katalog=no
     [ -n "$_w" ] && [ "$_w" != / ] || { echo 0; return 0; }
     if [ -d "$BINDIR" ]; then
         for _l in "$BINDIR"/*; do
@@ -364,6 +364,7 @@ entferne_menue_eintraege() {
             [ -f "$_d" ] || continue
             if grep '^Exec=' "$_d" 2>/dev/null | grep -qF "$_w/"; then
                 [ "$(basename "$_d")" = a5120emu.desktop ] && _a5120=yes
+                [ "$(basename "$_d")" = diskkatalog.desktop ] && _katalog=yes
                 rm -f "$_d"; _n=$((_n + 1))
             fi
         done
@@ -371,6 +372,7 @@ entferne_menue_eintraege() {
     # Das gemeinsame Symbol aller Eintraege (Icon=a5120emu) — erst weg, wenn der
     # Eintrag, der es mitbrachte, weg ist.
     if [ "$_a5120" = yes ]; then rm -f "$ICONDIR/a5120emu.svg"; fi
+    if [ "$_katalog" = yes ]; then rm -f "$ICONDIR/diskkatalog.svg"; fi
     if have update-desktop-database && [ -d "$APPDIR" ]; then
         update-desktop-database "$APPDIR" >/dev/null 2>&1 || true
     fi

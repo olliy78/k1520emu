@@ -55,7 +55,7 @@ MASCHINEN="a5120emu k8915emu prg710emu pc1715emu p8000emu mc80emu"
 # `k1520kermit` (AP K9, Entwurf 36) tauscht Dateien mit der WEGA (P8000) aus.
 # `k1520printer` (WP7, Entwurf 49) ist der Drucker-Emulator: ein Programm auf dem Kern, ohne eigene
 # Bibliothek und ohne Kommandozeile.
-WERKZEUGE="k1520disktool k1520kermit k1520printer"
+WERKZEUGE="k1520disktool k1520kermit k1520printer diskkatalog"
 
 # Werkzeuge OHNE Oberflaeche: sie bekommen einen Verweis in ~/.local/bin, aber
 # keinen Startmenue-Eintrag und kein Symbol.  `k1520dbg` ist der Debugger — ein
@@ -520,6 +520,10 @@ chmod +x "$PREFIX/bin/k1520kermit"
 ersetze_platzhalter "$SELF_DIR/printer_launcher.sh" "$PREFIX" "$DATEN" > "$PREFIX/bin/k1520printer"
 chmod +x "$PREFIX/bin/k1520printer"
 
+# DiskKatalog (Entwurf 54): ohne Argumente das Fenster, sonst die Kommandozeile.
+ersetze_platzhalter "$SELF_DIR/diskkatalog_launcher.sh" "$PREFIX" "$DATEN" > "$PREFIX/bin/diskkatalog"
+chmod +x "$PREFIX/bin/diskkatalog"
+
 # ── Startmenue-Eintraege und Starter in ~/.local/bin ─────────────────────────
 #
 # Wird ERST NACH dem bestandenen Rauchtest gerufen (siehe unten): ein Eintrag fuer
@@ -569,6 +573,11 @@ lege_menue_eintraege_an() {
     ersetze_platzhalter "$SELF_DIR/k1520printer.desktop.in" "$PREFIX" \
         > "$APPDIR/k1520printer.desktop"
 
+    ln -sf "$PREFIX/bin/diskkatalog" "$BINDIR/diskkatalog"
+    cp "$PREFIX/app/diskkatalog/web/symbol.svg" "$ICONDIR/diskkatalog.svg" 2>/dev/null || true
+    ersetze_platzhalter "$SELF_DIR/diskkatalog.desktop.in" "$PREFIX" \
+        > "$APPDIR/diskkatalog.desktop"
+
     # Die Konsolenwerkzeuge: nur ein Verweis, kein Eintrag im Startmenue.  Ein
     # Debugger, der per Doppelklick startet, oeffnete ein Fenster, das mangels
     # Diskette sofort wieder zuginge (§10a.2 des Entwurfs).
@@ -579,7 +588,7 @@ lege_menue_eintraege_an() {
     if have update-desktop-database; then
         update-desktop-database "$APPDIR" >/dev/null 2>&1 || true
     fi
-    ok "Startmenue-Eintraege und $BINDIR/{a5120emu,k8915emu,prg710emu,pc1715emu,p8000emu,mc80emu,k1520disktool,k1520kermit,k1520printer}"
+    ok "Startmenue-Eintraege und $BINDIR/{a5120emu,k8915emu,prg710emu,pc1715emu,p8000emu,mc80emu,k1520disktool,k1520kermit,k1520printer,diskkatalog}"
     case ":$PATH:" in
         *":$BINDIR:"*) ;;
         *) warn "$BINDIR liegt nicht im PATH — der Emulator startet trotzdem ueber das Startmenue" ;;
@@ -683,6 +692,10 @@ from app.printertool.fenster import PrinterWindow
 PrinterWindow(konfig_daten={}, konfig_pfad=os.path.join(tempfile.mkdtemp(), "p.yaml"), autostart=False).close()
 print("     Oberflaeche: baut auf (A5120, K8915, PRG710, PC1715, P8000, MC80, Printer)")
 PYEOF
+# DiskKatalog: Dienst auf einem freien Port starten, Anmeldung und Startseite holen,
+# beenden (eigene Wegwerf-Konfiguration und -Datenbank, FTS5/trigram eingeschlossen).
+QT_QPA_PLATFORM=offscreen "$PREFIX/venv/bin/python3" "$PREFIX/share/tools/diskkatalog_probe.py" "$PREFIX" --fenster \
+    || die "Rauchtest fehlgeschlagen — DiskKatalog startet nicht"
 # Der Kern legt beim Erzeugen einer Maschine ein Protokoll unter `logs/` im
 # ARBEITSVERZEICHNIS an (k1520_api.cpp) — das ist hier die frische Installation.
 # Eine frische Installation soll aber nur enthalten, was hineingehoert.
@@ -720,6 +733,8 @@ printf "     Diskettenwerkzeug: %s  (Kommandozeile: %s)\n" \
     "$PREFIX/bin/k1520disktool" "$PREFIX/bin/k1520disktool-cli"
 printf "     Kermit (WEGA/P8000): %s  (Kommandozeile: %s)\n" \
     "$PREFIX/bin/k1520kermit" "$PREFIX/bin/k1520kermit-cli"
+printf "     Diskettenarchive suchen: %s  (ohne Fenster: dienst, index, suche)\n" \
+    "$PREFIX/bin/diskkatalog"
 if [ "$SHORTCUTS" = yes ]; then
     printf "     oder einfach: a5120emu / k8915emu / prg710emu / pc1715emu / p8000emu / mc80emu   (bzw. ueber das Startmenue)\n"
 fi

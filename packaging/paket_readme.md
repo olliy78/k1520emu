@@ -151,6 +151,18 @@ speichern oder drucken. Startmenü-Eintrag „K1520 Printer" oder `k1520printer`
 EPROM-Sätze stehen im Katalog `share/k1520emu/drucker_roms.yaml` und werden im Programm
 je Typ gewählt; Bedienung im Handbuch des Programms (F1).
 
+Ein fünftes Programm ist **DiskKatalog**: es verzeichnet die Diskettenarchive (`.zip`) des
+k1520DiskTool, macht sie durchsuchbar und wird im Browser bedient (nur von diesem Rechner aus).
+Startmenü-Eintrag „DiskKatalog" oder:
+
+```sh
+diskkatalog                   # Fenster, von dort in den Browser
+diskkatalog suche WORT        # Kommandozeile (auch dienst, index)
+```
+
+Bedienung im Handbuch des Programms (Schaltfläche *Handbuch*).  Ihre Archive und die Datenbank
+entfernt die Deinstallation nicht.
+
 ### Echte Disketten am Greaseweazle
 
 Beide Programme können statt einer Datei ein **echtes Laufwerk** benutzen, wenn ein
@@ -165,7 +177,7 @@ Schreibversuch die Diskette sichern.
 
 ### Der Debugger `k1520dbg`
 
-Das dritte Programm im Paket, und das einzige ohne Oberfläche: es untersucht fremde
+Außerdem im Paket, und als einziges ohne Oberfläche: es untersucht fremde
 Programme Schritt für Schritt — Haltepunkte, Register, Speicher, Rückwärtslaufen,
 Disassemblat mit dem eigenen Quelltext daneben.
 
