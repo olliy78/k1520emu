@@ -252,7 +252,7 @@ Der MUTOS-Boot mit Schatten (`schattenboot.py`) wurde mit dem neuen Netzmodell n
 
 ### 8.6 Ergebnisse N6 (2026-12-24)
 
-**Die Platine vom Vormittag des 2026-12-24 bestand N6 nicht** (Befund 1).  Nach der Reparatur ist das Ziel "Einzelzyklen und ein Bootabschnitt ohne Verletzung" für Speicher, E/A und Mapper erreicht; von den Befunden der IDE sind 3 und 5 behoben, 4 bleibt mit höchstens 0,2 ns.
+**Die Platine vom Vormittag des 2026-12-24 bestand N6 nicht** (Befund 1).  Nach der Reparatur ist das Ziel "Einzelzyklen und ein Bootabschnitt ohne Verletzung" für Speicher, E/A und Mapper erreicht; von den Befunden der IDE sind 3 und 5 behoben, 4 blieb mit höchstens 0,2 ns und ist seit der Platine vom 2026-12-28 weg.
 
 **Bedienung:** `--em-schatten=lang|kurz|ecken|zufall[,saat=N][,neu=N][,ab=N][,fenster=W/P][,osz][,gleichlauf=NS][,mhz=4|7|8[,taktfrei]]` (`boot_trace`, `k1520dbg`); dieselbe Syntax in `EM_NETZ_ZEIT` für die Tests.
 `fenster=W/P`: von je P Zyklen laufen W mit Zeiten.  Buszyklen in `adapter_zeit.cpp`, Tests in `test_em_netz_zeitlauf.cpp`.
@@ -264,7 +264,7 @@ Der MUTOS-Boot mit Schatten (`schattenboot.py`) wurde mit dem neuen Netzmodell n
 | 1 | SN0..SN3, SN6 gehen ohne Latch vom U8001 in U501 und bestimmten MA12..MA19 | SN gilt nur bis 20 ns nach der steigenden Flanke von **T2** (Nr. 7; Handbuch S. 80, 95, am Scan geprüft); `/DS` beim Schreiben fällt später | **Schaltungsfehler, behoben** |
 | 2 | Tabellenfenster: `/NE245M`, `/NE245P` und `/NWEMAP`, `/NWEPRO` enden mit derselben Flanke von `/DS` | Daten vor dem Schreibende bis -7,0 ns | **behoben** (`mapctl.pld`) |
 | 3 | IDE schreiben: `/NG1` endet eine GAL-Laufzeit nach `/IOWR`, die Daten verschwinden vor ATA t4 = 30 ns | bis -28,7 ns, nach der Reparatur von 5 bis -26,9 ns | **behoben** (`gide.pld`, 8.8) |
-| 4 | U603, Haltezeit 5 ns beim oberen Byte | bis -3,2 ns; seit dem längeren `/IORD` bis -0,2 ns, nur noch in den Ecken (10 von 200) | nur, wenn die Ausgänge **eines** GAL unabhängig streuen |
+| 4 | U603, Haltezeit 5 ns beim oberen Byte | bis -3,2 ns; seit dem längeren `/IORD` bis -0,2 ns, nur noch in den Ecken (10 von 200); mit den Leitungen der Platine vom 2026-12-28 (X11) keine Verletzung mehr | nur, wenn die Ausgänge **eines** GAL unabhängig streuen |
 | 5 | `SAB1` schaltet die IDE-Schreibdaten vor dem Ende von `/IOWR` um (ATA t3) | bis -57,5 ns | **behoben** (`gide.pld`) |
 | 6 | U880 schreibt in den Speicher: `/NOEDH`, `/NOEDL` enden mit derselben Flanke wie `/NWEM` | Daten vor dem Schreibende bis -21,5 ns (`zufall,saat=5`) | **behoben** (`ramctl.pld`) |
 

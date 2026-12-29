@@ -715,7 +715,7 @@ TEST_P(EmNetzZeitlauf, SegmentLatchNieZuFaelltAuf) {
 
 /**
  * @test EmNetzZeitlauf/BefundIdeStecker
- * @brief ATA t4 = 30 ns nach /IOWR wird eingehalten (bis 2026-12-24 schaltete /NG1 eine GAL-Laufzeit nach /IOWR ab); es bleibt U603 Haltezeit (Ecken: /NIORD vor dem Pin LH desselben GAL gezogen, ohne Gleichlauf im Chip).
+ * @brief ATA t4 = 30 ns nach /IOWR wird eingehalten (bis 2026-12-24 schaltete /NG1 eine GAL-Laufzeit nach /IOWR ab); auch die Haltezeit von U603 (bis 2026-12-28 in den Ecken -0,2 ns) haelt mit den Leitungslaengen der Platine mit X11.
  */
 TEST_P(EmNetzZeitlauf, BefundIdeStecker) {
     for (const char* art : {"kurz", "ecken,saat=1"}) {
@@ -737,10 +737,7 @@ TEST_P(EmNetzZeitlauf, BefundIdeStecker) {
         for (int i = 0; i < 4; ++i) d8(true, uint8_t(i & 1 ? 0x5A : 0xA5));
         EXPECT_EQ(d8(false, 0).daten, 0x34) << art;
         EXPECT_EQ(d8(false, 0).daten, 0x12) << art;
-        std::set<std::string> soll;
-        const bool ecken = std::string(art) != "kurz";
-        for (int i = 0; ecken && i < 8; ++i) soll.insert("U603 B" + std::to_string(i) + " Haltezeit");
-        EXPECT_EQ(menge(a), soll) << art;
+        EXPECT_EQ(menge(a), std::set<std::string>{}) << art;
     }
 }
 
@@ -748,7 +745,7 @@ TEST_P(EmNetzZeitlauf, BefundIdeStecker) {
  * @test EmNetzZeitlauf/GleichlaufImChip
  * @brief Trennt bei den Befunden 3 (ATA t4), 4 (U603 Haltezeit) und 5 (SAB1 schaltet die
  *   IDE-Daten vor dem Ende von /IOWR um: ATA t3) den Anteil des unabhaengigen Wuerfelns je Ausgang.  gleichlauf=2 ist eine ANNAHME (ein Tempo je Chip, +-1 ns je Weg), keine Datenblattangabe.
- *   Streng (ohne) muessen 3 und 4 sichtbar bleiben; 2 (Tabellenpuffer) und 5 sind behoben und duerfen nie erscheinen.
+ *   Alle vier sind behoben und duerfen nie erscheinen (4 seit der Platine vom 2026-12-28, vorher in den Ecken -0,2 ns).
  */
 TEST_P(EmNetzZeitlauf, GleichlaufImChip) {
     struct Zahl {
@@ -806,11 +803,7 @@ TEST_P(EmNetzZeitlauf, GleichlaufImChip) {
             EXPECT_EQ(befund[0].wuerfe, 0) << art;
             EXPECT_EQ(befund[1].wuerfe, 0) << art;            // behoben: die Treiber bleiben an, bis die Adresse wechselt
             EXPECT_EQ(befund[3].wuerfe, 0) << art;            // behoben: SAB1 haelt sich, bis /NG1 weg ist (gide.pld)
-            if (!gl) {
-                // 4: seit der laengeren /IORD (gide.pld) nur noch in den Ecken und unter 1 ns
-                EXPECT_EQ(befund[2].wuerfe > 0, std::string(art) == "ecken") << art;
-                EXPECT_GT(befund[2].schlimmste, -1.0) << art;
-            }
+            EXPECT_EQ(befund[2].wuerfe, 0) << art;            // laengeres /IORD (gide.pld) und die Leitungen der Platine mit X11
         }
 }
 
