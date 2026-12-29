@@ -888,6 +888,14 @@ Sitzungsschalter: `--drive a|b|0…3`, `--cyls`, `--heads`, `--rate`, `--rpm`, `
 * **`save-as` und `archive` ersetzen keine vorhandene Datei** — dafür `--force`.
   Der Aufruf bricht ab und erfindet keinen Ausweichnamen; geprüft wird, **bevor**
   das Laufwerk anläuft (sonst kämen zwei Minuten Einlesen und danach der Abbruch).
+* **Archive werden unteilbar geschrieben** (`<ziel>.part`, geprüft, dann umbenannt):
+  ein Abbruch lässt ein vorhandenes Archiv unverändert.
+* **`--progress=json`** (bei `python3 -m app.disktool.archive` und `--physical archive`,
+  für Programme): stdout trägt ausschliesslich je Zeile ein JSON-Objekt mit `art`
+  `fortschritt` (`anteil` 0…1, `text`), `meldung` (`text`), `fertig` (`archiv`,
+  `sha256` der `.zip`) oder `fehler` (`kennung`, `text`); die Ausgangswerte bleiben.
+  Kennungen: `angaben_ungueltig`, `ziel_vorhanden`, `abbild_fehler`, `schreiben`,
+  `laufwerk_fehlt`, `laufwerk`, `abgebrochen` (nach `SIGTERM`, Ausgang 143), `intern`.
 
 * **Ohne `--write` ist die Diskette schreibgeschützt.** `put`, `rm` und `rewrite`
   lehnen ab, **bevor der Motor anläuft** — ein Original ist meist ein Einzelstück.

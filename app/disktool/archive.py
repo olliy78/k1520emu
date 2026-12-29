@@ -37,10 +37,15 @@ Benutzbar aus der Oberfläche und als Skript::
 from __future__ import annotations
 
 import datetime
+import contextlib
 import hashlib
+import json
+import os
 import re
+import signal
 import sys
 import tempfile
+import threading
 import zipfile
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -68,6 +73,115 @@ INVENTAR_DATEI = "diskarchive.yaml"
 #: verstuende.  Neue Schluessel kommen ohne Erhoehung hinzu — wer liest, ueberliest
 #: Unbekanntes; das ist die ganze Verabredung zur Erweiterbarkeit.
 INVENTAR_VERSION = 1
+
+
+# ════════════════════════════════════════════════════════════════════════════
+# Abbruch, Zeilenprotokoll, unteilbares Schreiben
+# ════════════════════════════════════════════════════════════════════════════
+
+class Abgebrochen(BaseException):
+    """SIGTERM waehrend des Archivierens.  BaseException, damit kein `except Exception` ihn schluckt."""
+
+
+#: Gesetzt, sobald SIGTERM kam.  Ein Ereignis, weil das Schreiben auch in einem zweiten
+#: Faden laufen kann (physisches Laufwerk), den die Ausnahme des Signals nicht erreicht.
+_abbruch = threading.Event()
+
+
+def pruefe_abbruch() -> None:
+    if _abbruch.is_set():
+        raise Abgebrochen()
+
+
+@contextlib.contextmanager
+def abbrechbar():
+    """SIGTERM als :class:`Abgebrochen` melden, damit die Aufraeumwege (`.part`, Sitzung) laufen."""
+    _abbruch.clear()
+    if threading.current_thread() is not threading.main_thread():
+        yield                       # Signalbehandlung gibt es nur im Hauptfaden
+        return
+
+    def behandle(*_):
+        if not _abbruch.is_set():   # ein zweites SIGTERM darf das Aufraeumen nicht unterbrechen
+            _abbruch.set()
+            raise Abgebrochen()
+
+    alt = signal.signal(signal.SIGTERM, behandle)
+    try:
+        yield
+    finally:
+        signal.signal(signal.SIGTERM, signal.SIG_DFL if alt is None else alt)
+        _abbruch.clear()
+
+
+#: Ausgangswert nach SIGTERM (die uebliche Schreibweise 128 + Signalnummer).
+ABGEBROCHEN_RC = 128 + 15
+
+
+class Protokoll:
+    """``--progress=json``: je Zeile ein JSON-Objekt (Entwurf 54a §3.5).
+
+    Die Zeilen sind reines ASCII (Umlaute als ``\\uXXXX``) und damit unabhaengig von der
+    Kodierung der Konsole gueltiges UTF-8.
+    """
+
+    def __init__(self, strom):
+        self.strom = strom
+        self._schloss = threading.Lock()
+        self._anteil = 0.0
+
+    def zeile(self, art: str, **werte) -> None:
+        with self._schloss:
+            self.strom.write(json.dumps({"art": art, **werte}) + "\n")
+            self.strom.flush()
+
+    def fortschritt(self, anteil: float, text: str = "") -> None:
+        # Nie rueckwaerts: zwei Quellen (Spuren, Schritte) speisen denselben Balken.
+        self._anteil = max(self._anteil, min(1.0, max(0.0, float(anteil))))
+        self.zeile("fortschritt", anteil=round(self._anteil, 4), text=text)
+
+    def meldung(self, text: str) -> None:
+        self.zeile("meldung", text=text)
+
+    def fertig(self, archiv, **werte) -> None:
+        self.zeile("fertig", archiv=str(archiv), sha256=_sha256(Path(archiv)), **werte)
+
+    def fehler(self, kennung: str, text: str) -> None:
+        self.zeile("fehler", kennung=kennung, text=text)
+
+
+def protokoll_gewuenscht(argv) -> bool:
+    """VOR argparse entschieden, damit auch dessen Fehler als JSON-Zeile herauskommen."""
+    return any(a.startswith("--progress") for a in argv)
+
+
+def zip_schreiben(ziel, fuellen) -> Path:
+    """Eine `.zip` unteilbar schreiben: ``fuellen(ZipFile)`` fuellt ``<ziel>.part``.
+
+    Erst nach Gegenpruefung (``testzip``) und ``fsync`` ersetzt ``os.replace`` das Ziel.
+    Bei jeder Ausnahme, auch KeyboardInterrupt, verschwindet die Teildatei und ein
+    vorhandenes Ziel bleibt bytegleich.
+    """
+    ziel = Path(ziel)
+    ziel.parent.mkdir(parents=True, exist_ok=True)
+    teil = ziel.with_name(ziel.name + ".part")
+    try:
+        with open(teil, "wb") as f:
+            with zipfile.ZipFile(f, "w", zipfile.ZIP_DEFLATED) as z:
+                fuellen(z)
+            f.flush()
+            os.fsync(f.fileno())
+        with zipfile.ZipFile(teil) as z:
+            kaputt = z.testzip()
+        if kaputt is not None:
+            raise zipfile.BadZipFile(f"Gegenpruefung von {teil.name} scheiterte bei {kaputt}")
+        pruefe_abbruch()
+        os.replace(teil, ziel)
+    except BaseException:
+        with contextlib.suppress(OSError):
+            teil.unlink()
+        raise
+    return ziel
 
 
 def dateiname(bezeichnung: str) -> str:
@@ -318,10 +432,30 @@ def _herkunft_abschnitt(provenance: dict, beilagen) -> list:
     return z
 
 
+def disk_angaben(tool: "DiskTool") -> dict:
+    """Der Abschnitt ``disk:`` — zugleich die Quelle der Zeilen Format/Dateisystem/Belegung im `.txt`.
+
+    Ohne Dateisystem stehen leere Texte da: ein geratener Wert waere in einer Sammlung
+    von einem gemessenen nicht zu unterscheiden.
+    """
+    if not getattr(tool, "has_filesystem", True):
+        return {"format": "", "filesystem": "", "fs_type": "", "volumes": []}
+    typ = tool.filesystem_type
+    return {
+        "format": tool.format,
+        "filesystem": tool.filesystem,
+        # Die Sammlung kennt die Familie `wega` (modelle.DateiSatz), der Katalog `wega_mutos`.
+        "fs_type": "wega" if typ == "wega_mutos" else typ,
+        "volumes": [{"dir": v.dir, "label": v.label, "total": v.total,
+                     "used": v.used, "free": v.free} for v in tool.volumes()],
+    }
+
+
 def inhaltsverzeichnis(tool: "DiskTool", quelle: str = "",
                        bezeichnung: str = "", herkunft: str = "",
                        provenance: dict = None, beilagen=(),
-                       ohne_abbild: bool = False, satz: dict = None) -> str:
+                       ohne_abbild: bool = False, satz: dict = None,
+                       disk: dict = None) -> str:
     """Das Inhaltsverzeichnis als Text — Kopf, Tabelle, Legende.
 
     ``satz``: Angaben zu einem tar-Satz (``basis``, ``abbilder`` = Dateinamen in Stromreihenfolge);
@@ -338,6 +472,7 @@ def inhaltsverzeichnis(tool: "DiskTool", quelle: str = "",
             „Echtes Laufwerk A am Greaseweazle").
     """
     eintraege = tool.list()
+    disk = disk_angaben(tool) if disk is None else disk
     # Die Art kommt aus dem Dateisystem, nicht aus der Typspalte: bei UDOS ist `type`
     # ein Dateityp (P1), bei WEGA eine Dateiart (-/d/c), bei CP/M leer — „hat einen
     # Typ => UDOS" machte aus jeder WEGA-Diskette eine UDOS-Diskette.
@@ -381,8 +516,8 @@ def inhaltsverzeichnis(tool: "DiskTool", quelle: str = "",
         z.append(f"Herkunft      {herkunft}")
     elif not datei and not ohne_abbild and not satz:
         z.append("Herkunft      physisches Laufwerk — kein Abbild als Quelle")
-    z.append(f"Format        {tool.format}")
-    z.append(f"Dateisystem   {tool.filesystem}"
+    z.append(f"Format        {disk['format']}")
+    z.append(f"Dateisystem   {disk['filesystem']}"
              + ("" if tool.unambiguous else "   (nicht eindeutig erkannt)"))
     if not tool.unambiguous and tool.alternatives:
         z.append(f"              auch moeglich: {', '.join(tool.alternatives)}")
@@ -394,12 +529,12 @@ def inhaltsverzeichnis(tool: "DiskTool", quelle: str = "",
     z.append("")
     z += _herkunft_abschnitt(provenance, beilagen)
 
-    for v in tool.volumes():
-        name = v.dir or "Datentraeger"
+    for v in disk["volumes"]:
+        name = v["dir"] or "Datentraeger"
         z.append(f"{name}"
-                 + (f"  '{v.label}'" if v.label else "")
-                 + f"   {v.used // 1024} KB belegt, {v.free // 1024} KB frei"
-                 + f"  (von {v.total // 1024} KB)")
+                 + (f"  '{v['label']}'" if v["label"] else "")
+                 + f"   {v['used'] // 1024} KB belegt, {v['free'] // 1024} KB frei"
+                 + f"  (von {v['total'] // 1024} KB)")
     z.append("")
 
     if hat_wega:
@@ -471,8 +606,8 @@ INVENTAR_KOPF = """\
 #
 # Zweck ist die INVENTUR einer Sammlung: welche Datei liegt auf welcher Diskette,
 # und welche Fassungen davon gibt es (Vergleich ueber sha256) — beantwortbar,
-# ohne die Archive auszupacken.  Angaben des Dateisystems stehen hier bewusst
-# NICHT; die fuehren das Inhaltsverzeichnis (.txt) und die Beiblaetter.
+# ohne die Archive auszupacken.  Angaben je Datei (Typ, Attribute, Datum) stehen
+# hier bewusst NICHT; die fuehren das Inhaltsverzeichnis (.txt) und die Beiblaetter.
 #
 #   diskarchive   Fassung dieses Datenformats.  Neue Schluessel koennen ohne
 #                 Erhoehung hinzukommen — wer liest, ueberliest Unbekanntes.
@@ -484,6 +619,10 @@ INVENTAR_KOPF = """\
 #   image         das verlustfreie .hfe-Abbild; sein sha256 kennzeichnet die
 #                 DISKETTE als Ganzes (zwei gleiche Abbilder = dieselbe Diskette).
 #   catalogue     das menschenlesbare Inhaltsverzeichnis.
+#   disk          Format (Katalogname), Dateisystem (Profil), dessen Familie (fs_type:
+#                 cpm, udos, udos1715, wega, tar, fat, sios, bs600) und je Datentraeger
+#                 (volumes) dir, label, total, used, free in Byte.  Ohne Dateisystem
+#                 sind die Texte leer.  Dieselben Werte wie im Kopf des .txt.
 #   source_container  nur bei einer .cqm-Quelle: ihre Metadaten (type, description, label,
 #                 comment, interleave, skew, cylinders, crc) und sha256 der Quelldatei.
 #   provenance    nur wenn der Aufrufer Herkunftsangaben mitgab (z. B. Webseite, Satz,
@@ -562,7 +701,7 @@ def inventar(eintraege, dateien_ordner: Path, *, abbild: Path = None, abbild_nam
              bezeichnung: str = "", quelle: str = "", herkunft: str = "",
              text_mode: bool = False, container=None,
              quelle_pfad: str = "", provenance: dict = None,
-             beilagen: dict = None, satz: dict = None) -> dict:
+             beilagen: dict = None, satz: dict = None, disk: dict = None) -> dict:
     """Das maschinenlesbare Verzeichnis als Datenstruktur.
 
     Gerechnet wird über die Dateien, wie sie **im Archiv landen** — nicht über
@@ -613,6 +752,7 @@ def inventar(eintraege, dateien_ordner: Path, *, abbild: Path = None, abbild_nam
                              len(verzeichnis_text.encode("utf-8")),
                              hashlib.sha256(
                                  verzeichnis_text.encode("utf-8")).hexdigest()),
+        **({"disk": disk} if disk is not None else {}),
         "files_root": DATEI_ORDNER,
         "files": dateien,
         "attachments": beiblaetter,
@@ -662,8 +802,12 @@ def inventar_yaml(daten: dict) -> str:
 def create_archive(tool: "DiskTool", zip_path, text_mode: bool = False,
                    bezeichnung: str = "", herkunft: str = "",
                    provenance: dict = None, beilagen: dict = None,
-                   ohne_abbild: bool = False, satz_abbilder=None) -> Path:
+                   ohne_abbild: bool = False, satz_abbilder=None,
+                   fortschritt=None) -> Path:
     """Abbild, Dateien und beide Inhaltsverzeichnisse in eine `.zip` packen.
+
+    Geschrieben wird unteilbar (:func:`zip_schreiben`); ``fortschritt(anteil, text)``
+    wird, wenn gegeben, vor jedem Schritt gerufen.
 
     Zwei Verzeichnisse, weil zwei Leser: `<name>.txt` fuer den Menschen (mit
     Legende und allen Dateiangaben), :data:`INVENTAR_DATEI` fuer die Maschine
@@ -732,9 +876,12 @@ def create_archive(tool: "DiskTool", zip_path, text_mode: bool = False,
     for k in provenance or ():
         pruefe_schluessel(k)
     pruefe_beilagen(beilagen, stamm=stamm, unterordner=True)
+    melde = fortschritt or (lambda anteil, text: None)
+    melde(0.0, "Verzeichnis lesen")
+    disk = disk_angaben(tool)
     text = inhaltsverzeichnis(tool, bezeichnung=bezeichnung, herkunft=herkunft,
                               provenance=provenance, beilagen=tuple(beilagen or ()),
-                              ohne_abbild=ohne_abbild, satz=satz)
+                              ohne_abbild=ohne_abbild, satz=satz, disk=disk)
     eintraege = tool.list()
 
     with tempfile.TemporaryDirectory(prefix="k1520_archiv_") as tmp:
@@ -743,11 +890,13 @@ def create_archive(tool: "DiskTool", zip_path, text_mode: bool = False,
         # 1) Abbild verlustfrei als .hfe — ohne die Bindung umzuhaengen.
         abbild = tmpdir / f"{stamm}.hfe"
         if not ohne_abbild:
+            melde(0.2, "Abbild schreiben")
             tool.export_image(abbild)
 
         # 2) Die Dateien wie bei einem gewoehnlichen Auszug (inkl. SideN/).
         dateien = tmpdir / DATEI_ORDNER
         dateien.mkdir()
+        melde(0.4, "Dateien auslesen")
         tool.extract_all(dateien, text=text_mode)
 
         satz_inventar = None
@@ -769,11 +918,11 @@ def create_archive(tool: "DiskTool", zip_path, text_mode: bool = False,
                          herkunft=herkunft, text_mode=text_mode,
                          container={} if ohne_abbild else _cqm_angaben(tool),
                          quelle_pfad="" if ohne_abbild else tool.path,
-                         provenance=provenance, beilagen=beilagen, satz=satz_inventar)
+                         provenance=provenance, beilagen=beilagen, satz=satz_inventar,
+                         disk=disk)
 
         # 4) Alles einpacken.
-        ziel.parent.mkdir(parents=True, exist_ok=True)
-        with zipfile.ZipFile(ziel, "w", zipfile.ZIP_DEFLATED) as z:
+        def fuellen(z):
             if not ohne_abbild:
                 z.write(abbild, abbild.name)
             for p in (satz_abbilder or ()):
@@ -789,6 +938,9 @@ def create_archive(tool: "DiskTool", zip_path, text_mode: bool = False,
                     # Eine leere Seite bleibt als leerer Ordner sichtbar — das ist
                     # die ehrliche Auskunft „diese Seite ist unbeschrieben".
                     z.writestr(str(Path(DATEI_ORDNER) / p.relative_to(dateien)) + "/", "")
+
+        melde(0.7, "Archiv schreiben")
+        zip_schreiben(ziel, fuellen)
     return ziel
 
 
@@ -835,9 +987,17 @@ def satz_entpacken(zip_path, ziel_ordner, ueberschreiben: bool = False) -> list:
 
 def main(argv=None) -> int:
     import argparse
-    from app.disktool import archiv_meta
 
-    p = argparse.ArgumentParser(
+    argv = sys.argv[1:] if argv is None else list(argv)
+    proto = Protokoll(sys.stdout) if protokoll_gewuenscht(argv) else None
+
+    class Parser(argparse.ArgumentParser):
+        def error(self, message):
+            if proto:
+                proto.fehler("angaben_ungueltig", message)
+            super().error(message)
+
+    p = Parser(
         prog="python3 -m app.disktool.archive",
         description="Eine Diskette (Abbild) als .zip archivieren: Abbild als .hfe, alle "
                     "Dateien, lesbares und maschinenlesbares Inhaltsverzeichnis.")
@@ -858,23 +1018,55 @@ def main(argv=None) -> int:
                    help="kein .hfe ins Archiv (nur Dateien und Verzeichnisse)")
     p.add_argument("--text", action="store_true", help="Zeilenenden umsetzen")
     p.add_argument("--force", action="store_true", help="vorhandenes Archiv ersetzen")
-    archiv_meta.add_argumente(p.add_argument_group("Herkunft und Beschreibung"))
-    o = p.parse_args(sys.argv[1:] if argv is None else argv)
-
+    p.add_argument("--progress", choices=("json",),
+                   help="Fortschritt und Ergebnis als JSON-Zeilen auf stdout (fuer Programme)")
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+    from app.disktool import archiv_meta
+    archiv_meta.add_argumente(p.add_argument_group("Herkunft und Beschreibung"))
+    o = p.parse_args(argv)
+
+    if not proto:
+        with abbrechbar():
+            try:
+                return _ausfuehren(o, None)
+            except Abgebrochen:
+                print("Abgebrochen.", file=sys.stderr)
+                return ABGEBROCHEN_RC
+    # stdout gehoert dem Protokoll: was sonst jemand druckt, geht auf stderr.
+    with contextlib.redirect_stdout(sys.stderr), abbrechbar():
+        try:
+            return _ausfuehren(o, proto)
+        except Abgebrochen:
+            proto.fehler("abgebrochen", "Abgebrochen.")
+            return ABGEBROCHEN_RC
+        except Exception as e:                           # noqa: BLE001
+            proto.fehler("intern", f"{type(e).__name__}: {e}")
+            return 1
+
+
+def _ausfuehren(o, proto) -> int:
+    """Der Teil von :func:`main` hinter dem Parser."""
+    from app.disktool import archiv_meta
     from app.core_binding.k1520disk import DiskTool, K1520DiskError
 
+    def fehler(kennung: str, text: str, rc: int) -> int:
+        print(f"Fehler: {text}", file=sys.stderr)
+        if proto:
+            proto.fehler(kennung, text)
+        return rc
+
     if o.satz_entpacken:
+        if proto:
+            return fehler("angaben_ungueltig",
+                          "--progress gibt es nur beim Archivieren.", 2)
         try:
             for pf in satz_entpacken(o.abbild, o.satz_entpacken, ueberschreiben=o.force):
                 print(f"zurueckgeholt: {pf}")
         except (ValueError, OSError, zipfile.BadZipFile) as e:
-            print(f"Fehler: {e}", file=sys.stderr)
-            return 1
+            return fehler("abbild_fehler", str(e), 1)
         return 0
     if not o.archiv:
-        print("Fehler: archiv.zip fehlt.", file=sys.stderr)
-        return 2
+        return fehler("angaben_ungueltig", "archiv.zip fehlt.", 2)
     bezeichnung = o.bezeichnung or o.beschriftung
     ziel = Path(o.archiv)
     if ziel.suffix.lower() != ".zip":
@@ -885,29 +1077,35 @@ def main(argv=None) -> int:
         prov, beil = archiv_meta.aus_optionen(o, stamm=stamm)
         archiv_meta.pruefe_beilagen(beil, stamm=stamm)
     except archiv_meta.ArchivMetaFehler as e:
-        print(f"Fehler: {e}", file=sys.stderr)
-        return 2
+        return fehler("angaben_ungueltig", str(e), 2)
     if ziel.exists() and not o.force:
-        print(f"Fehler: {ziel} gibt es schon - mit --force ersetzen.", file=sys.stderr)
-        return 2
+        return fehler("ziel_vorhanden", f"{ziel} gibt es schon - mit --force ersetzen.", 2)
 
     try:
         # Ein Satz: alle Abbilder in Stromreihenfolge oeffnen; der Satz ist unveraendert
         # (gerade geoeffnet), also passen die Dateien zum Strom.
         satz = [o.abbild] + o.satz if o.satz else None
+        melde = proto.fortschritt if proto else None
+        if melde:
+            melde(0.0, "Abbild oeffnen")
         with (DiskTool.open_tar_satz(satz) if satz
               else DiskTool.open(o.abbild)) as d:    # schreibgeschuetzt - nur lesen
             ziel = create_archive(d, ziel, text_mode=o.text, bezeichnung=bezeichnung,
                                   provenance=prov or None, beilagen=beil or None,
                                   ohne_abbild=o.ohne_abbild,
-                                  satz_abbilder=d.tar_satz_dateien or None)
+                                  satz_abbilder=d.tar_satz_dateien or None,
+                                  fortschritt=melde)
     except archiv_meta.ArchivMetaFehler as e:
-        print(f"Fehler: {e}", file=sys.stderr)
-        return 2
+        return fehler("angaben_ungueltig", str(e), 2)
     except (K1520DiskError, ValueError) as e:
-        print(f"Fehler: {e}", file=sys.stderr)
-        return 1
-    print(f"archiviert: {ziel}")
+        return fehler("abbild_fehler", str(e), 1)
+    except (OSError, zipfile.BadZipFile) as e:
+        return fehler("schreiben", str(e), 1)
+    if proto:
+        proto.fortschritt(1.0, "fertig")
+        proto.fertig(ziel)
+    else:
+        print(f"archiviert: {ziel}")
     return 0
 
 

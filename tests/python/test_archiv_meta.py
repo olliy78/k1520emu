@@ -53,7 +53,9 @@ def _inhalte(zp):
         aus = {n: z.read(n) for n in z.namelist()}
     # Erstellzeit (Sekunden bzw. Minute) ist das einzig Fluechtige.
     for n, b in aus.items():
-        aus[n] = re.sub(rb"(created: |Archiviert +)[^\r\n]*", rb"\1-", b)
+        b = re.sub(rb"(created: |Archiviert +)[^\r\n]*", rb"\1-", b)
+        # Wechselt dazwischen die Minute, aendert "Archiviert" auch die Pruefsumme des .txt.
+        aus[n] = re.sub(rb"(catalogue:\n  path: [^\n]*\n  size: \d+\n  sha256: )\w+", rb"\1-", b)
     return aus
 
 

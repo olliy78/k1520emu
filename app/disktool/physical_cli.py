@@ -23,12 +23,16 @@ Siehe doc/design/14_physische_diskette.md §12.3.
 from __future__ import annotations
 
 import argparse
+import contextlib
 import sys
 import tempfile
+import threading
 import time
 from pathlib import Path
 from typing import List, Optional
 
+from app.disktool.archive import (ABGEBROCHEN_RC, Abgebrochen, Protokoll, abbrechbar,
+                                 protokoll_gewuenscht)
 from app.disktool.fileinfo import schreibe_fileinfo
 
 BEFEHLE = ("ls", "info", "check", "get", "put", "rm", "save-as", "archive",
@@ -37,8 +41,19 @@ BEFEHLE = ("ls", "info", "check", "get", "put", "rm", "save-as", "archive",
 
 # ─── Sitzung ─────────────────────────────────────────────────────────────────
 
+class _Parser(argparse.ArgumentParser):
+    """Meldet Eingabefehler bei ``--progress=json`` auch als JSON-Zeile."""
+
+    proto: Optional[Protokoll] = None
+
+    def error(self, message):
+        if self.proto:
+            self.proto.fehler("angaben_ungueltig", message)
+        super().error(message)
+
+
 def _parser() -> argparse.ArgumentParser:
-    p = argparse.ArgumentParser(
+    p = _Parser(
         prog="k1520disktool --physical",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         description="Dateiaustausch mit der Diskette in einem echten Laufwerk "
@@ -57,6 +72,7 @@ def _parser() -> argparse.ArgumentParser:
   archive <ziel.zip>          Abbild + Dateien + beide Inhaltsverzeichnisse
                               [--label "Aufkleber"] [--herkunft-datei meta.yaml]
                               [--herkunft schluessel=wert] [--beilage datei[=name]]
+                              [--progress=json]  JSON-Zeilen auf stdout
   (save-as und archive ersetzen eine vorhandene Datei nur mit --force)
   rewrite                     Diskette neu beschreiben     [--write]
 
@@ -117,6 +133,8 @@ Beispiele:
     z.add_argument("-l", "--long", action="store_true", help="ausfuehrliches ls")
     z.add_argument("-q", "--quiet", action="store_true",
                    help="keine Fortschrittsanzeige")
+    z.add_argument("--progress", choices=("json",),
+                   help="nur bei archive: Fortschritt und Ergebnis als JSON-Zeilen auf stdout")
 
     p.add_argument("befehl", nargs="?", help=argparse.SUPPRESS)
     p.add_argument("rest", nargs="*", help=argparse.SUPPRESS)
@@ -131,20 +149,30 @@ class _Fortschritt:
     haengt — deshalb eine Zeile auf **stderr** (stdout bleibt maschinenlesbar).
     """
 
-    def __init__(self, sitzung, aus: bool):
+    #: Anteil des Balkens, den das Einlesen der Spuren fuellt; der Rest ist das Packen.
+    LESEANTEIL = 0.9
+
+    def __init__(self, sitzung, aus: bool, proto: Optional[Protokoll] = None):
         self.sitzung = sitzung
-        self.aus = aus or not sys.stderr.isatty()
+        self.proto = proto
+        self.aus = aus or proto is not None or not sys.stderr.isatty()
         self._letzte = -1.0
 
-    def tick(self, was: str = "") -> None:
-        if self.aus:
+    def tick(self, was: str = "", sofort: bool = False) -> None:
+        if self.aus and not self.proto:
             return
         jetzt = time.monotonic()
-        if jetzt - self._letzte < 0.3:
+        if not sofort and jetzt - self._letzte < 0.3:
             return
         self._letzte = jetzt
         st = self.sitzung.stats()
         if st is None:
+            return
+        if self.proto:
+            if st.tracks_total:
+                self.proto.fortschritt(
+                    self.LESEANTEIL * st.tracks_known / st.tracks_total,
+                    f"{was}{st.tracks_known}/{st.tracks_total} Spuren")
             return
         wo = f" c{st.busy_cyl}h{st.busy_head}" if st.busy else ""
         sys.stderr.write(f"\r{was}{st.tracks_known}/{st.tracks_total} Spuren{wo}   ")
@@ -156,25 +184,39 @@ class _Fortschritt:
             sys.stderr.flush()
 
 
-def _mit_ticker(sitzung, arbeit, ruhig: bool, text: str = ""):
+def _mit_ticker(sitzung, arbeit, ruhig: bool, text: str = "",
+                proto: Optional[Protokoll] = None):
     """@p arbeit in einem Faden laufen lassen und derweil den Fortschritt zeigen."""
-    import threading
-
     ergebnis: list = []
     fehler: list = []
+    ende = threading.Event()
 
     def lauf():
         try:
             ergebnis.append(arbeit())
         except BaseException as e:                      # noqa: BLE001
             fehler.append(e)
+        finally:
+            ende.set()
 
-    f = _Fortschritt(sitzung, ruhig)
+    f = _Fortschritt(sitzung, ruhig, proto)
     t = threading.Thread(target=lauf, daemon=True)
     t.start()
-    while t.is_alive():
-        f.tick(text)
-        t.join(0.2)
+    try:
+        # Auf das Ereignis warten, nicht t.join(): ein Signal mitten in join() verwirrt
+        # bis Python 3.12 den Zustand des Fadens.
+        while not ende.is_set():
+            f.tick(text)
+            ende.wait(0.2)
+    except Abgebrochen:
+        # Die wartenden Leser freigeben, damit der Faden endet und seine .part wegraeumt.
+        with contextlib.suppress(Exception):
+            sitzung.sync.shutdown()
+        ende.wait(30)
+        raise
+    t.join()
+    if proto:
+        f.tick(text, sofort=True)
     f.fertig()
     if fehler:
         raise fehler[0]
@@ -357,8 +399,14 @@ def _cmd_archive(d, o) -> int:
 
     ziel, grund = _zieldatei(o)
     if ziel is None:
-        print(f"Fehler: {grund}", file=sys.stderr)
-        return 1
+        return _fehler(o.proto, "ziel_vorhanden" if o.rest else "angaben_ungueltig", grund, 1)
+
+    melde = None
+    if o.proto:
+        anteil = _Fortschritt.LESEANTEIL
+
+        def melde(a, text):
+            o.proto.fortschritt(anteil + (1.0 - anteil) * a, text)
 
     bezeichnung = o.label or (d.volumes()[0].label if d.volumes() else "")
     from app.disktool import archiv_meta
@@ -366,26 +414,64 @@ def _cmd_archive(d, o) -> int:
         prov, beil = archiv_meta.aus_optionen(o, stamm=dateiname(bezeichnung) or NAMENLOS)
         ziel = create_archive(d, ziel, text_mode=o.text, bezeichnung=bezeichnung,
                               herkunft=f"Echtes Laufwerk {o.drive.upper()} am Greaseweazle",
-                              provenance=prov or None, beilagen=beil or None)
+                              provenance=prov or None, beilagen=beil or None,
+                              fortschritt=melde)
     except archiv_meta.ArchivMetaFehler as e:
-        print(f"Fehler: {e}", file=sys.stderr)
-        return 2
-    print(f"archiviert: {ziel} ({ziel.stat().st_size} Byte)")
+        return _fehler(o.proto, "angaben_ungueltig", str(e), 2)
+    except (OSError, ValueError) as e:
+        return _fehler(o.proto, "schreiben", str(e), 1)
+    if o.proto:
+        o.fertig = ziel          # gemeldet wird erst, wenn die Sitzung beendet ist
+    else:
+        print(f"archiviert: {ziel} ({ziel.stat().st_size} Byte)")
     return 0
 
 
 # ─── Einstieg ────────────────────────────────────────────────────────────────
 
+def _fehler(proto: Optional[Protokoll], kennung: str, text: str, rc: int,
+            anzeige: str = "") -> int:
+    """Meldung auf stderr und, bei ``--progress=json``, als ``fehler``-Zeile."""
+    print(anzeige or f"Fehler: {text}", file=sys.stderr)
+    if proto:
+        proto.fehler(kennung, text)
+    return rc
+
+
 def main(argv: Optional[List[str]] = None) -> int:
-    o = _parser().parse_args(argv if argv is not None else sys.argv[1:])
+    argv = list(argv if argv is not None else sys.argv[1:])
+    proto = Protokoll(sys.stdout) if protokoll_gewuenscht(argv) else None
+    parser = _parser()
+    parser.proto = proto
+    o = parser.parse_args(argv)
+    o.proto = proto
+
+    # Bei --progress=json gehoert stdout dem Protokoll; alles andere geht auf stderr.
+    umleitung = (contextlib.redirect_stdout(sys.stderr) if proto
+                 else contextlib.nullcontext())
+    with umleitung, abbrechbar():
+        try:
+            return _ausfuehren(o)
+        except Abgebrochen:
+            return _fehler(proto, "abgebrochen", "Abgebrochen.", ABGEBROCHEN_RC,
+                           "Abgebrochen.")
+        except Exception as e:                           # noqa: BLE001
+            if not proto:
+                raise
+            return _fehler(proto, "intern", f"{type(e).__name__}: {e}", 1)
+
+
+def _ausfuehren(o) -> int:
+    proto = o.proto
 
     if not o.befehl:
         _parser().print_help()
-        return 1
+        return _fehler(proto, "angaben_ungueltig", "Befehl fehlt.", 1) if proto else 1
     if o.befehl not in BEFEHLE:
-        print(f"Fehler: unbekannter Befehl '{o.befehl}' "
-              f"(bekannt: {', '.join(BEFEHLE)})", file=sys.stderr)
-        return 1
+        return _fehler(proto, "angaben_ungueltig",
+                       f"unbekannter Befehl '{o.befehl}' (bekannt: {', '.join(BEFEHLE)})", 1)
+    if proto and o.befehl != "archive":
+        return _fehler(proto, "angaben_ungueltig", "--progress gibt es nur bei archive.", 1)
 
     # ERST die Argumente pruefen, DANN das Laufwerk anfassen (Entwurf §12.3): ein
     # Tippfehler soll nicht erst nach zwei Minuten Einlesen auffallen — und er soll
@@ -394,10 +480,10 @@ def main(argv: Optional[List[str]] = None) -> int:
     # „dafuer braucht es --write" an einer freiwilligen Abhaengigkeit.
     veraendernd = o.befehl in ("put", "rm", "rewrite")
     if veraendernd and not o.write:
-        print(f"Fehler: '{o.befehl}' veraendert die eingelegte Diskette — dafuer "
-              f"braucht es --write.\nEine echte Diskette ist meist ein Einzelstueck; "
-              f"vorher lohnt `--physical save-as sicherung.hfe`.", file=sys.stderr)
-        return 1
+        return _fehler(proto, "angaben_ungueltig",
+                       f"'{o.befehl}' veraendert die eingelegte Diskette — dafuer "
+                       f"braucht es --write.\nEine echte Diskette ist meist ein Einzelstueck; "
+                       f"vorher lohnt `--physical save-as sicherung.hfe`.", 1)
     if o.befehl in SCHREIBT_DATEI:
         # Das Ziel wird HIER geprueft, nicht erst im Befehl: dazwischen liegt das
         # Einlesen der ganzen Diskette (zwei Minuten).  Eine schon vorhandene Datei
@@ -405,20 +491,18 @@ def main(argv: Optional[List[str]] = None) -> int:
         # dieselbe Regel wie bei --write.
         _ziel, _grund = _zieldatei(o)
         if _ziel is None:
-            print(f"Fehler: {_grund}", file=sys.stderr)
-            return 1
+            return _fehler(proto, "ziel_vorhanden" if o.rest else "angaben_ungueltig",
+                           _grund, 1)
     if o.befehl == "archive":
         # Auch die Herkunftsangaben VOR dem Laufwerk (Beilagen lesen, Namen pruefen).
         from app.disktool import archiv_meta
         try:
             archiv_meta.aus_optionen(o)
         except archiv_meta.ArchivMetaFehler as e:
-            print(f"Fehler: {e}", file=sys.stderr)
-            return 2
+            return _fehler(proto, "angaben_ungueltig", str(e), 2)
     if o.raw and o.befehl not in ("save-as", "rewrite", "info"):
-        print(f"Fehler: --raw gibt es ohne Dateisystem — '{o.befehl}' braucht eines.",
-              file=sys.stderr)
-        return 1
+        return _fehler(proto, "angaben_ungueltig",
+                       f"--raw gibt es ohne Dateisystem — '{o.befehl}' braucht eines.", 1)
 
     from app.core_binding.k1520disk import DiskTool, K1520DiskError
     from app.gw import GreaseweazleFehlt, PhysicalSession
@@ -434,11 +518,10 @@ def main(argv: Optional[List[str]] = None) -> int:
         # Die ausfuehrliche Fassung nennt DIESEN Interpreter — genau die Auskunft,
         # die fehlt, wenn man im venv eines anderen Projekts steckt.
         from app.gw import verfuegbarkeit
-        print(verfuegbarkeit()[1], file=sys.stderr)
-        return 1
+        grund = verfuegbarkeit()[1]
+        return _fehler(proto, "laufwerk_fehlt", grund, 1, grund)
     except Exception as e:                                   # noqa: BLE001
-        print(f"Fehler: {e}", file=sys.stderr)
-        return 1
+        return _fehler(proto, "laufwerk", str(e), 1)
 
     rc = 1
     try:
@@ -446,10 +529,9 @@ def main(argv: Optional[List[str]] = None) -> int:
         try:
             d = _mit_ticker(sitzung,
                             lambda: oeffnen(sitzung, o.fs, read_only=not o.write),
-                            o.quiet, "erkennen: ")
+                            o.quiet, "erkennen: ", proto)
         except K1520DiskError as e:
-            print(f"Fehler: {e}", file=sys.stderr)
-            return 2
+            return _fehler(proto, "abbild_fehler", str(e), 2)
 
         with d:
             if not o.quiet:
@@ -466,13 +548,12 @@ def main(argv: Optional[List[str]] = None) -> int:
                                "put": _cmd_put, "rm": _cmd_rm, "save-as": _cmd_save_as,
                                "archive": _cmd_archive}
                     rc = _mit_ticker(sitzung, lambda: tabelle[o.befehl](d, o),
-                                     o.quiet, f"{o.befehl}: ")
+                                     o.quiet, f"{o.befehl}: ", proto)
                     if rc:
                         return rc
                 rc = 0
             except K1520DiskError as e:
-                print(f"Fehler: {e}", file=sys.stderr)
-                return 1
+                return _fehler(proto, "abbild_fehler", str(e), 1)
 
             # Rueckfuehrung: erst hier steht die Aenderung auf der Scheibe (§7.1).
             # Eine Schadstelle meldet sich hier — und nur hier: bis dahin sah alles
@@ -514,14 +595,19 @@ def main(argv: Optional[List[str]] = None) -> int:
         # wenn es welche gab; sonst waere es Rauschen.
         _st = sitzung.stats()
         if _st and _st.read_retries:
-            print(f"{_st.read_retries} Lesewiederholung(en) wegen fehlerhafter "
-                  f"Pruefsumme"
-                  + (f"; {_st.read_crc_bad} Spur(en) blieben fehlerhaft"
-                     if _st.read_crc_bad else " — danach fehlerfrei"),
-                  file=sys.stderr)
+            meldung = (f"{_st.read_retries} Lesewiederholung(en) wegen fehlerhafter "
+                       f"Pruefsumme"
+                       + (f"; {_st.read_crc_bad} Spur(en) blieben fehlerhaft"
+                          if _st.read_crc_bad else " — danach fehlerfrei"))
+            print(meldung, file=sys.stderr)
+            if proto:
+                proto.meldung(meldung)
         if not sitzung.close():
             print(f"FEHLER: {sitzung.nicht_zurueckgeschrieben}", file=sys.stderr)
             rc = rc or 1
+    if proto and rc == 0:
+        proto.fortschritt(1.0, "fertig")
+        proto.fertig(o.fertig)
     return rc
 
 
