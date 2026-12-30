@@ -220,6 +220,11 @@ Was man beim Weiterarbeiten wissen muss:
   sonst zwei Minuten Schweigen wie ein Haenger aussehen, und eine **Schadstelle
   endet in Exit 1** samt Ausweg im Text.  Waechter `py_physical_cli` (17 Faelle,
   Ersatzlaufwerk aus `gw_fake.py`); am echten Laufwerk durchgefahren (§15.2).
+- **`--physical --write write-image <abbild>`** (2026-12-30): Abbild → Diskette ohne
+  Oberfläche, gebraucht von der CP/A-Workbench.  Drei Festlegungen: alles am Abbild
+  Prüfbare (Dateisystem, Zylinder, **Spurlänge gegen `--rate`/`--rpm`**) wird VOR dem
+  Laufwerk geprüft, denn danach ist der alte Inhalt fort; gewartet wird, **solange es
+  vorangeht** (keine feste Gesamtfrist); ein Abbruch schreibt den Rest **nicht** zu Ende.
 - **`--physical archive <ziel.zip>` ist der Stapelweg fuer eine SAMMLUNG**
   (2026-08-22): dasselbe Archiv wie in der Oberflaeche (Abbild, Dateien,
   Inhaltsverzeichnis, `diskarchive.yaml`), nur ohne Klickweg.  Zwei Unterschiede zu

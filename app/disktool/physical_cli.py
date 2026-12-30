@@ -36,7 +36,13 @@ from app.disktool.archive import (ABGEBROCHEN_RC, Abgebrochen, Protokoll, abbrec
 from app.disktool.fileinfo import schreibe_fileinfo
 
 BEFEHLE = ("ls", "info", "check", "get", "put", "rm", "save-as", "archive",
-           "rewrite")
+           "rewrite", "write-image")
+
+#: Befehle, die die eingelegte Diskette veraendern — sie brauchen ``--write``.
+VERAENDERND = ("put", "rm", "rewrite", "write-image")
+
+#: Befehle mit ``--progress=json``.
+MIT_PROTOKOLL = ("archive", "write-image")
 
 
 # ─── Sitzung ─────────────────────────────────────────────────────────────────
@@ -75,6 +81,10 @@ def _parser() -> argparse.ArgumentParser:
                               [--progress=json]  JSON-Zeilen auf stdout
   (save-as und archive ersetzen eine vorhandene Datei nur mit --force)
   rewrite                     Diskette neu beschreiben     [--write]
+  write-image <abbild>        ein Abbild auf die Diskette schreiben — ihr bisheriger
+                              Inhalt geht verloren         [--write]
+                              Zylinder und Koepfe kommen aus dem Abbild
+                              [--progress=json]  JSON-Zeilen auf stdout
 
 Ohne --write ist die Diskette schreibgeschuetzt — ein Original ist meist ein
 Einzelstueck.  Vor dem ersten Schreibversuch lohnt `save-as`.
@@ -84,6 +94,7 @@ Beispiele:
   k1520disktool --physical save-as sicherung.hfe
   k1520disktool --physical archive archiv.zip --label "UDOS 4.3 Nr. 7"
   k1520disktool --physical --write put NEU.TXT
+  k1520disktool --physical --write write-image system.hfe
   k1520disktool --physical --drive 0 --cyls 40 --double-step ls
 """)
     p.add_argument("--physical", action="store_true", help=argparse.SUPPRESS)
@@ -91,8 +102,12 @@ Beispiele:
     s = p.add_argument_group("Laufwerk und Diskette")
     s.add_argument("--drive", default="a",
                    help="Laufwerk am Kabel: a|b (PC) oder 0…3 (Shugart); Vorgabe a")
-    s.add_argument("--cyls", type=int, default=80, help="Zylinder (Vorgabe 80)")
-    s.add_argument("--heads", type=int, default=2, help="Koepfe (Vorgabe 2)")
+    # Ohne Vorgabewert: `write-image` muss „nicht angegeben" (= wie das Abbild) von
+    # einer ausdruecklichen Angabe unterscheiden; sonst gelten 80 und 2.
+    s.add_argument("--cyls", type=int,
+                   help="Zylinder (Vorgabe 80; write-image: wie das Abbild)")
+    s.add_argument("--heads", type=int,
+                   help="Koepfe (Vorgabe 2; write-image: wie das Abbild)")
     s.add_argument("--rate", type=int, default=250,
                    help="Rate der DISKETTE in kbit/s: 250 = 5,25″ DD, 500 = 8″ / "
                         "5,25″ HD 1,2M / 3,5″ HD")
@@ -113,7 +128,7 @@ Beispiele:
                    help="Pruef-Lesen nach dem Schreiben abschalten (nicht empfohlen)")
     z.add_argument("--fs", metavar="NAME", help="Erkennung uebersteuern")
     z.add_argument("--raw", action="store_true",
-                   help="roh oeffnen — ohne Dateisystem (nur save-as/rewrite)")
+                   help="roh oeffnen — ohne Dateisystem (nur save-as/rewrite/write-image)")
     z.add_argument("--text", action="store_true", help="Zeilenenden umsetzen")
     z.add_argument("--force", action="store_true", help="vorhandene ersetzen")
     # Bei der UDOS-Familie raet `put` die Kopfsektorangaben nicht mehr, sondern
@@ -134,7 +149,8 @@ Beispiele:
     z.add_argument("-q", "--quiet", action="store_true",
                    help="keine Fortschrittsanzeige")
     z.add_argument("--progress", choices=("json",),
-                   help="nur bei archive: Fortschritt und Ergebnis als JSON-Zeilen auf stdout")
+                   help="nur bei archive und write-image: Fortschritt und Ergebnis als "
+                        "JSON-Zeilen auf stdout")
 
     p.add_argument("befehl", nargs="?", help=argparse.SUPPRESS)
     p.add_argument("rest", nargs="*", help=argparse.SUPPRESS)
@@ -461,6 +477,158 @@ def main(argv: Optional[List[str]] = None) -> int:
             return _fehler(proto, "intern", f"{type(e).__name__}: {e}", 1)
 
 
+def _sitzung_oeffnen(o, zylinder: int, koepfe: int, *, read_ahead: bool) -> tuple:
+    """``(Sitzung, 0)`` oder ``(None, Exit)`` — der Fehler ist dann schon gemeldet."""
+    from app.gw import GreaseweazleFehlt, PhysicalSession
+
+    try:
+        return PhysicalSession.start(
+            drive=o.drive, cell_rate_kbps=o.rate, num_cyls=zylinder,
+            num_heads=koepfe, writable=o.write, rpm=o.rpm,
+            drive_rpm=o.drive_rpm,
+            read_ahead=read_ahead, verify_writes=not o.no_verify,
+            double_step=o.double_step), 0
+    except GreaseweazleFehlt:
+        # Die ausfuehrliche Fassung nennt DIESEN Interpreter — genau die Auskunft,
+        # die fehlt, wenn man im venv eines anderen Projekts steckt.
+        from app.gw import verfuegbarkeit
+        grund = verfuegbarkeit()[1]
+        return None, _fehler(o.proto, "laufwerk_fehlt", grund, 1, grund)
+    except Exception as e:                                   # noqa: BLE001
+        return None, _fehler(o.proto, "laufwerk", str(e), 1)
+
+
+def _abbild_hindernis(d, o, zylinder: int, koepfe: int) -> str:
+    """Warum sich das Abbild so nicht schreiben laesst (leer = es geht)."""
+    if d.physisch_schreiben_grund:
+        return d.physisch_schreiben_grund
+    if zylinder < d.medium_cylinders:
+        return (f"Das Abbild hat {d.medium_cylinders} Zylinder, angegeben sind "
+                f"--cyls {zylinder}.")
+    # Eine HD-Spur ist bei der Vorgabe 250 kbit/s laenger als eine Umdrehung: geschrieben
+    # wuerde Datenmuell, und auffallen wuerde es erst beim Pruef-Lesen — nachdem der
+    # alte Inhalt fort ist.  10 % Spielraum fuer Aufnahmen mit abweichender Drehzahl.
+    platz = o.rate * 1000 / 8 * 60 / o.rpm
+    laengste = max((d.track(c, h).bytes for c in range(d.medium_cylinders)
+                    for h in range(min(koepfe, d.medium_heads))), default=0)
+    if laengste > platz * 1.1:
+        return (f"Eine Spur des Abbilds hat {laengste} Byte, bei --rate {o.rate} "
+                f"--rpm {o.rpm} passen nur {platz:.0f} auf eine Umdrehung.  Fuer eine "
+                f"HD-Diskette: --rate 500, dazu --rpm 360 (5,25″) oder 300 (3,5″).")
+    return ""
+
+
+def _write_image(o) -> int:
+    """Ein Abbild auf die eingelegte Diskette schreiben (Entwurf 14 §12.4).
+
+    Das Gegenstueck zu ``save-as`` und derselbe Weg wie „Physische Diskette
+    überschreiben…" der Oberflaeche.  Anders als bei ``rewrite`` wird von der
+    eingelegten Diskette **nichts gelesen** — sie darf auch unformatiert sein.
+
+    Alles, was am Abbild scheitern kann, wird geprueft, **bevor** das Laufwerk
+    angefasst wird: danach ist der alte Inhalt fort.
+    """
+    from app.core_binding.k1520disk import DiskTool, K1520DiskError
+
+    proto = o.proto
+    if len(o.rest) != 1:
+        return _fehler(proto, "angaben_ungueltig",
+                       "write-image braucht genau ein Abbild (system.hfe)", 1)
+    quelle = Path(o.rest[0])
+    if not quelle.is_file():
+        return _fehler(proto, "abbild_fehler", f"{quelle} gibt es nicht.", 1)
+    try:
+        # Mit --raw auch ohne erkanntes Dateisystem; sonst ist „nicht erkannt" ein
+        # Fehler, denn meist heisst es: das ist die falsche Datei.
+        d = (DiskTool.open_raw if o.raw else DiskTool.open)(quelle, o.fs)
+    except K1520DiskError as e:
+        return _fehler(proto, "abbild_fehler", str(e), 2)
+
+    with d:
+        zylinder = o.cyls or d.medium_cylinders
+        koepfe = o.heads or d.medium_heads
+        hindernis = _abbild_hindernis(d, o, zylinder, koepfe)
+        if hindernis:
+            return _fehler(proto, "abbild_fehler", hindernis, 1)
+        if koepfe < d.medium_heads:
+            print(f"Hinweis: das Abbild hat {d.medium_heads} Seiten, geschrieben "
+                  f"wird nur Seite 0.", file=sys.stderr)
+
+        sitzung, rc = _sitzung_oeffnen(o, zylinder, koepfe, read_ahead=False)
+        if sitzung is None:
+            return rc
+        rc = 1
+        try:
+            try:
+                n = d.write_to_physical(sitzung)
+            except K1520DiskError as e:
+                return _fehler(proto, "abbild_fehler", str(e), 1)
+            rc = _schreiben_abwarten(sitzung, o, n)
+        except (Abgebrochen, KeyboardInterrupt):
+            # close() schreibt sonst erst alles Ausstehende zu Ende — Minuten, die
+            # derjenige, der abbricht, gerade nicht will.
+            sitzung.writable = False
+            with contextlib.suppress(Exception):
+                sitzung.sync.shutdown()
+            raise
+        finally:
+            if not sitzung.close() and rc == 0:
+                rc = _fehler(proto, "schreiben", sitzung.nicht_zurueckgeschrieben, 1)
+    if rc == 0:
+        if proto:
+            proto.fortschritt(1.0, "fertig")
+            proto.zeile("fertig", abbild=str(quelle), spuren=n)
+        else:
+            print(f"geschrieben: {quelle} ({n} Spuren)")
+    return rc
+
+
+#: So lange darf das Schreiben OHNE Fortschritt stehen, bevor es als Haenger gilt.
+#: Eine feste Gesamtfrist taugt nicht: 160 Spuren samt Pruef-Lesen dauern Minuten.
+STILLSTAND_S = 60.0
+
+
+def _schreiben_abwarten(sitzung, o, n: int) -> int:
+    """Warten, bis alle @p n Spuren geschrieben und geprueft sind; Exit-Kennung."""
+    proto = o.proto
+    zeigen = proto is None and not o.quiet and sys.stderr.isatty()
+    stand, seit, grund = None, time.monotonic(), ""
+    while True:
+        fertig = sitzung.sync.flush(500)
+        st = sitzung.stats()
+        if st is None:
+            return _fehler(proto, "schreiben", "Die Sitzung am Laufwerk ist beendet.", 1)
+        erledigt = min(n, st.writes_done if o.no_verify else st.verifies_done)
+        neu = (st.tracks_dirty, st.writes_done, st.verifies_done)
+        if neu != stand:
+            stand, seit = neu, time.monotonic()
+            text = f"{erledigt}/{n} Spuren geschrieben"
+            if proto:
+                proto.fortschritt(erledigt / n if n else 1.0, text)
+            elif zeigen:
+                sys.stderr.write(f"\r{text}   ")
+                sys.stderr.flush()
+        if fertig or st.tracks_defect:
+            break
+        if time.monotonic() - seit > STILLSTAND_S:
+            grund = sitzung.sync.last_error or f"seit {STILLSTAND_S:.0f} s kein Fortschritt"
+            break
+    if zeigen:
+        sys.stderr.write("\r" + " " * 60 + "\r")
+
+    if st.tracks_defect:
+        zuletzt = sitzung.sync.last_error
+        return _fehler(proto, "schreiben",
+                       f"Schadstelle auf {st.tracks_defect} Spur(en): "
+                       f"{sitzung.defect_tracks}"
+                       + (f" ({zuletzt})" if zuletzt else "")
+                       + ".  Die Diskette ist unvollstaendig beschrieben — eine "
+                         "fehlerfreie einlegen und den Befehl wiederholen.", 1)
+    if grund:
+        return _fehler(proto, "schreiben", f"Das Schreiben kam nicht voran: {grund}", 1)
+    return 0
+
+
 def _ausfuehren(o) -> int:
     proto = o.proto
 
@@ -470,15 +638,16 @@ def _ausfuehren(o) -> int:
     if o.befehl not in BEFEHLE:
         return _fehler(proto, "angaben_ungueltig",
                        f"unbekannter Befehl '{o.befehl}' (bekannt: {', '.join(BEFEHLE)})", 1)
-    if proto and o.befehl != "archive":
-        return _fehler(proto, "angaben_ungueltig", "--progress gibt es nur bei archive.", 1)
+    if proto and o.befehl not in MIT_PROTOKOLL:
+        return _fehler(proto, "angaben_ungueltig",
+                       f"--progress gibt es nur bei {' und '.join(MIT_PROTOKOLL)}.", 1)
 
     # ERST die Argumente pruefen, DANN das Laufwerk anfassen (Entwurf §12.3): ein
     # Tippfehler soll nicht erst nach zwei Minuten Einlesen auffallen — und er soll
     # auch dann gemeldet werden, wenn die Hosttools gar nicht installiert sind.
     # Frueher stand die Verfuegbarkeitspruefung hier davor; damit haing die Aussage
     # „dafuer braucht es --write" an einer freiwilligen Abhaengigkeit.
-    veraendernd = o.befehl in ("put", "rm", "rewrite")
+    veraendernd = o.befehl in VERAENDERND
     if veraendernd and not o.write:
         return _fehler(proto, "angaben_ungueltig",
                        f"'{o.befehl}' veraendert die eingelegte Diskette — dafuer "
@@ -500,28 +669,18 @@ def _ausfuehren(o) -> int:
             archiv_meta.aus_optionen(o)
         except archiv_meta.ArchivMetaFehler as e:
             return _fehler(proto, "angaben_ungueltig", str(e), 2)
-    if o.raw and o.befehl not in ("save-as", "rewrite", "info"):
+    if o.raw and o.befehl not in ("save-as", "rewrite", "info", "write-image"):
         return _fehler(proto, "angaben_ungueltig",
                        f"--raw gibt es ohne Dateisystem — '{o.befehl}' braucht eines.", 1)
 
-    from app.core_binding.k1520disk import DiskTool, K1520DiskError
-    from app.gw import GreaseweazleFehlt, PhysicalSession
+    if o.befehl == "write-image":
+        return _write_image(o)
 
-    try:
-        sitzung = PhysicalSession.start(
-            drive=o.drive, cell_rate_kbps=o.rate, num_cyls=o.cyls,
-            num_heads=o.heads, writable=o.write, rpm=o.rpm,
-            drive_rpm=o.drive_rpm,
-            read_ahead=True, verify_writes=not o.no_verify,
-            double_step=o.double_step)
-    except GreaseweazleFehlt:
-        # Die ausfuehrliche Fassung nennt DIESEN Interpreter — genau die Auskunft,
-        # die fehlt, wenn man im venv eines anderen Projekts steckt.
-        from app.gw import verfuegbarkeit
-        grund = verfuegbarkeit()[1]
-        return _fehler(proto, "laufwerk_fehlt", grund, 1, grund)
-    except Exception as e:                                   # noqa: BLE001
-        return _fehler(proto, "laufwerk", str(e), 1)
+    from app.core_binding.k1520disk import DiskTool, K1520DiskError
+
+    sitzung, rc = _sitzung_oeffnen(o, o.cyls or 80, o.heads or 2, read_ahead=True)
+    if sitzung is None:
+        return rc
 
     rc = 1
     try:

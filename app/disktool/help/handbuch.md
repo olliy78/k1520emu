@@ -912,9 +912,11 @@ Eintrag „417 kbit/s — 5,25″ HD 1,2M im 300-U/min-Laufwerk" wählen.
 k1520disktool --physical ls -l
 k1520disktool --physical save-as sicherung.hfe
 k1520disktool --physical --write put NEU.TXT
+k1520disktool --physical --write write-image system.hfe
 ```
 
-Befehle: `ls`, `info`, `check`, `get`, `put`, `rm`, `save-as`, `rewrite`; die
+Befehle: `ls`, `info`, `check`, `get`, `put`, `rm`, `save-as`, `rewrite`,
+`write-image` (ein Abbild auf die Diskette schreiben, ihr Inhalt geht verloren); die
 Laufwerksangaben aus dem Dialog heißen dort `--drive`, `--cyls`, `--heads`,
 `--rate`, `--rpm`, `--drive-rpm`, `--double-step`. **Ohne `--write` wird nichts verändert** — das ist
 Absicht: an der Kommandozeile fragt niemand nach.

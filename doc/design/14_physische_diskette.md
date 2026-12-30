@@ -1407,6 +1407,7 @@ reicht ihn weiter, vorhandene Aufrufe gelten unverändert.
 | `save-as <ziel.hfe>` | die ganze Diskette als Abbild sichern |
 | `archive <ziel.zip> [--label …]` | Abbild + Dateien + beide Inhaltsverzeichnisse (§12.3a) |
 | `rewrite` | Diskette neu beschreiben (§7.2) — **braucht `--write`** |
+| `write-image <abbild>` | Abbild auf die Diskette schreiben (§12.4), ohne sie vorher zu lesen; Abbild, Geometrie und Rate werden vor dem Laufwerk geprüft — **braucht `--write`** (2026-12-30) |
 
 Sitzungsschalter: `--drive a|b|0…3`, `--cyls`, `--heads`, `--rate`, `--rpm`,
 `--double-step`, `--fs NAME`, `--raw`, `--no-verify`, `--text`, `--force`,

@@ -74,7 +74,7 @@ def cli(monkeypatch, hfe):
 # Die Sperre — vor dem Motor, nicht danach
 # ─────────────────────────────────────────────────────────────────────────────
 
-@pytest.mark.parametrize("befehl", ["put", "rm", "rewrite"])
+@pytest.mark.parametrize("befehl", ["put", "rm", "rewrite", "write-image"])
 def test_veraendernde_befehle_brauchen_write(cli, capsys, befehl, tmp_path):
     """Ohne ``--write`` wird abgelehnt — und das Laufwerk bleibt unberuehrt.
 
@@ -309,3 +309,135 @@ def test_schadstelle_wird_gemeldet_und_der_ausweg_genannt(cli, capsys, tmp_path)
     assert rc == 1
     assert "Schadstelle" in aus.err
     assert "rewrite" in aus.err, "der Ausweg muss dabeistehen"
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# write-image — ein Abbild auf die eingelegte Diskette
+# ─────────────────────────────────────────────────────────────────────────────
+
+def _bootdiskette(tmp_path, endung="hfe"):
+    """CP/A-Bootdiskette mit einer Datei — die eingelegte (Ersatz-)Diskette traegt UDOS."""
+    from app.core_binding.k1520disk import DiskTool
+
+    boot = tmp_path / "boot.bin"
+    boot.write_bytes(bytes(i * 7 & 0xFF for i in range(15104)))
+    datei = tmp_path / "PROBE.TXT"
+    datei.write_bytes(b"auf die Diskette\r\n" * 40)
+    pfad = tmp_path / f"system.{endung}"
+    with DiskTool.create(pfad, "cpa_ds80_5x1024_boot", boot_image=boot) as d:
+        d.insert(datei, "PROBE.TXT")
+        d.flush()
+    return pfad, datei
+
+
+@pytest.mark.parametrize("endung", ["hfe", "img"])
+def test_write_image_ersetzt_die_ganze_diskette(cli, capsys, tmp_path, endung):
+    """Geschrieben, geprueft, wieder gelesen — und vorher nichts eingelesen."""
+    from app.core_binding.k1520disk import DiskTool
+
+    pfad, datei = _bootdiskette(tmp_path, endung)
+    rc = cli("--write", "write-image", str(pfad), "-q")
+    aus = capsys.readouterr()
+    assert rc == 0, aus.err
+    assert "160 Spuren" in aus.out
+    assert len(set(cli.geraet.geschrieben)) == 160
+    # Jede Spur wurde nur zum PRUEFEN gelesen: also nie, bevor sie geschrieben war.
+    assert len(cli.geraet.gelesen) == 160, "die alte Diskette wurde mit eingelesen"
+
+    zurueck = tmp_path / "zurueck.hfe"
+    assert cli("save-as", str(zurueck), "-q") == 0
+    with DiskTool.open(zurueck) as ist, DiskTool.open(pfad) as soll:
+        assert ist.filesystem == "cpa_ds80_5x1024_boot"
+        assert [e.name for e in ist.list()] == ["PROBE.TXT"]
+        a, b = tmp_path / "a.bin", tmp_path / "b.bin"
+        ist.read_boot_image(a)
+        soll.read_boot_image(b)
+        assert a.read_bytes() == b.read_bytes(), "Systemspuren verfaelscht"
+
+
+def _json_zeilen(text):
+    import json
+    return [json.loads(z) for z in text.splitlines()]
+
+
+def test_write_image_meldet_den_fortschritt_als_json(cli, capsys, tmp_path):
+    pfad, _ = _bootdiskette(tmp_path)
+    rc = cli("--write", "--progress=json", "write-image", str(pfad))
+    zeilen = _json_zeilen(capsys.readouterr().out)
+    assert rc == 0
+    assert {z["art"] for z in zeilen} == {"fortschritt", "fertig"}
+    anteile = [z["anteil"] for z in zeilen if z["art"] == "fortschritt"]
+    assert anteile == sorted(anteile) and anteile[-1] == 1.0
+    assert zeilen[-1] == {"art": "fertig", "abbild": str(pfad), "spuren": 160}
+
+
+def test_write_image_prueft_das_abbild_vor_dem_laufwerk(cli, capsys, tmp_path):
+    """Falsche Datei, keine Datei, zu klein, HD bei 250 kbit/s: Diskette unberuehrt."""
+    from app.core_binding.k1520disk import DiskTool
+
+    pfad, _ = _bootdiskette(tmp_path)
+    muell = tmp_path / "muell.img"
+    muell.write_bytes(b"kein Abbild" * 100)
+    hd = tmp_path / "hd.hfe"
+    with DiskTool.create(hd, "dos_ds80_15x512_hd", "HD") as d:
+        d.flush()
+    for argv, teil in (([], "genau ein Abbild"),
+                       ([str(tmp_path / "fehlt.hfe")], "gibt es nicht"),
+                       ([str(muell)], ""),
+                       ([str(pfad), "--cyls", "40"], "80 Zylinder"),
+                       ([str(hd)], "--rate 500")):
+        rc = cli("--write", "write-image", *argv)
+        aus = capsys.readouterr()
+        assert rc != 0, argv
+        assert "Fehler" in aus.err and teil in aus.err, (argv, aus.err)
+        assert cli.geraet.gelesen == [] and cli.geraet.geschrieben == [], argv
+
+
+def test_write_image_hd_mit_passender_rate(cli, capsys, tmp_path):
+    from app.core_binding.k1520disk import DiskTool
+
+    hd = tmp_path / "hd.hfe"
+    with DiskTool.create(hd, "dos_ds80_15x512_hd", "HD") as d:
+        d.flush()
+    rc = cli("--write", "write-image", str(hd), "--rate", "500", "--rpm", "360", "-q")
+    assert rc == 0, capsys.readouterr().err
+
+
+def test_write_image_meldet_eine_schadstelle(cli, capsys, tmp_path):
+    pfad, _ = _bootdiskette(tmp_path)
+    cli.geraet.schadhaft = {(5, 1)}
+    rc = cli("--write", "--progress=json", "write-image", str(pfad))
+    zeilen = _json_zeilen(capsys.readouterr().out)
+    assert rc == 1
+    fehler = [z for z in zeilen if z["art"] == "fehler"]
+    assert fehler and fehler[0]["kennung"] == "schreiben"
+    assert "5/1" in fehler[0]["text"]
+    assert not [z for z in zeilen if z["art"] == "fertig"]
+
+
+def test_write_image_abbruch_schreibt_nicht_zu_ende(cli, capsys, tmp_path):
+    """SIGTERM mitten im Schreiben: Exit 143, und der Rest bleibt ungeschrieben."""
+    import os
+    import signal
+    import threading
+    import time
+
+    pfad, _ = _bootdiskette(tmp_path)
+    echt = cli.geraet.write_track
+
+    def langsam(*a):
+        time.sleep(0.05)
+        echt(*a)
+    cli.geraet.write_track = langsam
+
+    def abbrechen():
+        while len(cli.geraet.geschrieben) < 5:
+            time.sleep(0.01)
+        os.kill(os.getpid(), signal.SIGTERM)
+    threading.Thread(target=abbrechen, daemon=True).start()
+
+    anfang = time.monotonic()
+    rc = cli("--write", "write-image", str(pfad), "-q")
+    assert rc == 143
+    assert time.monotonic() - anfang < 10
+    assert len(cli.geraet.geschrieben) < 100
