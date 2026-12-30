@@ -428,6 +428,12 @@ k1520_add_test(nanos_cpa SRC test_nanos_cpa.cpp LIBS ${_libs} k1520_fs
                          DEFS LOG_LEVEL=2 "KARTEN_FIXTURE_DIR=\"${CMAKE_SOURCE_DIR}/tests/fixtures/karten\""
                          TIMEOUT 180)
 
+# OSS 062-8471 mit dem CP/A-Treiber OSOSS.COM und Save-State (Entwurf 55 K3).
+k1520_add_test(oss_cpa SRC test_oss_cpa.cpp LIBS ${_libs} k1520_fs
+                       LABELS "${_lbl};fach_a5120"
+                       DEFS LOG_LEVEL=2 "KARTEN_FIXTURE_DIR=\"${CMAKE_SOURCE_DIR}/tests/fixtures/karten\""
+                       TIMEOUT 180)
+
 # RAM-Floppy RAF, Gastnachweis mit den Original-Treibern (doc/design/22_raf512.md §8 AP-R5):
 # RAFCPM.COM (M:) / RAF512.COM (P:) unter CP/A, SCPX 8915 und SCPX 1526 am PRG 710-1 —
 # Kapazitaetstest, Kennung RAFvalid.SYS, PIP/DIR, RESET erhaelt, Netz-Ein verwirft.

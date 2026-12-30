@@ -1580,7 +1580,7 @@ class K1520Emulator:
                 ``"em064"``, ``"em256"``, ``"em1024"`` (Neuentwicklung, 1 MB) ``"em1024+mapper"`` oder ``"em1024+mapper+4m"`` (4 MB Haupt-RAM)
                 (EM1024 mit Seitenabbildung und Schutz, Entwurf 52).  Nur am A5120 (sonst ValueError).
             ramfloppy: RAM-Floppy mit Speicherfenster — ``"nanos1"`` … ``"nanos4"``
-                (nur A5120/A5130/K8924); ``ramfloppy_basis`` = erstes Tor (Vorgabe C0H).
+                oder ``"oss"`` (nur A5120/A5130/K8924); ``ramfloppy_basis`` = erstes Tor (Vorgabe C0H).
             raf: RAM-Floppy — ``None``/``"none"`` = ohne, ``"raf128"``, ``"raf512"``
                 oder ``"raf2m"``; an jeder Maschine.  Wird direkt nach dem Anlegen
                 gesteckt (vor dem ersten Lauf); Fehler → ValueError.

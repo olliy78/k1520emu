@@ -288,7 +288,7 @@ public:
     /** @brief Die gesteckte K6022 (nullptr = keine). */
     K6022*       k6022()       { return k6022_.get(); }
     const K6022* k6022() const { return k6022_.get(); }
-    // ─── RAM-Floppys mit Speicherfenster (Entwurf 55 §5.2: NANOS-RAF, spaeter OSS, MKD256) ──
+    // ─── RAM-Floppys mit Speicherfenster (Entwurf 55 §5.2: NANOS-RAF, OSS, spaeter MKD256) ──
     // Wie die RAF: nach dem Anlegen, VOR dem ersten run()/reset().  Nur A5120/A5130/K8924
     // (@ref unterstuetztRamFloppy).  Eine Maschine haelt EINE solche Bestueckung.
     virtual bool unterstuetztRamFloppy() const { return false; }

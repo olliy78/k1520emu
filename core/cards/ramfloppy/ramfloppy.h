@@ -1,14 +1,14 @@
 /**
  * @file ramfloppy.h
  * @brief Gemeinsamer Unterbau der steckbaren RAM-Floppys mit Speicherfenster (Entwurf 55 §5.2):
- *        NANOS-RAF; spaeter OSS 062-8471 und MKD256.  (Die aeltere RAF auf 88H/89H hat kein
+ *        NANOS-RAF, OSS 062-8471; spaeter MKD256.  (Die aeltere RAF auf 88H/89H hat kein
  *        Fenster und bleibt fuer sich, core/cards/raf/.)
  *
  * Eine Karte = E/A-Tore (BusDevice) + Vorrangspeicher ueber /MEMDI (MemdiDriver) + ein linearer
  * Inhalt.  Die Basisklasse kennt Inhalt, Stand-by-Ablage, Save-State und das Stecken; die
  * Ableitung kennt nur Tore, Latches und die Adressrechnung.
  *
- * Neue Karte (K3/K4): Ableitung + eine Zeile in ramFloppyTypen()/ramFloppyErzeugen().
+ * Neue Karte (K4): Ableitung + eine Zeile in ramFloppyTypen()/ramFloppyErzeugen().
  */
 
 #pragma once
@@ -43,6 +43,8 @@ public:
     virtual std::string latchText() const = 0;
 
     // ─── Stand-by-Ablage: Rohdatei, Groesse muss exakt passen ────────────────
+    /// false = die Karte verliert den Inhalt (OSS): Laden und Speichern lehnen ab.
+    virtual bool standbyFaehig() const { return true; }
     bool ladeInhalt(const std::string& pfad);
     bool speichereInhalt(const std::string& pfad) const;
 

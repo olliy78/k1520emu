@@ -3237,7 +3237,7 @@ class MainWindow(QMainWindow):
 
     def _raf_standby_wirkt(self, emu=None) -> bool:
         emu = emu if emu is not None else getattr(self, "emulator", None)
-        return bool(self._raf_standby and self._raf_variante(emu))
+        return bool(self._raf_standby and raf.standby_moeglich(self._raf_variante(emu)))
 
     def _raf_laden(self, emu=None) -> bool:
         """Stand-by: die Ablage in die RAM-Disk von *emu* laden.

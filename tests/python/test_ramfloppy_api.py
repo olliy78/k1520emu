@@ -1,4 +1,4 @@
-"""RAM-Floppy mit Speicherfenster (NANOS) ueber C-ABI und Bindung (Entwurf 55 K2)."""
+"""RAM-Floppy mit Speicherfenster (NANOS, OSS) ueber C-ABI und Bindung (Entwurf 55 K2)."""
 
 import pytest
 
@@ -25,6 +25,23 @@ def test_anlegen(karten):
     assert emu.raf_variant == ""
 
 
+def test_oss_ohne_ablage(tmp_path):
+    emu = _emu(ramfloppy="oss")
+    assert (emu.ramfloppy_variant, emu.ramfloppy_size, emu.ramfloppy_basis) == ("oss", 48 * KB, 0xEE)
+    assert emu.ramfloppy_peek(0) == 0xA5
+    quelle = tmp_path / "in.bin"
+    quelle.write_bytes(bytes(48 * KB))
+    assert emu.ramfloppy_load(quelle) is False and emu.ramfloppy_peek(0) == 0xA5
+    assert emu.ramfloppy_save(tmp_path / "out.bin") is False
+    assert not (tmp_path / "out.bin").exists()
+
+
+@pytest.mark.parametrize("typ", ["nanos1", "oss"])
+def test_standby_oberflaeche_und_kern_einig(typ, tmp_path):
+    from app import raf
+    assert raf.standby_moeglich(typ) is _emu(ramfloppy=typ).ramfloppy_save(tmp_path / "x")
+
+
 def test_basis_waehlbar():
     assert _emu(ramfloppy="nanos1", ramfloppy_basis=0x40).ramfloppy_basis == 0x40
 
@@ -41,6 +58,8 @@ def test_ohne_karte(tmp_path):
 @pytest.mark.parametrize("kw,text", [
     (dict(ramfloppy="nanos7"), "Unbekannte"),
     (dict(ramfloppy="nanos1", ramfloppy_basis=0xC1), "Vielfaches"),
+    (dict(ramfloppy="oss", ramfloppy_basis=0xC0), "fest"),
+    (dict(ramfloppy="oss", machine="k8915"), "A5120"),
     (dict(ramfloppy="nanos1", machine="k8915"), "A5120"),
     (dict(ramfloppy="nanos1", machine="prg710"), "A5120"),
     (dict(ramfloppy="nanos1", net={"basis": 0xC0}), "belegt .NANOS-RAF"),

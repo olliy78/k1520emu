@@ -259,7 +259,7 @@ Regeln wie in Entwurf 50 §8 (Bau und Test nur über `tools/dev.sh`, Code ohne U
 | **K0** ✔ | Bestandsaufnahme: Portkarte am Code, /MEMDI bei K7024/K7023, Tempo-Ausgangswert, Testsysteme mit der WB bauen | – | Tabelle hier in §7a, Testsysteme eingecheckt |
 | **K1** ✔ | Bus: Zyklusart (§5.1) | K0 | alle Bestandstests grün, EM bitgleich, Tempo gehalten |
 | **K2** ✔ | NANOS-RAF | K1 | §6 |
-| **K3** | OSS | K1 | §6 |
+| **K3** ✔ | OSS | K1 | §6 |
 | **K4** | MKD256 | K1 | §6, 256 und 512 KB, Bild bleibt heil |
 | **K5** | DSY5 | K0 | §6 |
 | **K6** | K5120 | K0 | §6 |
@@ -496,6 +496,22 @@ ohne Karte `??`), `py_ramfloppy_api`, `py_ramfloppy_gui`.
 
 **Offen:** Merkposten, Handbuch-Gesamtbild und `CLAUDE.md`-Absatz in K11.  Die Netz-Vorauswahl C0H kollidiert mit der NANOS-Basis;
 die Netzkarte faellt dann mit Meldung weg.
+
+### K3: OSS 062-8471, CP/A-Umfang (2026-12-31)
+
+**Umgesetzt:** Typ `oss` im Unterbau aus K2 (`core/cards/oss/`), Auswahl/Konfiguration/C-ABI/Werkzeuge wie NANOS.
+
+- Tore EEH/EFH fest (belegt: Handbuch Abb. 5, AB0 nicht dekodiert); 3CH legt 4000H–FFFFH auf die Karte (auch Befehlsholen,
+  belegt Abschn. 15.5.1), 00H und /RESET schalten ab.  Jedes andere Steuerwort schaltet ab, eine Warnung je Wert.
+  [?] Am Geraet schriebe 3AH in den Seitensteuerspeicher.
+- Inhalt nach Netz-Ein und /RESET: A5H.  Neuer Schalter `RamFloppyKarte::standbyFaehig()` (Oberflaeche:
+  `app/raf.py::OHNE_STANDBY`, Kaestchen ausgegraut, keine Datei).  Ein Zwischenstand ohne Kartenblock setzt die OSS
+  wie ein RESET zurueck.
+- [?] Handbuch 15.3.1 Nr. 5: die damalige Bildspeicherkarte stoert den Parallelbetrieb ab F800H; im Emulator folgt sie
+  /MEMDI (K1).  Der CP/A-Treiber nutzt nur bis F7FFH.
+
+**Waechter:** `Oss.*`, `OssCpa.*` (`OSOSS.COM`), `OssMaschine.*`, `py_ramfloppy_api`, `py_ramfloppy_gui`.
+**Nicht gebaut (nur SIOS):** Seitensteuerung, Interruptzaehler, Speicher-/E/A-Schutz, NMI.
 
 ## 8. Risiken
 

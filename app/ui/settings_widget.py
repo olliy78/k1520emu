@@ -778,7 +778,7 @@ class SettingsWidget(QWidget):
     # ── RAM-Disk (RAF) ───────────────────────────────────────────────────────
 
     def _on_raf_combo(self, _idx: int):
-        self.raf_standby_box.setEnabled(self.raf_value() != raf.KEINE)
+        self.raf_standby_box.setEnabled(raf.standby_moeglich(self.raf_value()))
         if self._raf_guard:
             return
         self.rafChanged.emit(self.raf_value())
@@ -797,6 +797,7 @@ class SettingsWidget(QWidget):
         self._raf_guard = True
         idx = self.raf_combo.findData(raf.normalize(typ))
         self.raf_combo.setCurrentIndex(idx if idx >= 0 else 0)
+        self.raf_standby_box.setEnabled(raf.standby_moeglich(self.raf_value()))
         self._raf_guard = False
 
     def raf_standby_value(self) -> bool:

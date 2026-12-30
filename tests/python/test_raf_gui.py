@@ -90,10 +90,10 @@ def test_auswahlfeld_und_kaestchen_in_jedem_programm(qapp, konfig_ordner, maschi
         sw = w.settings_widget
         assert not sw.raf_combo.isHidden()
         assert not sw.raf_standby_box.isHidden()
-        # Das A5120-Programm bietet dazu die NANOS-RAF an (test_ramfloppy_gui.py).
+        # Das A5120-Programm bietet dazu NANOS-RAF und OSS an (test_ramfloppy_gui.py).
         assert [sw.raf_combo.itemData(i) for i in range(sw.raf_combo.count())][:4] == \
             ["none", "raf128", "raf512", "raf2m"]
-        assert sw.raf_combo.count() == (8 if maschine == "a5120" else 4)
+        assert sw.raf_combo.count() == (9 if maschine == "a5120" else 4)
         assert [sw.raf_combo.itemText(i) for i in range(sw.raf_combo.count())][:4] == \
             ["keine", "RAF 128 (128 KByte)", "RAF 512 (512 KByte)", "RAF-2M (2 MByte)"]
         assert "88H/89H" in sw.raf_combo.toolTip()

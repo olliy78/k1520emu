@@ -1,4 +1,4 @@
-"""NANOS-RAF in der Oberflaeche (Entwurf 55 K2): Auswahlfeld, Konfiguration, Stand-by, Konflikt."""
+"""NANOS-RAF und OSS in der Oberflaeche (Entwurf 55 K2/K3): Auswahlfeld, Konfiguration, Stand-by, Konflikt."""
 
 from pathlib import Path
 
@@ -48,7 +48,7 @@ def test_nur_im_a5120_programm(qapp, konfig_ordner, maschine):
     w = _fenster(qapp, maschine)
     try:
         box = w.settings_widget.raf_combo
-        assert all(box.findData(t) < 0 for t in NANOS)
+        assert all(box.findData(t) < 0 for t in NANOS + ["oss"])
         w._apply_config({"machine": {"ramfloppy": "nanos1"}})
         assert w.emulator.ramfloppy_variant == "" and w._raf == "none"
     finally:
@@ -67,6 +67,30 @@ def test_auswahl_und_nie_beide(qapp, konfig_ordner):
         assert w.emulator.raf_variant == "raf512" and w.emulator.ramfloppy_variant == ""
     finally:
         _zu(w, qapp)
+
+
+def test_oss_ohne_standby(qapp, konfig_ordner):
+    w = _fenster(qapp)
+    try:
+        sw = w.settings_widget
+        _waehle(w, qapp, "nanos1")
+        sw.raf_standby_box.setChecked(True)
+        _waehle(w, qapp, "oss")
+        assert w.emulator.ramfloppy_variant == "oss" and w.emulator.raf_variant == ""
+        assert not sw.raf_standby_box.isEnabled()
+    finally:
+        _zu(w, qapp)
+    assert not (konfig_ordner / "oss_a5120emu.bin").exists()
+    assert not (konfig_ordner / "raf_a5120emu.bin").exists()
+    w = _fenster(qapp)
+    try:
+        assert w.emulator.ramfloppy_variant == "oss"
+        assert not w.settings_widget.raf_standby_box.isEnabled()
+        _waehle(w, qapp, "raf512")
+        assert w.settings_widget.raf_standby_box.isEnabled()
+    finally:
+        _zu(w, qapp)
+    assert not (konfig_ordner / "oss_a5120emu.bin").exists()
 
 
 def test_konfiguration(qapp, konfig_ordner):

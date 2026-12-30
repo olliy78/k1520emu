@@ -1,5 +1,6 @@
 #include "core/cards/ramfloppy/ramfloppy.h"
 #include "core/cards/nanos_raf/nanos_raf.h"
+#include "core/cards/oss/oss.h"
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
@@ -61,6 +62,7 @@ void RamFloppyKarte::powerOn() {
 }
 
 bool RamFloppyKarte::ladeInhalt(const std::string& pfad) {
+    if (!standbyFaehig()) return false;
     std::ifstream f(pfad, std::ios::binary);
     if (!f) return false;
     std::vector<uint8_t> d((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
@@ -70,6 +72,7 @@ bool RamFloppyKarte::ladeInhalt(const std::string& pfad) {
 }
 
 bool RamFloppyKarte::speichereInhalt(const std::string& pfad) const {
+    if (!standbyFaehig()) return false;
     std::ofstream f(pfad, std::ios::binary | std::ios::trunc);
     if (!f) return false;
     f.write(reinterpret_cast<const char*>(mem_.data()), std::streamsize(mem_.size()));
@@ -117,7 +120,7 @@ bool RamFloppyKarte::loadState(const std::vector<uint8_t>& block, std::string& f
 }
 
 const std::vector<std::string>& ramFloppyTypen() {
-    static const std::vector<std::string> t = {"nanos1", "nanos2", "nanos3", "nanos4"};
+    static const std::vector<std::string> t = {"nanos1", "nanos2", "nanos3", "nanos4", "oss"};
     return t;
 }
 
@@ -130,6 +133,13 @@ std::unique_ptr<RamFloppyKarte> ramFloppyErzeugen(const std::string& typ, int ba
             return nullptr;
         }
         return std::make_unique<NanosRaf>(karten, static_cast<uint8_t>(b));
+    }
+    if (typ == "oss") {
+        if (basis >= 0 && basis != OssKarte::kBasis) {
+            fehler = "OSS: die Tore EEH/EFH sind fest";
+            return nullptr;
+        }
+        return std::make_unique<OssKarte>();
     }
     std::string liste;
     for (const auto& t : ramFloppyTypen()) liste += (liste.empty() ? "" : "|") + t;

@@ -421,7 +421,8 @@ if(BUILD_K1520)
     target_include_directories(k1520_raf PUBLIC ${CMAKE_SOURCE_DIR})
 
     # RAM-Floppys mit Speicherfenster (Entwurf 55): gemeinsamer Unterbau + NANOS-RAF
-    add_library(k1520_ramfloppy STATIC core/cards/ramfloppy/ramfloppy.cpp core/cards/nanos_raf/nanos_raf.cpp)
+    add_library(k1520_ramfloppy STATIC core/cards/ramfloppy/ramfloppy.cpp core/cards/nanos_raf/nanos_raf.cpp
+                                  core/cards/oss/oss.cpp)
     target_link_libraries(k1520_ramfloppy PUBLIC k1520_bus k1520_logger)
     target_include_directories(k1520_ramfloppy PUBLIC ${CMAKE_SOURCE_DIR})
 

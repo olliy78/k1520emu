@@ -56,12 +56,18 @@ RAMFLOPPY_TYPEN = {
     "nanos2": "NANOS-RAF, 2 Karten (512 KByte)",
     "nanos3": "NANOS-RAF, 3 Karten (768 KByte)",
     "nanos4": "NANOS-RAF, 4 Karten (1 MByte)",
+    "oss": "OSS 062-8471 (48 KByte)",
 }
+
+#: Karten, die den Inhalt bei RESET und Netz-Aus verlieren: keine Stand-by-Ablage.
+OHNE_STANDBY = ("oss",)
 
 #: Zusatz zum Hinweistext in Programmen mit diesen Karten.
 RAMFLOPPY_TIPP = ("  NANOS-RAF: E/A ab C0H, Fenster F700H, Laufwerk M: (CP/A mit NANOS-Treiber).  "
                   "Die Netzwerkkarte liegt ab Werk ebenfalls auf C0H und braucht dann eine "
-                  "andere Basis; ab drei NANOS-Karten gilt das auch für die GIDE auf D0H.")
+                  "andere Basis; ab drei NANOS-Karten gilt das auch für die GIDE auf D0H.  "
+                  "OSS: E/A EEH/EFH, 4000H–FFFFH, Laufwerk M: (CP/A mit OSS-Treiber); der "
+                  "Inhalt geht bei RESET verloren.")
 
 _SCHLUESSEL = {k for k, _ in TYPEN} | set(RAMFLOPPY_TYPEN)
 
@@ -109,6 +115,12 @@ def fuer_konfig(typ, standby: bool) -> dict:
     if ramfloppy_param(typ):
         d["ramfloppy"] = typ
     return d
+
+
+def standby_moeglich(typ) -> bool:
+    """Ob *typ* eine Karte ist, deren Inhalt man sichern kann."""
+    typ = normalize(typ)
+    return typ != KEINE and typ not in OHNE_STANDBY
 
 
 def standby_normalize(wert) -> bool:

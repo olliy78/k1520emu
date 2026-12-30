@@ -1455,6 +1455,21 @@ bis 1 MByte). Es ist immer nur eine RAM-Disk gesteckt, RAF oder NANOS.
   der Netzwerkkarte ändern. Ebenso bei drei oder vier NANOS-Karten und der GIDE
   auf D0H.
 
+### OSS 062-8471 (nur A5120, A5130, K8924)
+
+Dasselbe Feld bietet im `a5120emu` auch die robotron-Speichererweiterung **OSS
+062-8471** (48 KByte) an, so weit CP/A sie als RAM-Disk benutzt.
+
+* E/A-Adressen EEH/EFH; die Karte blendet 4000H–FFFFH anstelle des
+  Hauptspeichers ein.
+* Das Betriebssystem braucht den **OSS-Treiber** (ein CP/A mit `oss=1`). Er legt
+  die RAM-Disk als **M:** mit 46 KByte an; ohne Karte meldet er
+  `- OSS als RAM-Floppy ??`.
+* Der Inhalt geht bei **RESET** und Ausschalten verloren, das Verzeichnis ist
+  nach jedem Neustart leer. **Stand-by** gibt es deshalb nicht.
+* Die nur von SIOS benutzten Funktionen (Seitensteuerung, Speicherschutz) sind
+  nicht nachgebildet.
+
 ## Die Steckkarten GIDE, USB und Netz im Überblick
 
 Vier Bestandteile der GUN-Platine (und ihrer Verwandten) lassen sich in A5120, K8915, PRG 710/-1 und PC 1715

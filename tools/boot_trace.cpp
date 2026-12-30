@@ -26,7 +26,7 @@
  *                    Kommunikationstransaktion der Karte (PIO A32, A33–A36, A22,
  *                    Quittungen, Moduswechsel, TREN/BUSRQ/BUSAK, RESET16, NVI) wird
  *                    eine Zeile "EM …" (Vorgabe em256)
- *     --ramfloppy <typ[@basis]> NANOS-RAF stecken (nanos1..nanos4, nur A5120)
+ *     --ramfloppy <typ[@basis]> NANOS-RAF (nanos1..nanos4) oder OSS (oss) stecken, nur A5120
  *     --raf <typ>    RAM-Floppy stecken (raf128|raf512|raf2m|none), vor dem ersten Lauf;
  *                    gilt fuer alle Maschinen (A5120, --em, --machine k8915|prg710[-1])
  *     --ohne-atp-zusatz   PRG 710/710-1: ATP-Zusatz abschalten (Vorgabe seit AP-B2 AN; `--atp-zusatz` bleibt als Kurzform)
@@ -377,7 +377,7 @@ int main(int argc, char** argv) {
     bool gide_opt = false; int gide_basis = -1; std::string gide_image;   // --gide[=basis] / --gide-image: IDE-Karte GIDE
     bool net_opt = false; int net_basis = -1;   // --net[=basis]: KCNet
     bool usb_opt = false; int usb_basis = -1; std::string usb_dir;   // --usb[=basis] / --usb-dir: GUN-USB
-    std::string ramfloppy_opt;           // --ramfloppy nanos1..4[@basis] (Entwurf 55, nur A5120)
+    std::string ramfloppy_opt;           // --ramfloppy nanos1..4[@basis]|oss (Entwurf 55, nur A5120)
     std::string raf_opt;                 // --raf none|raf128|raf512|raf2m: RAM-Floppy vor dem ersten Lauf stecken
     bool        ptape_opt = false;       // --ptape: Lochstreifen-Karte K6022 vor dem ersten Lauf stecken
     bool        tape_opt = false;        // --tape/--tape2/--tape-card: Kassettenkarte K5020
