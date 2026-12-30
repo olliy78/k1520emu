@@ -28,7 +28,7 @@ K3521 karte(uint16_t base, K3521::Memdi m = K3521::Memdi::Bus) {
 class Vorrang5000 : public MemdiDriver {
 public:
     uint8_t cell = 0x5A;
-    bool drivesMemdi(uint16_t a) override { return (a & 0xF000) == 0x5000; }
+    bool drivesMemdi(uint16_t a, Zyklus) override { return (a & 0xF000) == 0x5000; }
     uint8_t memRead(uint16_t) override { return cell; }
     void memWrite(uint16_t, uint8_t d) override { cell = d; }
 };

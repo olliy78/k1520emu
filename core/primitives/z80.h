@@ -183,6 +183,14 @@ public:
      *        zustellt, fragt @ref interruptAnnehmbar.
      */
     bool ei_schatten = false;
+    /**
+     * @brief true waehrend eines Befehlsholzyklus (/M1 mit /MREQ) in @ref readByte.
+     *
+     * Gesetzt beim ersten Opcode-Byte und beim zweiten nach CB/ED/DD/FD; NICHT bei
+     * Operanden, nicht bei d und op von DD CB d op / FD CB d op.  Wer /M1 braucht
+     * (Zyklusart am Bus, K1520Bus::memRead), liest es im Rueckruf.
+     */
+    bool m1 = false;
     /// Maskierbarer Interrupt jetzt annehmbar (IFF1 und nicht unmittelbar nach `EI`).
     bool interruptAnnehmbar() const { return IFF1 && !ei_schatten; }
     ///@}
@@ -356,6 +364,9 @@ private:
      * @return Read byte.
      */
     uint8_t fetchByte();
+
+    /** @brief Wie fetchByte(), aber als Befehlsholzyklus (@ref m1 gesetzt). */
+    uint8_t fetchOpcode();
 
     /**
      * @brief Reads the next 16-bit word at PC and increments PC by 2.

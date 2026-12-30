@@ -70,7 +70,7 @@ K2526::K2526(K1520Bus& bus, const A5120Config& cfg)
     // ZVE2 (DMA, /BAO) und Refresh sind ausgenommen (eigene Callbacks unten).
     cpu_.readByte = [this](uint16_t a) -> uint8_t {
         if (spa_.programmieren()) spa_.programmiere(a);
-        return bus_.memRead(a);
+        return bus_.memRead(a, cpu_.m1);
     };
     cpu_.writeByte = [this](uint16_t a, uint8_t d) {
         if (spa_.programmieren()) {
@@ -104,7 +104,7 @@ K2526::K2526(K1520Bus& bus, const A5120Config& cfg)
     // ZVE2 teilt denselben Bus mit ZVE1.  Der DMA-Code laeuft unter OS-Kontrolle
     // und darf auf alle Speicherbereiche zugreifen (kein Q240-Filter).
     // Kein retiCallback: ZVE2 fuehrt keine Interrupt-Service-Routinen aus.
-    zve2_.readByte  = [this](uint16_t a)           { return bus_.memRead(a); };
+    zve2_.readByte  = [this](uint16_t a)           { return bus_.memRead(a, zve2_.m1); };
     zve2_.writeByte = [this](uint16_t a, uint8_t d){ bus_.memWrite(a, d); };
     zve2_.readPort  = [this](uint16_t p)           { return bus_.ioRead(p); };
     zve2_.writePort = [this](uint16_t p, uint8_t d){ bus_.ioWrite(p, d); };

@@ -191,7 +191,7 @@ F1H/F2H, EEH/EFH und 60H–6FH sind am Code geprüft frei, C0H–C7H nur ohne Ne
 | NANOS | Richtung (READDI) |
 | Farb-BWS | Richtung (/MEMDI nur beim Lesen) |
 
-Vorschlag: `drivesMemdi(addr, Zyklus)` mit `Zyklus {Befehl, Lesen, Schreiben}`.  Die Z80-Klasse holt Befehle und Operanden über
+Umgesetzt in K1 (§7b): `drivesMemdi(addr, Zyklus)` mit `Zyklus {Befehl, Lesen, Schreiben}`.  Die Z80-Klasse holt Befehle und Operanden über
 dieselbe Funktion `readByte`; sie muss dem Bus das Befehlsholen melden (auch das zweite Byte nach CB/ED/DD/FD, nicht das letzte
 Byte von DD CB d op).  Das berührt den heißen Speicherpfad.  Bedingung: ohne Vorrangspeicher bleibt es bei dem einen Vergleich, und
 der Durchsatz sinkt nicht messbar (Messung vorher und nachher, gleiche Last).
@@ -257,7 +257,7 @@ Regeln wie in Entwurf 50 §8 (Bau und Test nur über `tools/dev.sh`, Code ohne U
 | AP | Inhalt | hängt ab von | Abnahme |
 |---|---|---|---|
 | **K0** ✔ | Bestandsaufnahme: Portkarte am Code, /MEMDI bei K7024/K7023, Tempo-Ausgangswert, Testsysteme mit der WB bauen | – | Tabelle hier in §7a, Testsysteme eingecheckt |
-| **K1** | Bus: Zyklusart (§5.1) | K0 | alle Bestandstests grün, EM bitgleich, Tempo gehalten |
+| **K1** ✔ | Bus: Zyklusart (§5.1) | K0 | alle Bestandstests grün, EM bitgleich, Tempo gehalten |
 | **K2** | NANOS-RAF | K1 | §6 |
 | **K3** | OSS | K1 | §6 |
 | **K4** | MKD256 | K1 | §6, 256 und 512 KB, Bild bleibt heil |
@@ -453,6 +453,28 @@ Außerdem `k2521.cpp:56`, `zre8762.cpp:18`, `pc1715_zre.cpp:189`, `machines/pc17
 
 Die Alternative eigener Callback `readOpcode` müsste an jeder Stelle oben gesetzt oder je Holen geprüft werden.  Die
 Debugger- und Trace-Zugriffe (`memReadDebug`) zählen als Datenlesen.
+
+## 7b. Stand der Umsetzung
+
+### K1: Zyklusart am Bus (2026-12-30)
+
+**Umgesetzt** wie in §7a.4 empfohlen:
+
+- `enum class Zyklus {Befehl, Lesen, Schreiben}`, `MemdiDriver::drivesMemdi(addr, Zyklus)`, `K1520Bus::memRead(addr, m1 = false)`;
+  Debugger- und Trace-Zugriffe zaehlen als Lesen.  Bei mehreren Treibern gewinnt je Zugriff der zuerst angemeldete, der zieht,
+  beim Lesen wie beim Schreiben.
+- `Z80::m1` an den fuenf M1-Stellen (`fetchOpcode`, eingebettet); beide CPUs der K2526 reichen ihn an den Bus.
+- K7024 und K7023 verwerfen Schreibzyklen bei `memdiActive()` (§7a.2).  Ein EM-Fenster ueber F800H-FFFFH beschreibt das Bild
+  nicht mehr; ohne Vorrangspeicher (K8915, PRG 710, A5120 ohne EM) aendert sich nichts.  `vramWrite` kommt weiter an.
+
+**Tempo** (§7a.3, 200 Mio Takte, alte und neue Bibliothek abwechselnd, je 15 Laeufe, Fremdlast 17-23): paarweiser Median
+neu/alt **1,006** ohne EM (Kleinstwert 2,68 -> 2,58 s, Median 3,78 -> 3,85 s) und **0,989** mit `em256` (Median 4,93 -> 4,80 s).
+callgrind ueber denselben Lauf: 24,978 -> 24,922 Mrd. Befehle (-0,2 %).  Die absoluten Zeiten haengen an der Fremdlast.
+Falle: ein nicht eingebettetes `fetchOpcode`, das `fetchByte` ruft, kostete rund 7 % Laufzeit.
+
+**Waechter:** `Zyklus.*` (`tests/unit/bus/test_zyklus.cpp`): Zyklusfolge je Befehlsklasse (Praefixe, DD CB d op, LDIR, IM2,
+PUSH/POP), LDIR mit einem nur beim Lesen ziehenden Treiber, Vorrang bei zwei Treibern, /M1 von ZVE1 und ZVE2, K7024/K7023
+unter /MEMDI, EM-Fenster ueber dem Bild.
 
 ## 8. Risiken
 

@@ -24,7 +24,7 @@ K3525 karte(uint16_t base, bool memdi_source = false) {
 class Vorrang4000 : public MemdiDriver {
 public:
     uint8_t cell = 0x5A;
-    bool drivesMemdi(uint16_t a) override { return (a & 0xFF00) == 0x4000; }
+    bool drivesMemdi(uint16_t a, Zyklus) override { return (a & 0xFF00) == 0x4000; }
     uint8_t memRead(uint16_t) override { return cell; }
     void memWrite(uint16_t, uint8_t d) override { cell = d; }
 };

@@ -97,14 +97,24 @@ public:
 };
 
 /**
+ * @brief Art eines Speicherzyklus, wie ein @ref MemdiDriver sie am Bus sieht
+ *        (/M1, /RD, /WR).  `Befehl` = Opcode-Holen (/M1), `Lesen` = Operanden und Daten.
+ */
+enum class Zyklus { Befehl, Lesen, Schreiben };
+
+/**
  * @brief Speicher mit **Vorrang** ueber die Bus-Leitung /MEMDI (Speicherprioritaetenkette).
  *
- * Ein solches Geraet entscheidet **je Zugriff allein aus der anliegenden Adresse**
- * (und seinem eigenen Zustand), ob es den Zugriff uebernimmt.  Uebernimmt es ihn, zieht
+ * Ein solches Geraet entscheidet **je Zugriff aus der anliegenden Adresse und der
+ * Zyklusart** (und seinem eigenen Zustand), ob es den Zugriff uebernimmt.  Uebernimmt es ihn, zieht
  * es fuer genau diesen Buszyklus /MEMDI (X1 C09) und bedient ihn selbst; jede Speicher-
  * gruppe, die auf die Bus-Leitung /MEMDI gebrueckt ist, bleibt dann still
- * (K3526-Gruppe mit `memdi_source = false`).  Einziges solches Geraet ist heute das
- * Erweiterungsmodul EM064/EM256 des A5120.16 (`core/cards/em/`, MEN → /MEMDI).
+ * (K3526-Gruppe mit `memdi_source = false`, K7024, K7023, K3521, K3525).  Einziges
+ * solches Geraet ist heute das Erweiterungsmodul EM064/EM256 des A5120.16
+ * (`core/cards/em/`, MEN → /MEMDI); es ignoriert die Zyklusart.
+ *
+ * Sind mehrere angemeldet, gewinnt je Zugriff der **zuerst angemeldete**, der zieht —
+ * beim Lesen wie beim Schreiben; die uebrigen sehen den Zyklus nicht.
  *
  * Nicht zu verwechseln mit MEMDI1/2 der Rueckverdrahtung (Koppelbus): das ist ein
  * *statischer* Pegel vom BS-PIO A7, auf den nur eigens gebrueckte Gruppen hoeren.
@@ -112,13 +122,13 @@ public:
 class MemdiDriver : public MemDevice {
 public:
     /**
-     * @brief Uebernimmt das Geraet den Zugriff auf @p addr (zieht es /MEMDI)?
+     * @brief Uebernimmt das Geraet den Zugriff @p zyklus auf @p addr (zieht es /MEMDI)?
      *
      * Wird auf dem heissen Pfad bei JEDEM Speicherzugriff gefragt, solange das Geraet
      * eingesteckt ist — muss also billig sein.  Nicht const: ein Geraet darf sich die
      * Adresse merken (Adresslatch).
      */
-    virtual bool drivesMemdi(uint16_t addr) = 0;
+    virtual bool drivesMemdi(uint16_t addr, Zyklus zyklus) = 0;
 };
 
 /**
@@ -259,7 +269,8 @@ public:
     void unregisterMem(MemDevice* dev);
 
     /**
-     * @brief Ein Geraet mit Vorrang ueber /MEMDI anmelden (s. @ref MemdiDriver).
+     * @brief Ein Geraet mit Vorrang ueber /MEMDI anmelden (s. @ref MemdiDriver);
+     *        Anmeldereihenfolge = Vorrang.
      *
      * Solange keines angemeldet ist, kostet das im Speicherpfad genau einen Vergleich
      * — der A5120 ohne Erweiterungsmodul laeuft unveraendert.
@@ -306,9 +317,10 @@ public:
      * sonst das zuletzt registrierte lesbare Geraet der Adresse.
      *
      * @param addr Address to read (0x0000–0xFFFF)
+     * @param m1   true = Befehlsholzyklus (/M1); nur fuer Vorrangspeicher von Belang.
      * @return Data byte at that address
      */
-    uint8_t memRead(uint16_t addr);
+    uint8_t memRead(uint16_t addr, bool m1 = false);
     
     /**
      * @brief Perform a memory write access.
@@ -617,7 +629,7 @@ private:
     std::array<PageEntry, kNumPages> page_table_{};
     bool page_table_valid_ = false;
     void rebuildPageTable();
-    MemdiDriver* memdiDriverFor(uint16_t addr);
+    MemdiDriver* memdiDriverFor(uint16_t addr, Zyklus zyklus);
 
     /// Interrupt priority chain (first = highest priority)
     std::vector<InterruptSlave*> int_chain_;

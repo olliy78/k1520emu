@@ -144,7 +144,7 @@ TEST(EM16, Rueckweg_Trq8_Mset_Busak_A29BeimNaechstenM1) {
     r.lauf(200);
     EXPECT_EQ(r.w(0x80), 0x1234);
     EXPECT_FALSE(r.em.tren());
-    EXPECT_FALSE(r.em.drivesMemdi(0x4000));
+    EXPECT_FALSE(r.em.drivesMemdi(0x4000, Zyklus::Lesen));
     r.portB(N_STOP);                                   // /TRQ8 = 0
     r.lauf(200, false);                                // ohne M1
     EXPECT_TRUE(r.em.tren());
@@ -155,13 +155,13 @@ TEST(EM16, Rueckweg_Trq8_Mset_Busak_A29BeimNaechstenM1) {
     r.em.onU880M1();
     EXPECT_TRUE(r.em.mode8());
     EXPECT_EQ(r.pioA() & 0xC0, 0xC0);
-    EXPECT_TRUE(r.em.drivesMemdi(0x4000));
+    EXPECT_TRUE(r.em.drivesMemdi(0x4000, Zyklus::Lesen));
     EXPECT_EQ(r.bus.memRead(0x4080), 0x12);
     EXPECT_EQ(r.bus.memRead(0x4081), 0x34);
     EXPECT_EQ(r.w(0x82), 0xFFFF);                      // U8001 steht
     r.portB(N_TRQ8 | N_STOP);                          // TRQ8 zurueck
     EXPECT_FALSE(r.em.mode8());
-    EXPECT_FALSE(r.em.drivesMemdi(0x4000));
+    EXPECT_FALSE(r.em.drivesMemdi(0x4000, Zyklus::Lesen));
     r.lauf(100);
     EXPECT_EQ(r.w(0x82), 0x5678);
     EXPECT_FALSE(r.em.tren());                         // MRES

@@ -177,6 +177,9 @@ uint8_t K7024::memRead(uint16_t addr)
  */
 void K7024::memWrite(uint16_t addr, uint8_t data)
 {
+    // /MEMDI (X1:B09) sperrt den Kartenselekt, lesend wie schreibend (Serviceschaltplan
+    // K7024.30/.40, Entwurf 55 §7a.2).  Lesend regelt das der Bus.
+    if (bus_.memdiActive()) return;
     uint16_t base   = static_cast<uint16_t>(cfg_.vram_base_hi) << 8;
     uint16_t offset = addr - base;
     if (offset >= 2048) return;

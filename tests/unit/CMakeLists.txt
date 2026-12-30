@@ -38,6 +38,9 @@ k1520_add_test(reti  SRC primitives/test_reti.cpp
 
 # ── core/bus/ ────────────────────────────────────────────────────────────────
 k1520_add_test(bus   SRC bus/test_bus.cpp          LIBS k1520_bus LABELS "${_lbl}")
+# Zyklusart /M1-/RD-/WR am Bus und /MEMDI an K7024/K7023 (Entwurf 55 K1)
+k1520_add_test(zyklus SRC bus/test_zyklus.cpp LIBS k1520_z80 k1520_bus k1520_k2526 k1520_k7023 k1520_k7024 k1520_em
+                      LABELS "${_lbl}")
 
 # ── core/cards/ ──────────────────────────────────────────────────────────────
 k1520_add_test(k2526 SRC cards/test_k2526.cpp

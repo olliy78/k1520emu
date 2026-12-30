@@ -124,6 +124,15 @@ uint8_t Z80::fetchByte() {
     return val;
 }
 
+// Eingebettet (heisser Pfad): kein zweiter Aufruf je Opcode.
+inline uint8_t Z80::fetchOpcode() {
+    m1 = true;
+    const uint8_t val = readByte(PC);
+    m1 = false;
+    PC++;
+    return val;
+}
+
 /**
  * @brief Reads the next 16-bit word at PC and increments PC by 2.
  *
@@ -881,7 +890,7 @@ int Z80::step() {
 
     ei_schatten = false;   // der Befehl nach EI laeuft — danach ist ein Interrupt wieder annehmbar
     R = (R & 0x80) | ((R + 1) & 0x7F);
-    uint8_t opcode = fetchByte();
+    uint8_t opcode = fetchOpcode();
     int c = execMain(opcode);
     cycles += c;
     return c;
@@ -1160,7 +1169,7 @@ int Z80::execMain(uint8_t opcode) {
  */
 int Z80::execCB() {
     R = (R & 0x80) | ((R + 1) & 0x7F);
-    uint8_t opcode = fetchByte();
+    uint8_t opcode = fetchOpcode();
     uint8_t y = (opcode >> 3) & 7;
     uint8_t z = opcode & 7;
     uint8_t x = (opcode >> 6) & 3;
@@ -1213,7 +1222,7 @@ int Z80::execCB() {
  */
 int Z80::execDD() {
     R = (R & 0x80) | ((R + 1) & 0x7F);
-    uint8_t opcode = fetchByte();
+    uint8_t opcode = fetchOpcode();
 
     if (opcode == 0xCB) return execDDCB();
 
@@ -1324,7 +1333,7 @@ int Z80::execDD() {
  */
 int Z80::execFD() {
     R = (R & 0x80) | ((R + 1) & 0x7F);
-    uint8_t opcode = fetchByte();
+    uint8_t opcode = fetchOpcode();
 
     if (opcode == 0xCB) return execFDCB();
 
@@ -1552,7 +1561,7 @@ int Z80::execFDCB() {
  */
 int Z80::execED() {
     R = (R & 0x80) | ((R + 1) & 0x7F);
-    uint8_t opcode = fetchByte();
+    uint8_t opcode = fetchOpcode();
 
     switch (opcode) {
         // IN r,(C)

@@ -69,14 +69,14 @@ void K1520Bus::setInterruptChain(std::initializer_list<InterruptSlave*> chain) {
     LOG_DEBUG("K1520Bus", "Interrupt-Daisy-Chain: %zu Geraete gesetzt", int_chain_.size());
 }
 
-// Welcher Vorrangspeicher zieht fuer @p addr /MEMDI?  nullptr = keiner (Normalfall).
-MemdiDriver* K1520Bus::memdiDriverFor(uint16_t addr) {
+// Welcher Vorrangspeicher zieht fuer diesen Zugriff /MEMDI?  nullptr = keiner (Normalfall).
+MemdiDriver* K1520Bus::memdiDriverFor(uint16_t addr, Zyklus zyklus) {
     for (auto* d : memdi_drivers_)
-        if (d->drivesMemdi(addr)) return d;
+        if (d->drivesMemdi(addr, zyklus)) return d;
     return nullptr;
 }
 
-uint8_t K1520Bus::memRead(uint16_t addr) {
+uint8_t K1520Bus::memRead(uint16_t addr, bool m1) {
     // Bus-/MEMDI (X1 C09) ist ein JE ZUGRIFF getriebenes Signal: ein Vorrangspeicher
     // (Erweiterungsmodul) zieht es allein aus der anliegenden Adresse und bedient den
     // Zyklus selbst; die auf /MEMDI gebrueckten K3526-Gruppen bleiben still.
@@ -88,7 +88,7 @@ uint8_t K1520Bus::memRead(uint16_t addr) {
     // worden.  Ein globales Lese-Gate hier liesse die CPU 0xFF (RST 38H) holen.
     // Ohne angemeldeten Vorrangspeicher kostet das genau einen Vergleich.
     if (!memdi_drivers_.empty()) {
-        if (MemdiDriver* d = memdiDriverFor(addr)) {
+        if (MemdiDriver* d = memdiDriverFor(addr, m1 ? Zyklus::Befehl : Zyklus::Lesen)) {
             memdi_ = true;
             const uint8_t v = d->memRead(addr);
             memdi_ = false;
@@ -121,8 +121,10 @@ uint8_t K1520Bus::memRead(uint16_t addr) {
 void K1520Bus::memWrite(uint16_t addr, uint8_t data) {
     // /MEMDI je Zugriff (s. memRead): zieht ein Vorrangspeicher es, bekommt er den
     // Schreibzyklus; der Broadcast unten laeuft trotzdem an alle, und wer auf /MEMDI
-    // hoert (K3526-Gruppe am Bus-/MEMDI), verwirft ihn ueber memdiActive().
-    MemdiDriver* md = memdi_drivers_.empty() ? nullptr : memdiDriverFor(addr);
+    // hoert (K3526-Gruppe am Bus-/MEMDI, K7024, K7023, K3521, K3525), verwirft ihn
+    // ueber memdiActive().
+    MemdiDriver* md = memdi_drivers_.empty() ? nullptr
+                                             : memdiDriverFor(addr, Zyklus::Schreiben);
     memdi_ = md != nullptr;
     // Write to ALL writable devices that cover this address.
     // On real K1520 hardware the write signal (/WR + /MREQ) is broadcast on the

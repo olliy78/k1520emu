@@ -53,7 +53,7 @@ struct BusRam : MemDevice {
 struct Vorrang : MemdiDriver {
     uint16_t von, bis;
     Vorrang(uint16_t v, uint16_t b) : von(v), bis(b) {}
-    bool drivesMemdi(uint16_t a) override { return a >= von && a <= bis; }
+    bool drivesMemdi(uint16_t a, Zyklus) override { return a >= von && a <= bis; }
     uint8_t memRead(uint16_t) override { return 0xA5; }
     void memWrite(uint16_t, uint8_t) override {}
 };

@@ -61,7 +61,7 @@ TEST(EM, NachNetzEin_8BitMode_KeineSeite) {
     EXPECT_TRUE(r.em.ledV2());
     EXPECT_FALSE(r.em.ledV1());
     for (uint32_t a = 0; a < 0x10000; a += 0x1000)
-        EXPECT_FALSE(r.em.drivesMemdi(uint16_t(a)));
+        EXPECT_FALSE(r.em.drivesMemdi(uint16_t(a), Zyklus::Lesen));
 }
 
 /**
@@ -191,8 +191,8 @@ TEST(EM, Seite_EinblendenMitMemdi_ZelleAusSegmentUndA15A14) {
     r.bus.memWrite(0x4123, 0x11);                 // K1520-RAM vorher
     r.attr(4, 0x4);                               // PEN, WE, /A15-8 = 0 ⇒ A15-8 = 1, A14-8 = 0
     r.portB(RESET16 | SG1);                       // RAMEN, Segment 2
-    EXPECT_TRUE(r.em.drivesMemdi(0x4123));
-    EXPECT_FALSE(r.em.drivesMemdi(0x5123));
+    EXPECT_TRUE(r.em.drivesMemdi(0x4123, Zyklus::Lesen));
+    EXPECT_FALSE(r.em.drivesMemdi(0x5123, Zyklus::Lesen));
     r.bus.memWrite(0x4123, 0xAB);
     EXPECT_EQ(r.em.peek((2u << 16) | 0x8000 | 0x0123), 0xAB);
     EXPECT_EQ(r.bus.memRead(0x4123), 0xAB);
@@ -249,18 +249,18 @@ TEST(EM, Reset16_Null_16BitMode_OhneU8001KeinRueckweg) {
     r.pioInit();
     r.attr(4, 0x0);
     r.portB(RESET16);
-    EXPECT_TRUE(r.em.drivesMemdi(0x4000));
+    EXPECT_TRUE(r.em.drivesMemdi(0x4000, Zyklus::Lesen));
     r.portB(0);                                   // RESET16 = 0, /TRQ8 = 0 (TRQ8 aktiv)
     EXPECT_FALSE(r.em.mode8());
     EXPECT_TRUE(r.em.trq8());
     EXPECT_FALSE(r.em.tren());
-    EXPECT_FALSE(r.em.drivesMemdi(0x4000));
+    EXPECT_FALSE(r.em.drivesMemdi(0x4000, Zyklus::Lesen));
     EXPECT_EQ(r.bus.ioRead(kPA) & 0xC0, 0x00);    // 8/16 = 0, TREN = 0
     r.portB(N_TRQ8);
     EXPECT_FALSE(r.em.mode8());
     r.portB(RESET16 | N_TRQ8);
     EXPECT_TRUE(r.em.mode8());
-    EXPECT_TRUE(r.em.drivesMemdi(0x4000));
+    EXPECT_TRUE(r.em.drivesMemdi(0x4000, Zyklus::Lesen));
 }
 
 // ─── Register A34/A35/A36 ────────────────────────────────────────────────────
