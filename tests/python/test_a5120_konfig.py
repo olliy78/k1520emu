@@ -33,11 +33,13 @@ def test_ohne_konfig_ist_es_die_vorgabemaschine():
     assert not e.tape_installed()
 
 
-@pytest.mark.parametrize("bildschirm,groesse", [("k7024", (640, 288)), ("k7023", (512, 256))])
+@pytest.mark.parametrize("bildschirm,groesse", [("k7024", (640, 288)), ("k7023", (512, 256)),
+                                              ("dsy5", (640, 288))])
 def test_eine_karte_hat_keinen_schalter(bildschirm, groesse):
     e = _emu(konfig={"bildschirm": bildschirm})
     assert e.bildschirm == bildschirm
-    assert e.bildschirm_schalter == bildschirm      # die gesteckte Karte wird gezeigt
+    # die gesteckte Karte wird gezeigt (DSY5 ist eine Bauart der K7024)
+    assert e.bildschirm_schalter == ("k7024" if bildschirm == "dsy5" else bildschirm)
     assert e.framebuffer_size() == groesse
     with pytest.raises(ValueError, match="beide"):
         e.bildschirm_schalter = "k7023" if bildschirm == "k7024" else "k7024"
@@ -148,3 +150,14 @@ def test_andere_maschinen_melden_minus_eins():
     assert lib.k1520_screen_selected(e._handle) == -1
     assert lib.k1520_screen_select(e._handle, 0) == -1
     assert e.bildschirm == "" and e.bildschirm_schalter == ""
+
+
+def test_dsy5_bit7_ist_invers_und_der_bildschirmtext_bleibt_lesbar():
+    e = _emu(konfig={"bildschirm": "dsy5"})
+    e.power_on()
+    for i, c in enumerate(b"ABC"):
+        e.mem_write(0xF800 + i, c | 0x80)
+    assert e.screen_text().startswith("ABC")
+    fb = e.get_framebuffer()
+    # Ganze Zelle invertiert: auch die oberste Pixelzeile ist ueberwiegend hell.
+    assert sum(1 for x in range(8) if fb[x]) >= 6

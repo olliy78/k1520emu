@@ -52,7 +52,8 @@
  *                    neu + k7636 = K7024 80×24 + K7636 am U-Bus)
  *     --ram k3526|k3525_1|k3525_2|k3525_4  RAM-Bestueckung (Entwurf 33 N4; Vorgabe k3526 = 64 KB;
  *                    k3525_N = N K3525 a 16 KB ab 0000H; mit --em nur k3526)
- *     --bildschirm k7024|k7023|beide  Bildschirmkarte(n) (Vorgabe k7024 80×24; beide = K7024 + K7023
+ *     --bildschirm k7024|k7023|beide|dsy5  Bildschirmkarte(n) (Vorgabe k7024 80×24; dsy5 = K7024
+ *                    mit Invers durch Bit 7; beide = K7024 + K7023
  *                    mit Umschalter, Anfangsstellung --schalter k7024|k7023).  Die Textausgabe
  *                    (--until screen, Screen-Bericht) folgt der Stellung beim START — boot_trace
  *                    legt den Schalter nicht um (dazu: k1520dbg, `screen select`)
@@ -343,7 +344,7 @@ int main(int argc, char** argv) {
     const char* tastatur_opt = nullptr;       // --tastatur k7636|k7637 (AP A7)
     int         bedien_opt = 0;               // --sicherheitsstecker 0..6: Sicherheitsstecker der K7637 (AP S3b)
     const char* ram_opt = nullptr;            // --ram k3526|k3525_1|k3525_2|k3525_4 (Entwurf 33 N4)
-    const char* bildschirm_opt = nullptr;     // --bildschirm k7024|k7023|beide
+    const char* bildschirm_opt = nullptr;     // --bildschirm k7024|k7023|beide|dsy5
     const char* schalter_opt = nullptr;       // --schalter k7024|k7023: Anfangsstellung bei beide
     const char* k3521_opt = nullptr;          // --k3521 ADR|aus: akkugepuffertes RAM (N10b)
     const char* k3521_memdi_opt = nullptr;    // --k3521-memdi bus|memdi1|memdi2
@@ -733,7 +734,8 @@ int main(int argc, char** argv) {
     const int scr_rows = machine.zeigtK7023() ? 16 : 24;
     auto scrByte = [&](int r, int c) -> uint8_t {
         if (machine.zeigtK7023()) return (uint8_t)(machine.screenChar(c, r) & 0x7F);
-        return machine.memReadDebug((uint16_t)(0xF800 + r*80 + c));
+        const uint8_t z = machine.memReadDebug((uint16_t)(0xF800 + r*80 + c));
+        return machine.k7024().bit7Invers() ? uint8_t(z & 0x7F) : z;   // DSY5: Bit 7 = invers
     };
     if (!quiet && machine.bildschirm() == A5120Machine::Config::Bildschirm::Beide)
         fprintf(stderr, "Bildschirm:  beide (K7024 + K7023), angezeigt: %s\n",

@@ -61,7 +61,8 @@ A5120Machine::A5120Machine() : A5120Machine(Config{}) {}
 A5120Machine::A5120Machine(const Config& cfg)
     : zre_(bus_, zreKonfig(cfg))
     , ops_()
-    , screen_(bus_)
+    , screen_(bus_, cfg.bildschirm == Config::Bildschirm::DSY5 ? K7024::A5120Config::forDsy5()
+                                                             : K7024::A5120Config{})
     , ass_(bus_)
     // Laufwerksbestueckung aus der Config; Default = A5120-Standard-Buerokonfiguration
     // (4× K5601, 5,25"-MFM). Per C-API/GUI/Config-Datei ueberschreibbar.
@@ -77,7 +78,7 @@ A5120Machine::A5120Machine(const Config& cfg)
     if (ausf_ == Config::Ausfuehrung::Acht)
         throw std::invalid_argument("A5120 8 Zoll (K5602) ist noch nicht umgesetzt");
     if (bildschirm_ == B::Beide) {
-        if (cfg.bildschirm_schalter == B::Beide)
+        if (cfg.bildschirm_schalter != B::K7024 && cfg.bildschirm_schalter != B::K7023)
             throw std::invalid_argument("Umschalter K7024/K7023: Stellung muss K7024 oder K7023 sein");
         schalter_.store(cfg.bildschirm_schalter == B::K7023 ? kSchalterK7023 : kSchalterK7024);
         // Wickelbruecke B6 folgt dem Schalter (Modellentscheidung §3.3/§3.5): bei jedem IN 0AH.
@@ -1125,7 +1126,7 @@ const uint8_t* A5120Machine::framebuffer() const {
 void A5120Machine::setBildschirmSchalter(Config::Bildschirm s) {
     if (bildschirm_ != Config::Bildschirm::Beide)
         throw std::logic_error("Umschalter K7024/K7023 gibt es nur mit beiden Bildschirmkarten");
-    if (s == Config::Bildschirm::Beide)
+    if (s != Config::Bildschirm::K7024 && s != Config::Bildschirm::K7023)
         throw std::invalid_argument("Umschalter K7024/K7023: Stellung muss K7024 oder K7023 sein");
     const uint8_t neu = s == Config::Bildschirm::K7023 ? kSchalterK7023 : kSchalterK7024;
     if (schalter_.exchange(neu) != neu)

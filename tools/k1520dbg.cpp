@@ -30,7 +30,7 @@
  * `--raf raf128|raf512|raf2m` steckt eine RAM-Floppy (alle Maschinen); Befehl `raf`.
  * `--ausfuehrung neu|alt|kmbg` / `--laufwerke P0,P1,…` (A5120, AP A6): altes Geraet mit
  * K7023 64×16 + K7636; Bildschirmbefehle lesen dann die K7023 (tools/dbg_machine.h).
- * `--ram k3526|k3525_1|k3525_2|k3525_4`, `--bildschirm k7024|k7023|beide`, `--schalter k7024|k7023`
+ * `--ram k3526|k3525_1|k3525_2|k3525_4`, `--bildschirm k7024|k7023|beide|dsy5`, `--schalter k7024|k7023`
  * (A5120, Entwurf 33 N4): Einzeloptionen; bei `beide` legt `screen select k7024|k7023` den
  * Bildschirm-Umschalter zur Laufzeit um.
  * `--k3521 ADR|aus`, `--k3521-memdi bus|memdi1|memdi2`, `--k3521-datei PFAD` (A5120, N10b): akkugepuffertes
@@ -239,7 +239,7 @@ int main(int argc, char** argv){
     const char* tastatur_opt = nullptr; // --tastatur k7636|k7637: Tastatur (A5120, AP A7)
     int bedien_opt = 0;                 // --sicherheitsstecker 0..6: Sicherheitsstecker der K7637 (AP S3b)
     const char* ram_opt = nullptr;        // --ram k3526|k3525_1|k3525_2|k3525_4 (Entwurf 33 N4)
-    const char* bildschirm_opt = nullptr; // --bildschirm k7024|k7023|beide
+    const char* bildschirm_opt = nullptr; // --bildschirm k7024|k7023|beide|dsy5
     const char* schalter_opt = nullptr;   // --schalter k7024|k7023: Anfangsstellung bei beide
     const char* k3521_opt = nullptr;      // --k3521 ADR|aus: akkugepuffertes RAM (N10b)
     const char* k3521_memdi_opt = nullptr; // --k3521-memdi bus|memdi1|memdi2
@@ -2481,6 +2481,7 @@ int main(int argc, char** argv){
         k1520term::Keyboard kb;
         k1520term::ScreenDiff scr;
         k1520term::ScreenDiff::clear(stderr);
+        scr.setInvers(m.bit7Invers());
         scr.invalidate();
 
         // Anschlagstakt: der K7637 sendet den Code SOFORT beim Druecken und wiederholt
@@ -2518,7 +2519,7 @@ int main(int argc, char** argv){
             }
 
             goSilent(per_frame);
-            scr.render([&](int r,int c){ return m.screenByte(r,c); }, stderr, status);
+            scr.render([&](int r,int c){ return m.screenCell(r,c); }, stderr, status);
             if (hit) break;                             // Haltepunkt → zurueck in den Debugger
 
             next += std::chrono::milliseconds(20);
@@ -4204,7 +4205,7 @@ int main(int argc, char** argv){
                 if (!a5) fprintf(stderr,"  screen select: nur am A5120\n");
                 else if (a5->bildschirm()!=A5120Machine::Config::Bildschirm::Beide)
                     fprintf(stderr,"  screen select: kein Umschalter (Bildschirm ist %s; --bildschirm beide)\n",
-                            a5->zeigtK7023() ? "K7023" : "K7024");
+                            a5->zeigtK7023() ? "K7023" : a5->k7024().bit7Invers() ? "DSY5" : "K7024");
                 else if (t.size()<3 || (t[2]!="k7024" && t[2]!="k7023"))
                     fprintf(stderr,"  screen select k7024|k7023   (angezeigt: %s)\n", a5->zeigtK7023() ? "k7023" : "k7024");
                 else { a5->setBildschirmSchalter(t[2]=="k7023" ? A5120Machine::Config::Bildschirm::K7023

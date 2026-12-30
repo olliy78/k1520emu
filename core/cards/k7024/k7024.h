@@ -65,6 +65,12 @@ class K7024 : public MemDevice {
 public:
     /** @brief Hardware configuration for the K7024 — mirrors physical jumper settings. */
     struct A5120Config {
+        /// Bauart der Karte.  `DSY5` (CP/A `crt=dsy5`, Entwurf 55 §3.5): wie K7024 (F800H, 80x24,
+        /// gleicher Zeichengenerator), aber Bit 7 stellt genau dieses Zeichen invers dar (alle
+        /// 12 Zeilen der Zelle) statt des Unterstrich-Kursors.  Keine Attribute fuer Folgezeichen.
+        enum class Bauart { K7024, DSY5 };
+        Bauart bauart = Bauart::K7024;
+
         uint8_t vram_base_hi; ///< High byte of VRAM base (X11/X12 all closed → 0xF8 = 0xF800; K8915: 0x10)
         bool    cursor_blink; ///< X15/X16: pos1 closed → false (ruhend), pos2 → true (blinkend)
         bool    read_protect; ///< X13/X14: pos1 closed → true (Lesesperre aktiv), pos2 → false
@@ -91,6 +97,9 @@ public:
          * See doc/design/16_k8915.md §3.3.
          */
         static A5120Config forK8915();
+
+        /// A5120 mit der Bildschirmkarte DSY5 (s. @ref Bauart).
+        static A5120Config forDsy5();
 
         /**
          * @brief K7024 der K8915 Gen 2: wie forK8915(), aber mit dem A5120-Zeichensatz.
@@ -204,6 +213,9 @@ public:
      * @return 288
      */
     int fbHeight() const { return 288; }
+
+    /// Ist Bit 7 das Invers-Attribut des Zeichens (Bauart DSY5) statt des Kursors?
+    bool bit7Invers() const { return cfg_.bauart == A5120Config::Bauart::DSY5; }
 
     /**
      * @brief Check whether the framebuffer has changed since the last fbClearDirty().

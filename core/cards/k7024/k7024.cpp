@@ -49,6 +49,13 @@ K7024::A5120Config K7024::A5120Config::forK8915()
     return cfg;
 }
 
+K7024::A5120Config K7024::A5120Config::forDsy5()
+{
+    A5120Config cfg;
+    cfg.bauart = Bauart::DSY5;
+    return cfg;
+}
+
 K7024::A5120Config K7024::A5120Config::forK8915Gen2()
 {
     A5120Config cfg = forK8915();
@@ -336,7 +343,7 @@ bool K7024::deserialize(const uint8_t*& p, const uint8_t* end)
  * writes pixels into framebuffer_ at the correct screen position.
  *
  * Pixel rows 10–11 of the cell are inverted when the cursor flag is set,
- * producing an underline cursor.
+ * producing an underline cursor.  Bauart DSY5: die ganze Zelle wird invertiert.
  *
  * @param col Column index (0–79); silently ignored if out of range
  * @param row Row index    (0–23); silently ignored if out of range
@@ -348,6 +355,7 @@ void K7024::renderChar(int col, int row)
     uint8_t vbyte    = vram_[row * 80 + col];
     uint8_t charCode = vbyte & 0x7F;
     bool    cursor   = (vbyte & 0x80) != 0;
+    const int invers_ab = bit7Invers() ? 0 : 10;   // DSY5: ganze Zelle
 
     for (int pixRow = 0; pixRow < 12; ++pixRow) {
         int     fb_y       = row * 12 + pixRow;
@@ -357,8 +365,8 @@ void K7024::renderChar(int col, int row)
             int     bit   = (eprom_byte >> (7 - pixCol)) & 1;
             uint8_t pixel = bit ? 0xFF : 0x00;
 
-            // Cursor: invert pixel rows 10–11 of this character cell
-            if (cursor && pixRow >= 10) pixel ^= 0xFF;
+            // Bit 7: Kursor = Zeilen 10–11, bei DSY5 Invers = alle Zeilen
+            if (cursor && pixRow >= invers_ab) pixel ^= 0xFF;
 
             framebuffer_[fb_y * 640 + col * 8 + pixCol] = pixel;
         }

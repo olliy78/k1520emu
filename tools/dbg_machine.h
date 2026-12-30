@@ -658,7 +658,15 @@ public:
             if (row >= 16 || col >= 64) return 0x20;
             return (uint8_t)(a5_->screenChar(col, row) & 0x7F);
         }
-        return a5_->memReadDebug((uint16_t)(0xF800 + row * 80 + col));
+        const uint8_t c = a5_->memReadDebug((uint16_t)(0xF800 + row * 80 + col));
+        return bit7Invers() ? uint8_t(c & 0x7F) : c;   // DSY5: invers ist dasselbe Zeichen
+    }
+    /// DSY5: Bit 7 ist Invers, nicht Kursor (screenByte() blendet es dann aus).
+    bool bit7Invers() const { return a5_ && a5_->k7024().bit7Invers(); }
+    /// Wie screenByte(), aber am DSY5 mit Bit 7 (Konsolenmodus).
+    uint8_t screenCell(int row, int col) {
+        return bit7Invers() ? a5_->memReadDebug((uint16_t)(0xF800 + row * 80 + col))
+                            : screenByte(row, col);
     }
     /// Sichtbares Textbild: 64×16 an der K7023 (A5120 alt), sonst 80×24.
     int screenCols() const { return (a5_ && a5_->zeigtK7023()) ? 64 : m2_ ? 32 : pr_ ? 1 : 80; }

@@ -435,6 +435,12 @@ k1520_add_test(raf_prg710 SRC test_raf_prg710.cpp
 k1520_add_test(raf_cpa_bios SRC test_raf_cpa_bios.cpp LIBS ${_libs}
                             LABELS "${_lbl}" DEFS LOG_LEVEL=2 TIMEOUT 300)
 
+# Bildschirmkarte DSY5 (Entwurf 55 K5): CP/A-System OSDSY5.COM, Invers durch Bit 7, Kursor.
+k1520_add_test(dsy5_cpa SRC test_dsy5_cpa.cpp LIBS ${_libs} k1520_fs
+                        LABELS "${_lbl}" DEFS LOG_LEVEL=2
+                        "KARTEN_FIXTURE_DIR=\"${CMAKE_SOURCE_DIR}/tests/fixtures/karten\""
+                        TIMEOUT 300)
+
 # ZWG-Pruefprogramm RAFTEST.COM (AP-R6) gegen die RAF512 am A5120: Vollauf 512 KByte,
 # Sperrmuster 90H/10H/00H.  Kartenadresse 88H/89H im Patchbereich der Testkopie.
 k1520_add_test(raf_zwg SRC test_raf_zwg.cpp LIBS ${_libs} k1520_fs

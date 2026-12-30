@@ -129,7 +129,7 @@ K1520_API K1520Handle k1520_create_a5120_konfig(int ausfuehrung, int laderom, in
  *               - `ausfuehrung` neu|alt|kmbg — Huelle, wird zuerst ausgewertet, der Rest ueberschreibt
  *               - `ram`        k3526 (Vorgabe) | k3525_1 | k3525_2 | k3525_4 (16/32/64 KB K3525)
  *               - `bildschirm` k7024 (Vorgabe) | k7023 | beide (zwei Karten + Umschalter,
- *                              k1520_screen_select)
+ *                              k1520_screen_select) | dsy5 (K7024 mit Invers durch Bit 7)
  *               - `schalter`   k7024 | k7023 — Anfangsstellung, nur mit bildschirm=beide
  *               - `tastatur`   k7637 | k7636
  *               - `laderom`    v09_2 | v09_1 | v06
@@ -150,7 +150,7 @@ K1520_API K1520Handle k1520_create_a5120_konfig(int ausfuehrung, int laderom, in
 K1520_API K1520Handle k1520_create_a5120_text(const char* konfig,
                                               const char* d0, const char* d1,
                                               const char* d2, const char* d3);
-/** @brief Bildschirmbestueckung eines A5120: 0 = K7024, 1 = K7023, 2 = beide; -1 bei einer anderen Maschine. */
+/** @brief Bildschirmbestueckung eines A5120: 0 = K7024, 1 = K7023, 2 = beide, 3 = DSY5; -1 bei einer anderen Maschine. */
 K1520_API int k1520_a5120_bildschirm(K1520Handle h);
 /**
  * @brief Umschalter K7024/K7023 (nur bei bildschirm=beide) umlegen: 0 = K7024, 1 = K7023.

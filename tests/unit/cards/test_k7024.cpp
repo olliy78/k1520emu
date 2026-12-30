@@ -42,6 +42,7 @@
 
 #include <gtest/gtest.h>
 #include <cstring>
+#include <vector>
 #include "core/bus/k1520_bus.h"
 #include "core/cards/k7024/k7024.h"
 
@@ -731,4 +732,79 @@ TEST(K7024Prg710, ZeichengeneratorAusDenPrgEproms) {
     const K7024::A5120Config c = K7024::A5120Config::forPrg710();
     EXPECT_EQ(fnv(c.chargen_rows0_7),  0xAF1E731Du) << "A103";
     EXPECT_EQ(fnv(c.chargen_rows8_11), 0x3185453Bu) << "A123";
+}
+
+// ─── Bauart DSY5 (Entwurf 55 §3.5): Bit 7 = dieses Zeichen invers ───────────
+
+namespace {
+/// Die 8x12 Pixel einer Zelle.
+std::vector<uint8_t> zelle(const K7024& s, int col, int row)
+{
+    std::vector<uint8_t> z;
+    const uint8_t* fb = s.getFramebuffer();
+    for (int y = 0; y < 12; ++y)
+        for (int x = 0; x < 8; ++x) z.push_back(fb[(row * 12 + y) * 640 + col * 8 + x]);
+    return z;
+}
+std::vector<uint8_t> invertiert(std::vector<uint8_t> z)
+{
+    for (auto& p : z) p ^= 0xFF;
+    return z;
+}
+std::vector<uint8_t> bild(const K7024& s)
+{
+    return {s.getFramebuffer(), s.getFramebuffer() + 640 * 288};
+}
+}  // namespace
+
+/** @brief Alle 256 Codes: DSY5 = Zeichengenerator, mit Bit 7 die exakt invertierte Zelle. */
+TEST(K7024Dsy5, AlleCodesGegenDenZeichengenerator)
+{
+    K1520Bus bus_a, bus_b;
+    K7024 alt(bus_a);                                        // K7024 als Zeichengenerator-Vorlage
+    K7024 dsy(bus_b, K7024::A5120Config::forDsy5());
+    EXPECT_TRUE(dsy.bit7Invers());
+    EXPECT_FALSE(alt.bit7Invers());
+    for (int code = 0; code < 256; ++code) {
+        alt.vramWrite(3, 2, static_cast<uint8_t>(code & 0x7F));
+        dsy.vramWrite(3, 2, static_cast<uint8_t>(code));
+        const auto glyph = zelle(alt, 3, 2);
+        EXPECT_EQ(zelle(dsy, 3, 2), (code & 0x80) ? invertiert(glyph) : glyph) << "Code " << code;
+    }
+}
+
+/** @brief Invers wirkt nur auf die eigene Zelle; 84H..87H sind keine Attribute fuer Folgezeichen. */
+TEST(K7024Dsy5, NurDasEigeneZeichen)
+{
+    K1520Bus bus;
+    K7024 s(bus, K7024::A5120Config::forDsy5());
+    s.clearScreen(' ');
+    for (int c = 0; c < 80; ++c) s.vramWrite(c, 5, 'A');
+    const auto vorher = bild(s);
+    const auto a = zelle(s, 10, 5);
+    s.vramWrite(10, 5, 'A' | 0x80);
+    EXPECT_EQ(zelle(s, 10, 5), invertiert(a));
+    auto soll = vorher;
+    for (int y = 60; y < 72; ++y)
+        for (int x = 80; x < 88; ++x) soll[y * 640 + x] ^= 0xFF;
+    EXPECT_EQ(bild(s), soll) << "Nachbarzellen geaendert";
+    for (uint8_t code : {0x84, 0x85, 0x86, 0x87}) {
+        s.vramWrite(10, 5, code);
+        EXPECT_EQ(zelle(s, 10, 5), std::vector<uint8_t>(96, 0xFF)) << int(code);   // inverses Leerfeld
+        EXPECT_EQ(zelle(s, 11, 5), a) << int(code);
+        EXPECT_EQ(zelle(s, 9, 5), a) << int(code);
+    }
+}
+
+/** @brief Die K7024 bleibt beim Unterstrich-Kursor (Zeilen 10-11). */
+TEST(K7024Dsy5, K7024UnveraendertUnterstrichKursor)
+{
+    K1520Bus bus;
+    K7024 s(bus);
+    s.vramWrite(0, 0, 'A');
+    const auto a = zelle(s, 0, 0);
+    s.vramWrite(0, 0, 'A' | 0x80);
+    auto soll = a;
+    for (int i = 10 * 8; i < 96; ++i) soll[i] ^= 0xFF;
+    EXPECT_EQ(zelle(s, 0, 0), soll);
 }
