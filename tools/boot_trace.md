@@ -36,6 +36,7 @@ boot_trace [DISK] [optionen]
 |--------|---------|
 | `-c <zyklen>` | Boot-Zyklenlimit |
 | `-p <zyklen>` | **nach** dem Boot weiterlaufen (`0x0437`+) — aktiviert den Post-Boot-Report (Port-/Loaded-code-Histogramm, VRAM-Schreibzähler, 80-Spalten-VRAM-Textdump) |
+| `--ramfloppy <typ[@basis]>` | NANOS-RAF (`nanos1`..`nanos4`, Basis hex, Vorgabe C0) stecken, nur A5120/A5130/K8924 |
 | `--raf <typ>` | RAM-Floppy (`raf128`\|`raf512`\|`raf2m`\|`none`) vor dem ersten Lauf stecken, an allen Maschinen (§10) |
 | `--ptape` | Lochstreifen-Karte K6022 (SIF1000, E0H–E7H) vor dem ersten Lauf stecken, an allen Maschinen (§10a) |
 | `--k3521 <adr\|aus>` / `--k3521-memdi bus\|memdi1\|memdi2` / `--k3521-datei <pfad>` | A5120: akkugepuffertes 4-KB-RAM K3521.30 an der 4-KB-Adresse (Hex, Raster 0..f000), /MEMDI-Quelle (nur mit `--k3521`), Ablagedatei genau 4096 B (nur mit `--k3521`); Merkposten `a5130_k8924` Nr. 16/17 |

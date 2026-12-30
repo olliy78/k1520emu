@@ -633,6 +633,8 @@ public:
         // wenn ohne Inhalt erfasst).  Eigenes Feld statt Teil von device_state: es
         // wird VOR allem anderen geprueft, ein unpassender Stand aendert nichts.
         std::vector<uint8_t> raf_state;
+        /// RAM-Floppy mit Fenster (Entwurf 55): leer = keine gesteckt / Stand ohne Angabe.
+        std::vector<uint8_t> ramfloppy_state;
     };
     /**
      * @brief Capture the current machine state into @p s.
@@ -678,11 +680,14 @@ public:
 
 protected:
     K1520Bus& systemBus() override { return bus_; }
+    bool unterstuetztRamFloppy() const override { return true; }   // Entwurf 55
 
 private:
     void wireBackplane();
     /// RAF-Teil eines Stands pruefen und uebernehmen (false + state_error_ bei Unpassendem).
     bool rafZustandLaden(const std::vector<uint8_t>& raf_state);
+    /// RAM-Floppy-Teil eines Stands pruefen, ohne etwas zu aendern.
+    bool ramFloppyZustandPruefen(const std::vector<uint8_t>& block);
 
     /** @brief Systemweiter /RESET (ZVE1 + alle peripheren Bausteine); s. .cpp. */
     void resetHardware();

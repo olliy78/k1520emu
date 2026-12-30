@@ -401,7 +401,9 @@ class SettingsWidget(QWidget):
         self.raf_combo = QComboBox(inner)
         for schluessel, beschriftung in raf.TYPEN:
             self.raf_combo.addItem(beschriftung, schluessel)
-        self.raf_combo.setToolTip(raf.TIPP)
+        for schluessel in self.profil.ramfloppy_typen:
+            self.raf_combo.addItem(raf.RAMFLOPPY_TYPEN[schluessel], schluessel)
+        self.raf_combo.setToolTip(raf.TIPP + (raf.RAMFLOPPY_TIPP if self.profil.ramfloppy_typen else ""))
         self.raf_combo.currentIndexChanged.connect(self._on_raf_combo)
         self.raf_standby_box = QCheckBox("Inhalt beim Beenden behalten (Stand-by 5PG)", inner)
         self.raf_standby_box.setToolTip(raf.STANDBY_TIPP)

@@ -96,6 +96,7 @@ REGELN = [
     ("core/cards/k5122/**", ("fach_floppy", "fach_kermit"), "K5122", True),
     # GIDE-Platte im DiskTool (Poppe/Kingstener): alle Faelle schnell, kein Fachlabel noetig (SectorSpace/CpmFileSystem-Aenderungen laufen ueber core/filesystem/**)
     ("core/filesystem/gide/**", (), "GIDE-Platte im DiskTool (keine langsamen Faelle)", True),
+    ("tests/fixtures/karten/**", ("fach_a5120",), "CP/A-Systeme der K1520-Karten", False),
     ("tests/fixtures/gide/**", (), "GIDE-Golden-Fixture (keine langsamen Faelle)", False),
     ("tests/fixtures/em_netz/**", (), "Reizfolge des Netzmodells (nur schnelle Faelle)", False),
     ("core/filesystem/wega/**", ("fach_floppy",) + _P8, "WEGA-Dateisystem", True),
@@ -147,6 +148,8 @@ REGELN = [
     ("core/cards/em_netz/**", ("fach_a5120",), "Netzmodell EM1024/MMU", True),
     ("core/cards/k5020/**", ("fach_a5120",), "Kassettenkarte", True),
     ("core/cards/raf/**", ("fach_a5120",), "RAM-Floppy", True),
+    ("core/cards/ramfloppy/**", ("fach_a5120",), "RAM-Floppy (Fenster)", True),
+    ("core/cards/nanos_raf/**", ("fach_a5120",), "NANOS-RAF", True),
     # GIDE/ATA: Blattkarte ohne langsame Faelle (alle Gide-Tests sind schnell, kein fach_gide noetig)
     ("core/cards/gide/**", (), "GIDE (keine langsamen Faelle)", True),
     ("core/cards/gun_usb/**", (), "GUN-USB (keine langsamen Faelle)", True),

@@ -13,7 +13,8 @@ added over time.  Sections carried today:
   (``none``/``raf128``/``raf512``/``raf2m``, RAM-Floppy, `app/raf.py`) und
   ``raf_standby`` (Inhalt in ``raf_<programm>.bin`` im Konfigurationsordner
   behalten, doc/design/22_raf512.md §7).  Fehlend/unbekannt = keine RAF, kein
-  Stand-by.
+  Stand-by.  Nur mit gewaehlter NANOS-RAF zusaetzlich ``ramfloppy``
+  (``nanos1``..``nanos4``, Entwurf 55; dann ist ``raf`` = ``none``).
 * ``drive_types`` — the drive-bay configuration: one core ``DriveProfile`` name
   per K5122 slot (``"none"`` = empty slot), restored on the next start
 * ``disks``   — the mounted disk images, so they are restored on the next start
@@ -158,7 +159,7 @@ def build_config(crt: CRTParams, general: dict, disks: list,
     dem Kern samt ``aktiv``.  ``None`` = Abschnitt weglassen (fehlend heisst beim
     Laden „nicht anfassen"); ein leeres Verzeichnis wird geschrieben.
 
-    ``machine`` (doc/design/22_raf512.md §7.2): ``{"raf": …, "raf_standby": …}``;
+    ``machine`` (doc/design/22_raf512.md §7.2): ``{"raf": …, "raf_standby": …[, "ramfloppy": …]}``;
     ``None`` = Abschnitt weglassen (beim Laden heisst das: keine RAF).
     """
     from app import version as _version

@@ -258,7 +258,7 @@ Regeln wie in Entwurf 50 §8 (Bau und Test nur über `tools/dev.sh`, Code ohne U
 |---|---|---|---|
 | **K0** ✔ | Bestandsaufnahme: Portkarte am Code, /MEMDI bei K7024/K7023, Tempo-Ausgangswert, Testsysteme mit der WB bauen | – | Tabelle hier in §7a, Testsysteme eingecheckt |
 | **K1** ✔ | Bus: Zyklusart (§5.1) | K0 | alle Bestandstests grün, EM bitgleich, Tempo gehalten |
-| **K2** | NANOS-RAF | K1 | §6 |
+| **K2** ✔ | NANOS-RAF | K1 | §6 |
 | **K3** | OSS | K1 | §6 |
 | **K4** | MKD256 | K1 | §6, 256 und 512 KB, Bild bleibt heil |
 | **K5** | DSY5 | K0 | §6 |
@@ -475,6 +475,27 @@ Falle: ein nicht eingebettetes `fetchOpcode`, das `fetchByte` ruft, kostete rund
 **Waechter:** `Zyklus.*` (`tests/unit/bus/test_zyklus.cpp`): Zyklusfolge je Befehlsklasse (Praefixe, DD CB d op, LDIR, IM2,
 PUSH/POP), LDIR mit einem nur beim Lesen ziehenden Treiber, Vorrang bei zwei Treibern, /M1 von ZVE1 und ZVE2, K7024/K7023
 unter /MEMDI, EM-Fenster ueber dem Bild.
+
+### K2: NANOS-RAF, 1 bis 4 Karten (2026-12-30)
+
+**Umgesetzt:**
+
+- Unterbau `core/cards/ramfloppy/`: `RamFloppyKarte` (BusDevice + MemdiDriver + linearer Inhalt: Ablage, Save-State, Stecken mit
+  Torpruefung) und die Typtabelle (`ramFloppyTypen`, `ramFloppyErzeugen`).  Karte `core/cards/nanos_raf/`; alle 1-4 Karten sind
+  EIN Geraet (ein Flagvergleich im heissen Pfad, gleichzeitig eingeschaltete Karten werden alle beschrieben, gelesen wird die erste).
+- `K1520Machine::installRamFloppy(typ, basis)` (nur A5120Machine), C-ABI `k1520_ramfloppy_*`, Python `ramfloppy=`/`ramfloppy_basis=`,
+  `--ramfloppy typ[@basis]` (`k1520dbg`, `boot_trace`), Debuggerbefehl `ramfloppy`.
+- Oberflaeche: Eintraege im Feld *RAM-Disk* (`Programmprofil.ramfloppy_typen`), Konfiguration `machine.ramfloppy` nur mit Karte,
+  Ablage je Typ `nanos<n>_<programm>.bin`.
+- Zustandsdatei: Version 10 mit Kartenblock nur bei gesteckter Karte, sonst weiter 9.  Ein Stand ohne Block laedt in eine
+  Maschine mit Karte (Inhalt bleibt, Latches aus).
+- [?] Ohne READEN zieht die Karte beim Lesen nicht.  [?] /MEMDI gleichzeitig mit dem EM: das EM gewinnt (zuerst angemeldet).
+
+**Waechter:** `NanosRaf.*`, `NanosMaschine.*`, `NanosCpa.*` (OSNAN1/OSNAN4: Banner, PIP hin und zurueck bytegleich, RESET,
+ohne Karte `??`), `py_ramfloppy_api`, `py_ramfloppy_gui`.
+
+**Offen:** Merkposten, Handbuch-Gesamtbild und `CLAUDE.md`-Absatz in K11.  Die Netz-Vorauswahl C0H kollidiert mit der NANOS-Basis;
+die Netzkarte faellt dann mit Meldung weg.
 
 ## 8. Risiken
 

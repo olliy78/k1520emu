@@ -1436,6 +1436,25 @@ geschrieben; eine vorhandene bleibt liegen.
 **A5120.16 und RAF** gehen zusammen: das Erweiterungsmodul belegt M: (CP/A mit
 EM256-BIOS), `RAF512.COM` legt die RAF daneben als P: an.
 
+### NANOS-RAF (nur A5120, A5130, K8924)
+
+Im Programm `a5120emu` bietet dasselbe Feld außerdem die **NANOS-RAF 256K** der
+Ingenieurhochschule für Seefahrt Warnemünde an, als **1 bis 4 Karten** (256 KByte
+bis 1 MByte). Es ist immer nur eine RAM-Disk gesteckt, RAF oder NANOS.
+
+* Die Karten liegen auf den E/A-Adressen C0H (dann C8H, D0H, D8H) und blenden
+  ein Fenster von 256 Byte auf F700H ein.
+* Das Betriebssystem braucht den **NANOS-Treiber** (ein CP/A, das mit `rna=1` und
+  der passenden Kartenzahl gebaut ist). Er legt die RAM-Disk als **M:** an und
+  meldet beim Start die Größe; ohne Karte meldet er `- NANOS-RAF ??`.
+* RESET erhält den Inhalt. **Stand-by** wirkt wie bei der RAF, die Ablage heißt
+  je Kartenzahl anders (`nanos1_a5120emu.bin` …).
+* **Konflikt mit dem Netz:** Die Netzwerkkarte liegt ab Werk ebenfalls auf C0H.
+  Ist eine NANOS-RAF gesteckt, wird die Netzwerkkarte nicht gesteckt; der Grund
+  steht unter ihrer Gruppe („E/A-Tor C0H belegt (NANOS-RAF)"). Dann die Basis
+  der Netzwerkkarte ändern. Ebenso bei drei oder vier NANOS-Karten und der GIDE
+  auf D0H.
+
 ## Die Steckkarten GIDE, USB und Netz im Überblick
 
 Vier Bestandteile der GUN-Platine (und ihrer Verwandten) lassen sich in A5120, K8915, PRG 710/-1 und PC 1715

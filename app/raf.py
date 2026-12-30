@@ -47,7 +47,23 @@ STANDBY_TIPP = ("Wie die Stand-by-Versorgung 5PG: der Inhalt der RAM-Disk wird b
                 "den Konfigurationsordner geschrieben und beim Einschalten wieder "
                 "geladen.  Aus: keine Datei wird gelesen oder geschrieben.")
 
-_SCHLUESSEL = {k for k, _ in TYPEN}
+#: RAM-Floppys mit Speicherfenster (doc/design/55_k1520_karten.md): Schluessel des Kerns.
+#: Welche ein Programm anbietet, sagt ``Programmprofil.ramfloppy_typen``; sie stehen im
+#: selben Auswahlfeld wie die RAF (nie beide zugleich) und in der Konfiguration unter
+#: ``machine.ramfloppy``.
+RAMFLOPPY_TYPEN = {
+    "nanos1": "NANOS-RAF, 1 Karte (256 KByte)",
+    "nanos2": "NANOS-RAF, 2 Karten (512 KByte)",
+    "nanos3": "NANOS-RAF, 3 Karten (768 KByte)",
+    "nanos4": "NANOS-RAF, 4 Karten (1 MByte)",
+}
+
+#: Zusatz zum Hinweistext in Programmen mit diesen Karten.
+RAMFLOPPY_TIPP = ("  NANOS-RAF: E/A ab C0H, Fenster F700H, Laufwerk M: (CP/A mit NANOS-Treiber).  "
+                  "Die Netzwerkkarte liegt ab Werk ebenfalls auf C0H und braucht dann eine "
+                  "andere Basis; ab drei NANOS-Karten gilt das auch für die GIDE auf D0H.")
+
+_SCHLUESSEL = {k for k, _ in TYPEN} | set(RAMFLOPPY_TYPEN)
 
 
 def normalize(typ) -> str:
@@ -62,7 +78,37 @@ def normalize(typ) -> str:
 def core_param(typ):
     """Der ``raf=``-Parameter für ``K1520Emulator`` (``None`` = keine Karte)."""
     typ = normalize(typ)
-    return None if typ == KEINE else typ
+    return None if typ == KEINE or typ in RAMFLOPPY_TYPEN else typ
+
+
+def ramfloppy_param(typ):
+    """Der ``ramfloppy=``-Parameter für ``K1520Emulator`` (``None`` = keine Karte)."""
+    typ = normalize(typ)
+    return typ if typ in RAMFLOPPY_TYPEN else None
+
+
+def waehlbar(typ, ramfloppy_typen) -> str:
+    """Wie :func:`normalize`, aber nur Karten, die das Programm anbietet."""
+    typ = normalize(typ)
+    return KEINE if typ in RAMFLOPPY_TYPEN and typ not in ramfloppy_typen else typ
+
+
+def aus_konfig(machine: dict, ramfloppy_typen) -> str:
+    """Die Wahl aus dem Abschnitt ``machine``: ``ramfloppy`` geht ``raf`` vor."""
+    fenster = ramfloppy_param(machine.get("ramfloppy"))
+    if fenster in ramfloppy_typen:
+        return fenster
+    return waehlbar(machine.get("raf"), ())
+
+
+def fuer_konfig(typ, standby: bool) -> dict:
+    """Abschnitt ``machine``.  ``ramfloppy`` steht nur bei gewaehlter Karte dort, damit
+    Konfigurationen ohne sie unveraendert bleiben."""
+    typ = normalize(typ)
+    d = {"raf": core_param(typ) or KEINE, "raf_standby": bool(standby)}
+    if ramfloppy_param(typ):
+        d["ramfloppy"] = typ
+    return d
 
 
 def standby_normalize(wert) -> bool:
@@ -70,6 +116,11 @@ def standby_normalize(wert) -> bool:
     return wert is True
 
 
-def ablage_pfad(programm: str) -> str:
-    """Pfad der Stand-by-Ablage des Programms *programm* (``raf_<programm>.bin``)."""
-    return os.path.join(str(paths.config_dir()), f"raf_{programm}.bin")
+def ablage_pfad(programm: str, typ: str = "") -> str:
+    """Pfad der Stand-by-Ablage des Programms *programm*.
+
+    ``raf_<programm>.bin`` fuer die RAF; die Karten mit Speicherfenster haben je Typ eine
+    eigene Datei (``nanos2_<programm>.bin``).
+    """
+    stamm = typ if typ in RAMFLOPPY_TYPEN else "raf"
+    return os.path.join(str(paths.config_dir()), f"{stamm}_{programm}.bin")
