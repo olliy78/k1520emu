@@ -344,7 +344,7 @@ Die Entscheidung und die Bestückung stehen in mutos8k `em1024mmu/doc/takt8.md`;
 * **JP401 (`Optionen::takt8`):** bei 7 und 8 kommt der Takt aus der ersten Teilerstufe, der Oszillator bleibt 16 MHz (14,7456 bei 7).  Lasten und Leitungen der verbundenen Netze sind je Stellung eigene Tabellen (`NETZE_*_D4`, `_D2`).
   Passt die gebaute Stellung nicht zu `mhz=`, bricht der Adapter ab.
 * **Bestückung `voll4m`:** `bestueckung=voll4m`, 2 x 2M x 8 mit `MA20`, `MA21` aus der Schutztabelle.  Die Karte `EM` mit 4 MB (`em1024+mapper+4m`, Entwurf 52 §11) wird immer gegen `voll4m` verglichen, über den ganzen Speicher; an der 1-MB-Karte zeigt `bestueckung=voll4m` 1-MB-Software auf der 4-MB-Platine.
-* **`Ziehwiderstand` (R303, R304):** Port B0H Bit 3 und 4 bestimmen `MA20`, `MA21` über 1 kOhm, solange die Schutztabelle nicht treibt.  Nach einem Wechsel des Latches gilt das Netz erst nach 2,2 RC als bestimmt.
+* **`Ziehwiderstand` (R303, R304):** Port B0H Bit 3 und 4 bestimmen `MA20`, `MA21` über 680 Ohm, solange die Schutztabelle nicht treibt.  Nach einem Wechsel des Latches gilt das Netz erst nach 2,2 RC als bestimmt.
   Nicht nachgebildet: dieselbe Zeit nach dem Abschalten der Schutztabelle.  Test: `Takt/EmNetzZeitlauf.U880ErreichtJedesMegabyte` (Zugriff unmittelbar nach dem `OUT`, alle vier Megabytes, danach dieselben Zellen über den Mapper).
 * **U509 am fallenden CLK** (mutos8k `gal_zeitterme.md` Z10) und **Zeitoption `mreq=NS`:** kleinster Abstand von CLK zu `/MREQ`, den das Datenbuch nicht nennt.  Voreinstellung 0; die Tests rechnen mit 1 ns, die Gegenprobe `FruehesMreqGibtFehlalarm` ohne.
   Erwartet und nicht gemeldet: Setzzeit von `VIOLM` an U509 bis 25 ns nach dem Ende von `/MREQ` (T3).  Welcher Wert übernommen wird, ist dort gleich.
