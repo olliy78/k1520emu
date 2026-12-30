@@ -866,11 +866,12 @@ K1520_API bool        k1520_raf_load(K1520Handle h, const char* pfad);
 K1520_API bool        k1520_raf_save(K1520Handle h, const char* pfad);
 
 /* ─── RAM-Floppy mit Speicherfenster (doc/design/55_k1520_karten.md) ────────
- * NANOS-RAF 256K (1 bis 4 Karten) oder OSS 062-8471 (48 KB, ohne Stand-by-Ablage).  Bestueckung nach dem Anlegen, VOR dem ersten
+ * NANOS-RAF 256K (1 bis 4 Karten), OSS 062-8471 (48 KB, ohne Stand-by-Ablage) oder
+ * MKD256 (256/512 KB, Tor 88H).  Bestueckung nach dem Anlegen, VOR dem ersten
  * k1520_run/k1520_reset; nur A5120/A5130/K8924.  Ohne Karte: Variante "", Groesse 0,
  * Basis -1, peek 0xFF, load/save false. */
 
-/** @brief Steckt @p typ ("nanos1".."nanos4", "oss"; NULL/""/"none" = keine, true ohne Karte).
+/** @brief Steckt @p typ ("nanos1".."nanos4", "oss", "mkd256", "mkd512"; NULL/""/"none" = keine, true ohne Karte).
  *  @p basis erstes E/A-Tor, -1 = Vorgabe (NANOS C0H, weitere Karten +8).  Unbekannter Typ,
  *  belegtes Tor, falsche Maschine oder zu spaet: false, Grund in k1520_last_init_error. */
 K1520_API bool        k1520_ramfloppy_install(K1520Handle h, const char* typ, int basis);

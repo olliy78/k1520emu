@@ -48,7 +48,7 @@ def test_nur_im_a5120_programm(qapp, konfig_ordner, maschine):
     w = _fenster(qapp, maschine)
     try:
         box = w.settings_widget.raf_combo
-        assert all(box.findData(t) < 0 for t in NANOS + ["oss"])
+        assert all(box.findData(t) < 0 for t in NANOS + ["oss", "mkd256", "mkd512"])
         w._apply_config({"machine": {"ramfloppy": "nanos1"}})
         assert w.emulator.ramfloppy_variant == "" and w._raf == "none"
     finally:
@@ -91,6 +91,27 @@ def test_oss_ohne_standby(qapp, konfig_ordner):
     finally:
         _zu(w, qapp)
     assert not (konfig_ordner / "oss_a5120emu.bin").exists()
+
+
+@pytest.mark.parametrize("typ,kb", [("mkd256", 256), ("mkd512", 512)])
+def test_mkd_auswahl_standby_und_netz(qapp, konfig_ordner, tmp_path, typ, kb):
+    daten = bytes((i * 13 + 7) & 0xFF for i in range(kb * 1024))
+    w = _fenster(qapp)
+    try:
+        _waehle(w, qapp, typ)
+        assert w.emulator.ramfloppy_variant == typ and w.emulator.raf_variant == ""
+        assert w.settings_widget.raf_standby_box.isEnabled()
+        w.settings_widget.raf_standby_box.setChecked(True)
+        quelle = tmp_path / "q.bin"
+        quelle.write_bytes(daten)
+        assert w.emulator.ramfloppy_load(quelle)
+        w._on_net_changed({**w._net, "enabled": True, "basis": 0x88})
+        qapp.processEvents()
+        assert not w.emulator.net_installed()
+        assert "88H" in w._net_fehler and "MKD256" in w._net_fehler
+    finally:
+        _zu(w, qapp)
+    assert (konfig_ordner / f"{typ}_a5120emu.bin").read_bytes() == daten
 
 
 def test_konfiguration(qapp, konfig_ordner):

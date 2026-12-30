@@ -496,8 +496,11 @@ public:
     void printerSend(uint8_t byte) override;
 
     // Debug bus passthrough helpers.
-    /** @brief Read memory through the machine bus for diagnostics. */
-    uint8_t memReadDebug(uint16_t addr) override { return bus_.memRead(addr); }
+    /** @brief Read memory through the machine bus for diagnostics.
+     *  Sicht wie beim Befehlsholen: eine MKD256 mit eingeschaltetem Lesen verdeckt den
+     *  Hauptspeicher nur fuer Datenzyklen, der Disassembler zeigte sonst die Karte
+     *  (Karteninhalt: `ramfloppy_peek`).  Fuer alle anderen Vorrangspeicher gleich. */
+    uint8_t memReadDebug(uint16_t addr) override { return bus_.memRead(addr, true); }
     /** @brief Write memory through the machine bus for diagnostics. */
     void memWriteDebug(uint16_t addr, uint8_t data) override { bus_.memWrite(addr, data); }
     /** @brief Read I/O port through the machine bus for diagnostics. */

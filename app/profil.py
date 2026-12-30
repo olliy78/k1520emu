@@ -578,7 +578,7 @@ BS600_HINWEIS = ("BS600: Die Fassung BS620 läuft nur am PRG 710-1 (Tastatur K76
                  "BS610 gehört zum PRG 710.")
 
 A5120 = Programmprofil(
-    ramfloppy_typen=("nanos1", "nanos2", "nanos3", "nanos4", "oss"),
+    ramfloppy_typen=("nanos1", "nanos2", "nanos3", "nanos4", "oss", "mkd256", "mkd512"),
     maschine="a5120",
     programm="a5120emu",
     titel="A5120 Emulator",

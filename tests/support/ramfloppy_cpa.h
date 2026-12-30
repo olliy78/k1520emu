@@ -32,10 +32,10 @@ constexpr long long kStart      = 600'000'000;    // neues System laden und M: f
 constexpr long long kBefehl     = 200'000'000;
 inline const char*  kCpa        = "cpa_cpa780_k5601_noclock.img";
 
-/// Testmuster mit 1AH (PIP-Textende) und allen Bytewerten, 12 KB.
-inline std::string muster() {
+/// Testmuster mit 1AH (PIP-Textende) und allen Bytewerten, Vorgabe 12 KB.
+inline std::string muster(int kbyte = 12) {
     std::string s;
-    for (int i = 0; i < 12 * 1024; ++i) s += char((i * 37 + (i >> 8) * 11 + 0x1A) & 0xFF);
+    for (int i = 0; i < kbyte * 1024; ++i) s += char((i * 37 + (i >> 8) * 11 + 0x1A) & 0xFF);
     return s;
 }
 
@@ -118,9 +118,9 @@ inline void starte(A5120Machine& m, const std::string& sys, const std::string& m
 struct Aufbau {
     TempDisk                      disk;
     std::unique_ptr<A5120Machine> m;
-    std::string                   daten = muster();
-    Aufbau(const char* tmp, const std::string& sys, const char* karte)
-        : disk(kCpa, tmp), m(std::make_unique<A5120Machine>()) {
+    std::string                   daten;
+    Aufbau(const char* tmp, const std::string& sys, const char* karte, int kbyte = 12)
+        : disk(kCpa, tmp), m(std::make_unique<A5120Machine>()), daten(muster(kbyte)) {
         const std::string q = k1520test::tempPath("k1520_rfcpa_quelle.bin");
         std::ofstream(q, std::ios::binary) << daten;
         EXPECT_TRUE(aufDiskette(disk.path(), q, "TEST.BIN"));

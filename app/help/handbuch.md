@@ -1470,6 +1470,21 @@ Dasselbe Feld bietet im `a5120emu` auch die robotron-Speichererweiterung **OSS
 * Die nur von SIOS benutzten Funktionen (Seitensteuerung, Speicherschutz) sind
   nicht nachgebildet.
 
+### MKD256 (nur A5120, A5130, K8924)
+
+Außerdem gibt es im `a5120emu` die RAM-Floppy **MKD256** der Messelektronik
+„Otto Schön“ Dresden mit **256 oder 512 KByte**.
+
+* E/A-Adresse 88H, dieselbe wie bei der RAF; die Karte blendet eine volle
+  64-KByte-Seite ein.
+* Das Betriebssystem braucht den **MKD256-Treiber** (ein CP/A mit `mkd256=1`). Er
+  legt die RAM-Disk als **M:** an und meldet die Größe selbst, ohne Karte
+  `- RAM-Floppy ?? mit 512 kByte`.
+* RESET erhält den Inhalt. **Stand-by** wirkt wie bei der RAF, die Ablage heißt
+  `mkd256_a5120emu.bin` bzw. `mkd512_a5120emu.bin`.
+* Eine Netzwerkkarte mit Basis 88H kann nicht gleichzeitig stecken; sie wird dann
+  nicht gesteckt, der Grund steht unter ihrer Gruppe.
+
 ## Die Steckkarten GIDE, USB und Netz im Überblick
 
 Vier Bestandteile der GUN-Platine (und ihrer Verwandten) lassen sich in A5120, K8915, PRG 710/-1 und PC 1715

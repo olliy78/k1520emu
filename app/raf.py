@@ -57,6 +57,8 @@ RAMFLOPPY_TYPEN = {
     "nanos3": "NANOS-RAF, 3 Karten (768 KByte)",
     "nanos4": "NANOS-RAF, 4 Karten (1 MByte)",
     "oss": "OSS 062-8471 (48 KByte)",
+    "mkd256": "MKD256 (256 KByte)",
+    "mkd512": "MKD256 (512 KByte)",
 }
 
 #: Karten, die den Inhalt bei RESET und Netz-Aus verlieren: keine Stand-by-Ablage.
@@ -67,7 +69,8 @@ RAMFLOPPY_TIPP = ("  NANOS-RAF: E/A ab C0H, Fenster F700H, Laufwerk M: (CP/A mit
                   "Die Netzwerkkarte liegt ab Werk ebenfalls auf C0H und braucht dann eine "
                   "andere Basis; ab drei NANOS-Karten gilt das auch für die GIDE auf D0H.  "
                   "OSS: E/A EEH/EFH, 4000H–FFFFH, Laufwerk M: (CP/A mit OSS-Treiber); der "
-                  "Inhalt geht bei RESET verloren.")
+                  "Inhalt geht bei RESET verloren.  MKD256: E/A 88H (wie die RAF), Laufwerk M: "
+                  "(CP/A mit MKD256-Treiber).")
 
 _SCHLUESSEL = {k for k, _ in TYPEN} | set(RAMFLOPPY_TYPEN)
 

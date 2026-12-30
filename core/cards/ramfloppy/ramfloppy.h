@@ -1,14 +1,14 @@
 /**
  * @file ramfloppy.h
  * @brief Gemeinsamer Unterbau der steckbaren RAM-Floppys mit Speicherfenster (Entwurf 55 §5.2):
- *        NANOS-RAF, OSS 062-8471; spaeter MKD256.  (Die aeltere RAF auf 88H/89H hat kein
+ *        NANOS-RAF, OSS 062-8471, MKD256.  (Die aeltere RAF auf 88H/89H hat kein
  *        Fenster und bleibt fuer sich, core/cards/raf/.)
  *
  * Eine Karte = E/A-Tore (BusDevice) + Vorrangspeicher ueber /MEMDI (MemdiDriver) + ein linearer
  * Inhalt.  Die Basisklasse kennt Inhalt, Stand-by-Ablage, Save-State und das Stecken; die
  * Ableitung kennt nur Tore, Latches und die Adressrechnung.
  *
- * Neue Karte (K4): Ableitung + eine Zeile in ramFloppyTypen()/ramFloppyErzeugen().
+ * Neue Karte: Ableitung + eine Zeile in ramFloppyTypen()/ramFloppyErzeugen().
  */
 
 #pragma once

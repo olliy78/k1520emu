@@ -260,7 +260,7 @@ Regeln wie in Entwurf 50 §8 (Bau und Test nur über `tools/dev.sh`, Code ohne U
 | **K1** ✔ | Bus: Zyklusart (§5.1) | K0 | alle Bestandstests grün, EM bitgleich, Tempo gehalten |
 | **K2** ✔ | NANOS-RAF | K1 | §6 |
 | **K3** ✔ | OSS | K1 | §6 |
-| **K4** | MKD256 | K1 | §6, 256 und 512 KB, Bild bleibt heil |
+| **K4** ✔ | MKD256 | K1 | §6, 256 und 512 KB, Bild bleibt heil |
 | **K5** | DSY5 | K0 | §6 |
 | **K6** | K5120 | K0 | §6 |
 | **K7** | Farb-BWS: Karte und Farbweg (§5.3) | K1 | §6; einfarbige Karten bitgleich |
@@ -512,6 +512,24 @@ die Netzkarte faellt dann mit Meldung weg.
 
 **Waechter:** `Oss.*`, `OssCpa.*` (`OSOSS.COM`), `OssMaschine.*`, `py_ramfloppy_api`, `py_ramfloppy_gui`.
 **Nicht gebaut (nur SIOS):** Seitensteuerung, Interruptzaehler, Speicher-/E/A-Schutz, NMI.
+
+### K4: MKD256, 256 und 512 KB (2026-12-31)
+
+**Umgesetzt:** Typen `mkd256`/`mkd512` (`core/cards/mkd256/`), Auswahl/Konfiguration/Stand-by/C-ABI/Werkzeuge wie NANOS.
+
+- Tor 88H nur schreiben; Lesen wirkt allein auf Datenlesezyklen (auch Operanden), Schreiben allein auf Schreibzyklen,
+  Befehlsholen nie.  `mkd256` antwortet bei Block 2 nicht: der Treiber liest den Hauptspeicher und meldet 256 KB.
+- [?] Nicht genau ein Seiten- und ein Blockbit: keine Antwort.  [?] Beide Richtungsbits: beides wirkt.
+  [?] /RESET: aus, Inhalt bleibt.
+- **Debugger-Sicht:** `A5120Machine::memReadDebug` (Disassembler, `where`, `mem`, C-ABI `k1520_mem_read`) liest wie ein
+  Befehlsholzyklus.  Sonst zeigte er bei eingeschaltetem Lesen die Karte statt des Programms.  Fuer NANOS, OSS und EM
+  aendert das nichts.  Die beiden RAM-Beobachter der Maschine (`[03F8H]`, SCPX-Vektor) lesen ebenso.  Schreiben aus
+  dem Debugger wirkt wie ein Schreibzyklus.  Karteninhalt: `ramfloppy_peek` / Befehl `ramfloppy`.
+- **ZRE-Ladephase:** nach /RESET sind alle drei Kartenarten aus.  [?] Waere bei eingeblendetem Boot-ROM eine Karte
+  an, gewoenne im Modell die Karte (/MEMDI); ob das ROM der ZRE /MEMDI beachtet, ist nicht belegt.
+- ZVE2/DMA: die Sperre gilt fuer jeden Buszugriff; der Treiber sperrt die Interrupts und schaltet nach jedem `LDIR` ab.
+
+**Waechter:** `Mkd256.*`, `MkdCpa.*` (`OSMKD.COM`), `MkdMaschine.*`, `py_ramfloppy_api`, `py_ramfloppy_gui`.
 
 ## 8. Risiken
 

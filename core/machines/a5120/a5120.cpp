@@ -896,8 +896,8 @@ int A5120Machine::run(int max_cycles) {
             LOG_INFO("A5120", "SCPX: Prompt E079 erreicht -> gehaltener Bus fuer Laufzeit-Reads aktiv");
         }
         if (os_running_) {
-            const uint16_t contVec = (uint16_t)(bus_.memRead(kScpxContVecAddr) |
-                                     (bus_.memRead((uint16_t)(kScpxContVecAddr + 1)) << 8));
+            const uint16_t contVec = (uint16_t)(memReadDebug(kScpxContVecAddr) |
+                                     (memReadDebug((uint16_t)(kScpxContVecAddr + 1)) << 8));
             // Fortschritt ([EC0B]≠E8B5) hebt eine etwaige Watchdog-Sperre wieder auf.
             if (contVec != kScpxPollWaitArm) held_read_watchdog_ = false;
             if (held_read_active_) {
@@ -993,7 +993,7 @@ int A5120Machine::run(int max_cycles) {
                 // Der SCPX-Laufzeit-Read („gehaltener Bus") signalisiert sein Ende ueber [EC0B],
                 // nicht ueber [0x03F8]; der Boot-ROM/CP-A-Watcher darf ihm nicht dazwischenfunken.
                 uint8_t df = held_read_active_ ? kZve2DoneValue
-                                               : bus_.memRead(kZve2DoneFlagAddr);
+                                               : memReadDebug(kZve2DoneFlagAddr);
                 if (held_read_active_) {
                     // Watcher inaktiv waehrend des gehaltenen Reads (Completion via [EC0B] oben).
                 } else if (df != kZve2DoneValue) {

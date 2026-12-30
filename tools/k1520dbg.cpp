@@ -251,7 +251,7 @@ int main(int argc, char** argv){
     SoundOpts sound_opt;   // --sound[=basis] / --sound-takt/-kanal/-chip / --wav
     bool usb_opt = false; int usb_basis = -1; std::string usb_dir;   // --usb[=basis] / --usb-dir
     bool net_opt = false; int net_basis = -1;   // --net[=basis]: KCNet-Netzkarte
-    const char* ramfloppy_opt = nullptr; // --ramfloppy nanos1..4[@basis]|oss (Entwurf 55)
+    const char* ramfloppy_opt = nullptr; // --ramfloppy nanos1..4[@basis]|oss|mkd256|mkd512 (Entwurf 55)
     const char* raf_opt = nullptr; // --raf none|raf128|raf512|raf2m: RAM-Floppy auf 88H/89H
     const char* mon8_opt = nullptr; const char* mon16_opt = nullptr; // --mon8/--mon16: ROM-Fassung der Monitore (P8000)
     const char* plattepar_opt = nullptr; // --plattepar aus|ergaenzen: Parametersatz einer Platte ohne PAR ergaenzen (Kern-Vorgabe) oder nicht (p8000emu-Vorgabe)
@@ -4804,7 +4804,7 @@ int main(int argc, char** argv){
                     fprintf(stderr," |%s|\n",asc); } } }
         else if (cmd=="ramfloppy"){   // RAM-Floppy mit Fenster: Latches bzw. Hexdump des Inhalts
             const RamFloppyKarte* r = m.base().ramFloppy();
-            if (!r){ fprintf(stderr,"  keine RAM-Floppy gesteckt (--ramfloppy nanos1..nanos4|oss)\n"); }
+            if (!r){ fprintf(stderr,"  keine RAM-Floppy gesteckt (--ramfloppy nanos1..nanos4|oss|mkd256|mkd512)\n"); }
             else if (t.size()<2){
                 fprintf(stderr,"  %s  %u KByte  ab Port %02XH\n",r->typ().c_str(),(unsigned)(r->kapazitaet()/1024),r->basis());
                 std::istringstream z(r->latchText()); std::string l;

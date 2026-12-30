@@ -1,4 +1,5 @@
 #include "core/cards/ramfloppy/ramfloppy.h"
+#include "core/cards/mkd256/mkd256.h"
 #include "core/cards/nanos_raf/nanos_raf.h"
 #include "core/cards/oss/oss.h"
 #include <algorithm>
@@ -120,7 +121,7 @@ bool RamFloppyKarte::loadState(const std::vector<uint8_t>& block, std::string& f
 }
 
 const std::vector<std::string>& ramFloppyTypen() {
-    static const std::vector<std::string> t = {"nanos1", "nanos2", "nanos3", "nanos4", "oss"};
+    static const std::vector<std::string> t = {"nanos1", "nanos2", "nanos3", "nanos4", "oss", "mkd256", "mkd512"};
     return t;
 }
 
@@ -140,6 +141,13 @@ std::unique_ptr<RamFloppyKarte> ramFloppyErzeugen(const std::string& typ, int ba
             return nullptr;
         }
         return std::make_unique<OssKarte>();
+    }
+    if (typ == "mkd256" || typ == "mkd512") {
+        if (basis >= 0 && basis != Mkd256::kTor) {
+            fehler = "MKD256: das Tor 88H ist fest";
+            return nullptr;
+        }
+        return std::make_unique<Mkd256>(typ == "mkd512" ? 2 : 1);
     }
     std::string liste;
     for (const auto& t : ramFloppyTypen()) liste += (liste.empty() ? "" : "|") + t;
