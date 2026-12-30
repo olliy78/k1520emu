@@ -1,6 +1,6 @@
 # 55 — Weitere K1520-Karten: Farb-BWS, NANOS, OSS, MKD256, DSY5, K5120, K5126, XT-Festplatte
 
-Stand: 2026-12-30, **Entwurf; nichts umgesetzt** (Zweig `karten`).  Recherche abgeschlossen, Fragen an den Anwender in §9 offen.
+Stand: 2026-12-30, **in Umsetzung** (Zweig `karten`); Stand je Paket in §7.  Fragen an den Anwender in §9.
 
 Kennzeichen: ohne Zeichen = durch Unterlage oder Quelltext belegt; **[Schluss]** = aus Treibercode gefolgert; **[?]** = offen.
 „WB" = CPA_Workbench (`~/projects/CPA_Workbench`).
@@ -146,18 +146,38 @@ Tore 320H–323H des WD1002S-WX2, am K1520 auf 40H–43H:
 - **Widerspruch:** Das WD-Handbuch nennt C/D = 1 „Daten", beide Treiber werten C/D = 1 als Kommando oder Status.  Es gelten die Treiber.
 - `HDFORMAT` legt Partition F5H und Laufwerksdaten ab 1ADH an; `HDPARAM.DAT` steht schon auf Port 40H.
 
+### 3.10 Nachträge aus K0 (Treiberquellen, alle [Schluss] aus dem laufenden Code)
+
+- **NANOS:** Das Fenster F700H liegt auf CP/As IM2-Vektortabelle; der Treiber sperrt die Interrupts.  LDAH bekommt die Seite als
+  **Datenbyte**, A8–A15 sind beliebig.  READDI (+6) schreibt CP/A nie.  Der Test zählt je Karte bis zu 4 Bänke zu 64 KB und verlangt,
+  dass der Hauptspeicher im Fenster unverändert bleibt.
+- **MKD256:** Bei „Lesen" kommen auch **Operanden** (nicht /M1) von der Karte, nur /M1 bleibt im Hauptspeicher; darauf verlässt sich
+  der Treiber.  Seite und Block sind 1 aus N kodiert, nicht binär.  Antwortet nur der zweite Block, gilt die Karte als 256 KB.
+- **OSS:** Umschaltroutine auf 0020H, Puffer auf 0080H; das Verzeichnis wird bei jedem Kaltstart mit E5H gefüllt.
+- **DSY5:** 84H–87H schreibt der Treiber als Leerzeichen mit Invers-Merker, nicht als Steuerzeichen in den Bildspeicher.
+- **Farb-BWS:** CP/A schreibt F1H nie; es liest F2H und schreibt es mit geändertem Bit 0 zurück.  `FARBON` erkennt die Karte nur, wenn
+  Lesen auf F800H das Farb-RAM liefert.
+- **K5120:** einziger Unterschied im BIOS ist Tor B Bit 2 = 0 in den Tabellen MFM 5" und FM 8".  Startdiskette: gleicher Lader und
+  gleiche Systemspuren wie beim K5122.
+- **XT-Adapter:** Nach je 512 Byte müssen die Statusbits 4 und 5 null sein (Maske 3AH: 08H beim Schreiben, 0AH beim Lesen).  Jedes
+  Schreiben auf 42H wählt aus, gleich welcher Wert.  04H formatiert das ganze Laufwerk (Interleave in Byte 4), dazu braucht
+  `HDFORMAT` **0FH** (Sektorpuffer schreiben, 512 Byte).  03H liefert 4 Byte plus Ergebnisbyte.  MBR: 55AAH; steht FFH auf 1BDH, gelten
+  8 Byte Laufwerksdaten ab 1ADH.
+
+Testsysteme, Bauweg und erwartete Meldungen: `tests/fixtures/karten/README.md`.
+
 ## 4. Konflikte
 
 | Bereich | Beteiligte | Folge |
 |---|---|---|
-| 88H | MKD256, RAF, Netz der GUN | schließen sich aus |
+| 88H–8BH | MKD256, RAF (88H/89H), Netz (nur Basis 88H) | schließen sich aus |
+| C0H–C7H | NANOS (Basis C0H), Netz | **Vorauswahl der Oberfläche für das Netz am A5120 ist C0H** (§7a.1); eine Karte muss umziehen |
 | 40H–43H | XT-Adapter, AUP 062-8531 | schließen sich aus |
 | 10H–18H | K5120, K5126, K5122 | Auswahl des Floppy-Controllers |
 | F800H–FFFFH | Farb-BWS, DSY5, K7024, K7023 | Auswahl der Bildschirmkarte |
 | Laufwerk M: | alle RAM-Floppys | ein CP/A-System kennt nur eine Art |
 
-F1H/F2H, EEH/EFH, C0H–C7H und 60H–6FH hält die Portkarte in Entwurf 50 §7.1a am A5120 für frei bzw. nennt sie nicht; K0 prüft das
-am Code.
+F1H/F2H, EEH/EFH und 60H–6FH sind am Code geprüft frei, C0H–C7H nur ohne Netzkarte (§7a.1).
 
 ## 5. Aufbau im Emulator
 
@@ -177,9 +197,10 @@ Byte von DD CB d op).  Das berührt den heißen Speicherpfad.  Bedingung: ohne V
 der Durchsatz sinkt nicht messbar (Messung vorher und nachher, gleiche Last).
 
 **Falle Bildspeicher:** `memWrite` verteilt jeden Schreibzyklus weiter an alle Karten; wer /MEMDI folgt, muss ihn über
-`memdiActive()` selbst verwerfen.  Die MKD256 beschreibt volle 64-KB-Seiten, also auch F800H–FFFFH.  Folgt die Bildschirmkarte
-/MEMDI nicht, zerstört jeder solche Zugriff das Bild.  Im Modell folgen K7024 und K7023 dem Signal heute nicht (nur die
-Speicherkarten K3521, K3525 und K3526 fragen `memdiActive()` ab); K0 klärt anhand der Schaltpläne, was die Karten wirklich tun.
+`memdiActive()` selbst verwerfen.  Die MKD256 beschreibt volle 64-KB-Seiten, also auch F800H–FFFFH.  Die echten K7024 und
+K7023 folgen /MEMDI beim Lesen und beim Schreiben (§7a.2), im Modell tun sie es heute nicht (nur K3521, K3525 und K3526 fragen
+`memdiActive()` ab).  **K1 zieht das für beide Bildschirmkarten nach**; Lesen ist schon richtig, weil der Bus bei /MEMDI nur den
+Vorrangspeicher fragt.
 
 ### 5.2 Karten und Auswahl
 
@@ -235,7 +256,7 @@ Regeln wie in Entwurf 50 §8 (Bau und Test nur über `tools/dev.sh`, Code ohne U
 
 | AP | Inhalt | hängt ab von | Abnahme |
 |---|---|---|---|
-| **K0** | Bestandsaufnahme: Portkarte am Code, /MEMDI bei K7024/K7023, Tempo-Ausgangswert, Testsysteme mit der WB bauen | – | Tabelle hier in §7a, Testsysteme eingecheckt |
+| **K0** ✔ | Bestandsaufnahme: Portkarte am Code, /MEMDI bei K7024/K7023, Tempo-Ausgangswert, Testsysteme mit der WB bauen | – | Tabelle hier in §7a, Testsysteme eingecheckt |
 | **K1** | Bus: Zyklusart (§5.1) | K0 | alle Bestandstests grün, EM bitgleich, Tempo gehalten |
 | **K2** | NANOS-RAF | K1 | §6 |
 | **K3** | OSS | K1 | §6 |
@@ -250,6 +271,188 @@ Regeln wie in Entwurf 50 §8 (Bau und Test nur über `tools/dev.sh`, Code ohne U
 
 Reihenfolge: K0 → K1 → K2 → K3 → K4 → K5 → K6 → K7 → K9 → K10 → K11.  K5, K6 und K9 hängen nicht an K1 und können in
 eigenen Arbeitsbäumen parallel laufen.
+
+## 7a. Ergebnisse K0 (2026-12-30)
+
+### 7a.0 Ausgangsstand der Tests
+
+`tools/dev.sh build` und `tools/dev.sh test` auf `2d0291e0` (kein Code geändert): 5404 Fälle, **einer rot**, 19 übersprungen oder
+abgeschaltet (fehlende Echtdaten).  Rot war `py_diskkatalog_abfrage::test_menge_jede_suchform_unter_einer_sekunde`
+(`{'kurzer anfang': 1.1034557829999994}`, Grenze 1,0 s) bei Maschinenlast um 25; einzeln wiederholt ist er grün.
+
+### 7a.1 Portkarte des A5120 am Code
+
+Grundbestückung (Anmeldung am Bus: `registerIO` wirft bei doppelter Belegung, `core/bus/k1520_bus.cpp:6`):
+
+| Tore | Karte | Fundstelle |
+|---|---|---|
+| 00H–0FH | ZRE K2526 (00H–07H U-Bus, 08H–0BH BS-PIO, 0CH–0FH CTC) | `core/cards/k2526/k2526.cpp:140`, Verteilung `:250` ff. |
+| 10H–18H | K5122 (10H–13H, 14H–17H, 18H) | `core/machines/a5120/a5120.cpp:213` |
+| 50H–5FH | ASS K8025 | `core/machines/a5120/a5120.cpp:210`, `core/cards/k8025/k8025.cpp:243` |
+
+K7024, K7023, K3521, K3525, K3526 und K7636 (hängt am U-Bus der ZRE) melden keine eigenen Tore an.
+
+| Option | Tore | Basis | Fundstelle |
+|---|---|---|---|
+| RAF | 88H–89H | fest | `raf.h:31`, `raf.cpp:26` |
+| K6022 | E0H–E7H | fest | `machine.h` (`K6022_BASIS`), `k6022.cpp:62` |
+| K5020 | 30H–37H | fest je Maschine | `k5020.h:67`, `k5020.cpp:26` |
+| AUP | 40H–43H; Sonderschnittstelle B0H–B7H | fest | `aup.h:98-100`, `aup.cpp:70` |
+| GIDE | Basis+4…+F (Oberfläche D4H–DFH) | wählbar, Vielfache von 10H | `gide.cpp:30`, `app/profil.py:155` |
+| GUN-USB | Basis…+3 (Oberfläche 84H–87H) | wählbar, Vielfache von 4 | `gun_usb.cpp:43`, `app/profil.py:158` |
+| Netz (KCNet) | Basis…+3 (**Oberfläche C0H–C3H**, Kern 88H) | wählbar, Vielfache von 4 | `gun_net.cpp:52`, `gun_net.h:53`, `app/profil.py:161` |
+| Sound | Basis+0/+1, +4…+7 (38H–39H, 3CH–3FH); +2/+3 frei | wählbar, Vielfache von 8 | `sound_k1520.cpp:161` |
+| EM | A8H–AFH; EM1024 zusätzlich B0H | fest | `em.cpp:90-92`, `em.h:92` |
+| K3521 | keine | – | – |
+
+EM1024 (B0H) und die AUP-Sonderschnittstelle (B0H–B7H) schließen sich schon heute aus.
+
+| Gesuchter Bereich | Befund | mögliche Kollision |
+|---|---|---|
+| F1H/F2H (Farb-BWS) | frei | nur eine nach F0H gelegte Karte mit wählbarer Basis |
+| EEH/EFH (OSS) | frei (K6022 endet bei E7H) | nur GIDE mit Basis E0H (dann ohnehin Konflikt mit K6022) |
+| C0H–C7H (NANOS) | frei ohne Netzkarte | **Netz in der Vorauswahl der Oberfläche (C0H–C3H)** |
+| 60H–6FH (8257) | frei | keine bei Vorauswahl |
+| 40H–43H (XT) | frei ohne AUP | AUP |
+| 88H (MKD256) | frei | RAF; Netz mit Basis 88H |
+| 10H–18H | belegt durch K5122 | K5120 und K5126 **ersetzen** sie |
+
+„Spiegelung" (unvollständige Dekodierung der echten Karten) bildet der Bus nicht nach: nicht angemeldete Tore lesen FFH.
+Die K5122 meldet 19H–1FH nicht an; die für die K5126 genannte Spiegelung 16H/17H muss die neue Karte selbst anmelden.
+
+### 7a.2 /MEMDI an K7024 und K7023: beide folgen, lesend und schreibend
+
+| Karte | Beleg | Aussage |
+|---|---|---|
+| K7024.30 (012-6821) | Serviceschaltplan `ASS_K7024.30_K7024.40_Serviceschaltplaene.pdf`, PDF-S. 8 | X1:B09 /MEMDI geht unmittelbar auf Pin 01 des Adressdekoder-NAND A6 (T530), neben /RFSH (Pin 12) |
+| K7024.40 (062-8640) | ebenda, PDF-S. 14 | gleiche Beschaltung |
+| K7024.30/.40 | Betriebsdokumentation `K7024.XX-Betriebsdokumentation.pdf`, S. 11 (Abschn. 14) | „Der Adreßbus (AB0 … AB15) und das Steuersignal MREQ = 0 … bilden die gültige Speicheradresse für den Bildinhaltspeicher (MEMDI = 1; RFSH = 1)" (die Signalnamen sind dort überstrichen) |
+| K7023 | Betriebsdokumentation `ASS_K7023_Betriebsdokumentation.pdf`, S. 12 (Abschn. 3.10) | „Die Sperrung wird vorgenommen bei anliegender Bildschirmgeräteadresse und aktivem Signal MREQ sowie nichtaktivem Signal MEMDI."; Durchschalten über A8 „bei eingeschaltetem MREQ und nichtaktivem MEMDI" |
+
+Der Kartenselekt entsteht also nur bei inaktivem /MEMDI; damit entfallen bei aktivem /MEMDI Schreiben, Lesen und /RDY.
+Fundort der PDFs: `~/projects/robotron/tiffe_de_Robotron/www.tiffe.de/Robotron/K1520/K7024|K7023/`.
+K7023.01 ist nicht eigens geprüft; laut Ergänzungsblatt derselben Dokumentation unterscheidet sie sich nur in Darstellung und
+Schaltern [Schluss].
+
+Folge für K1: Ein EM-Fenster auf F000H–FFFFH darf den Bildspeicher nicht mehr beschreiben.  Heute tut es das; die Änderung ist
+eine gewollte Abweichung von „EM bitgleich" und braucht einen eigenen Testfall.
+
+### 7a.3 Tempo-Ausgangswert
+
+Verfahren: CP/A-Kaltstart (200 Mio Takte), danach Interrupts aus, eine speicherlastige Schleife bei 4000H (LDIR über 4 KB,
+dann 256 × PUSH/CALL/CB-, DD- und DD-CB-Befehle) und 1 000 000 000 Takte; gemessen wird nur die CPU-Zeit dieser Phase
+(`CLOCK_PROCESS_CPUTIME_ID`).  Release-Bau (`-O3`, `LOG_LEVEL=3`), Ryzen 7 PRO 5850U, `taskset -c 4`, 9 Läufe je Variante
+abwechselnd, Stand `2d0291e0`.
+
+| Variante | Median | Kleinst … Größt | MTakte/s (Median) |
+|---|---|---|---|
+| ohne EM | **10,79 s** | 9,39 … 12,49 s | 92,7 |
+| `em256` | **13,11 s** | 11,67 … 18,97 s | 76,3 |
+
+Die Streuung ist groß (±15 %), weil fremde Prozesse liefen (Last 9 bis 16); `perf` fehlt, Zählerzugriff ist gesperrt.  Für K1
+taugen die absoluten Werte deshalb nur grob: **alte und neue Bibliothek abwechselnd in derselben Reihe messen** und je den
+Kleinstwert und den Median vergleichen.
+
+Wiederholen (`k0tempo.cpp` = Quelltext unten; `R` = Arbeitsbaum, nach `tools/dev.sh build`):
+
+```sh
+g++ -O2 -std=c++17 -I$R -I$R/build k0tempo.cpp -L$R/build -lk1520core -Wl,-rpath,$R/build -o k0tempo
+cp $R/disks/a5120_cpa/a5120_cpa_k5601_system.hfe d.hfe
+for i in $(seq 9); do for v in "" em256; do taskset -c 4 ./k0tempo d.hfe $v 2>/dev/null | tail -1; done; done
+```
+
+Vergleich alt/neu: die alte `libk1520core.so` aus einem Bau von `2d0291e0` in ein eigenes Verzeichnis legen und das Programm
+mit `LD_LIBRARY_PATH` abwechselnd darauf zeigen lassen (dazu ohne `-Wl,-rpath` binden).
+
+<details><summary>k0tempo.cpp</summary>
+
+```cpp
+// K0 Tempo-Messung: CP/A-Kaltstart, dann feste Taktzahl einer speicherlastigen Z80-Schleife.
+#include "core/machines/a5120/a5120.h"
+#include <cstdio>
+#include <ctime>
+#include <string>
+static double cpu() { timespec t; clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &t); return t.tv_sec + t.tv_nsec * 1e-9; }
+int main(int argc, char** argv) {
+    if (argc < 2) { std::fprintf(stderr, "k0tempo <disk.hfe> [em256]\n"); return 2; }
+    A5120Machine::Config c;
+    if (argc > 2) c.em = A5120Machine::Config::Em::em256;
+    A5120Machine m(c);
+    if (!m.mountDisk(0, argv[1], "cpa800", false)) return 3;
+    m.powerOn();
+    for (int i = 0; i < 2000; ++i) m.run(100000);          // 200 Mio Takte Kaltstart
+    std::string s;
+    for (int r = 0; r < 24; ++r) for (int k = 0; k < 80; ++k) { uint8_t ch = m.screenChar(k, r) & 0x7F; s += ch >= 32 ? char(ch) : ' '; }
+    if (s.find("A>") == std::string::npos && s.find("Uhrzeit") == std::string::npos) { std::fprintf(stderr, "Boot: %s\n", s.c_str()); return 4; }
+    // Last: LDIR 4 KB, PUSH/POP, CALL/RET, CB-, DD- und ED-Befehle.
+    static const uint8_t p[] = {
+        0x31,0x00,0xB0,              // 4000 LD SP,B000
+        0xDD,0x21,0x00,0x90,         // 4003 LD IX,9000
+        0x21,0x00,0x60,              // 4007 LD HL,6000
+        0x11,0x00,0x70,              //      LD DE,7000
+        0x01,0x00,0x10,              //      LD BC,1000
+        0xED,0xB0,                   //      LDIR
+        0x21,0x00,0x60,              //      LD HL,6000
+        0x06,0x00,                   //      LD B,0
+        0xE5,0xC5,                   // 4017 PUSH HL; PUSH BC
+        0xCD,0x30,0x40,              //      CALL 4030
+        0xC1,0xE1,                   //      POP BC; POP HL
+        0x23,                        //      INC HL
+        0x10,0xF6,                   //      DJNZ 4017
+        0xC3,0x07,0x40};             //      JP 4007
+    static const uint8_t u[] = {0x7E,0xCB,0x46,0xDD,0x34,0x05,0xDD,0xCB,0x05,0x46,0x77,0xC9};
+    for (size_t i = 0; i < sizeof p; ++i) m.memWriteDebug(uint16_t(0x4000 + i), p[i]);
+    for (size_t i = 0; i < sizeof u; ++i) m.memWriteDebug(uint16_t(0x4030 + i), u[i]);
+    Z80& z = m.cpuDebug();
+    z.PC = 0x4000; z.IFF1 = z.IFF2 = false; z.halted = false;
+    const long long ziel = 1'000'000'000;
+    long long n = 0;
+    const double t0 = cpu();
+    while (n < ziel) n += m.run(100000);
+    const double t = cpu() - t0;
+    if (z.PC < 0x4000 || z.PC >= 0x4040) { std::fprintf(stderr, "PC=%04X\n", z.PC); return 5; }
+    std::printf("%lld %.3f %.1f\n", n, t, n / t / 1e6);     // Takte, CPU-s, MTakte/s
+}
+```
+
+</details>
+
+### 7a.4 Befehlsholzyklen (`core/primitives/z80.cpp`)
+
+| Stelle | Zyklus am Gerät | Zugriff im Kern |
+|---|---|---|
+| erstes Opcode-Byte, `step()` (:865 ff.) | M1 | `fetchByte` |
+| zweites Byte nach CB (`execCB` :1163) | M1 | `fetchByte` |
+| nach DD (`execDD` :1216) und FD (`execFD` :1327) | M1 | `fetchByte`; unbekannte Opcodes gehen ohne neues Holen an `execMain` |
+| nach ED (`execED` :1555) | M1 | `fetchByte` |
+| DD CB d op, FD CB d op (:1431, :1486): d und op | **kein** M1 | `fetchByte` |
+| Operanden und Adressen | Lesen | `fetchByte` / `fetchWord` → `readWord` |
+| Wiederholbefehle (LDIR, CPIR, INIR, OTIR …) | M1 je Durchlauf | `PC -= 2`, also neues Holen über `step`/`execED` |
+| HALT | M1-Zyklen ohne Wirkung | **kein Zugriff** (`step` :866) |
+| NMI | ein M1, Byte verworfen | kein Zugriff (nur `push`) |
+| Interruptquittung IM 0/1 | M1+IORQ, ohne /MREQ | kein Speicherzugriff; IM 0 nur als RST |
+| IM 2 | Quittung, dann zwei Datenlesezyklen | `readWord` (:824) |
+
+`readByte` setzen: `core/cards/k2526/k2526.cpp:71` (ZVE1, mit Q240) und `:107` (ZVE2) — nur diese beiden zählen für den A5120.
+Außerdem `k2521.cpp:56`, `zre8762.cpp:18`, `pc1715_zre.cpp:189`, `machines/pc1715/pc1715.cpp:154`, `mc80/zve3x.cpp:21`,
+`p8000/karte8.cpp:142`, `p8000/wdc.cpp:83`, `printer/{sd1157_steuerung.cpp:177,k6313_ccb.cpp:213,k6316_steuerung.cpp:171}`,
+`peripherals/tastatur1715/tastatur1715.cpp:45`, die Tests (`test_z80`, `test_em`, `test_gide`, `test_gide_rtc`, `test_gun_net`,
+`test_gun_usb`, `test_k5020`, `test_raf`) und `cparun/` (eigene Z80-Kopie, nicht betroffen).
+
+`drivesMemdi` überschreiben `core/cards/em/em.cpp:253` und Testklassen in `test_bus`, `test_k3521`, `test_k3525`, `test_k3526`,
+`test_k3820`.
+
+**Empfehlung für K1:**
+
+1. `Z80` bekommt `bool m1 = false;`.  Nur die fünf M1-Stellen (`step`, `execCB`, `execDD`, `execFD`, `execED`) setzen es um ihr
+   `fetchByte` herum.  Kein neuer Callback, kein Zweig, die übrigen Nutzer von `readByte` bleiben unberührt.
+2. Nur die zwei Lambdas der K2526 reichen es weiter: `bus_.memRead(a, cpu_.m1)` bzw. `zve2_.m1`; Vorgabe des Parameters `false`.
+3. `K1520Bus` wertet es allein im vorhandenen Zweig `!memdi_drivers_.empty()` aus und bildet dort `Zyklus::Befehl` oder
+   `Zyklus::Lesen`; `memWrite` bildet `Zyklus::Schreiben`.  Ohne Vorrangspeicher bleibt es beim einen Vergleich.
+4. `drivesMemdi(addr, Zyklus)`; EM und die Testklassen ignorieren den Zyklus.
+
+Die Alternative eigener Callback `readOpcode` müsste an jeder Stelle oben gesetzt oder je Holen geprüft werden.  Die
+Debugger- und Trace-Zugriffe (`memReadDebug`) zählen als Datenlesen.
 
 ## 8. Risiken
 
