@@ -37,7 +37,7 @@ from PySide6.QtWidgets import (
     QPushButton, QScrollBar, QSpinBox, QTabWidget, QToolBar, QVBoxLayout, QWidget,
 )
 
-from app import paths
+from app import paths, programme
 from app import version as _version
 from app.core_binding import k1520 as K
 from app.emulationstakt import Emulationstakt
@@ -447,7 +447,7 @@ class PrinterWindow(QMainWindow):
     def _menues_bauen(self) -> None:
         mb = self.menuBar()
         m = mb.addMenu("&Datei")
-        for n in ("pdf", "drucken", "text_kopieren", None, "standard", None, "beenden"):
+        for n in ("pdf", "drucken", "text_kopieren", None, "standard", None, "diskkatalog", None, "beenden"):
             m.addSeparator() if n is None else m.addAction(getattr(self, f"act_{n}"))
         m = mb.addMenu("D&rucker")
         for n in ("power", "reset", None, "selbsttest", "ton", None, "blatt_leeren"):
@@ -1000,6 +1000,13 @@ class PrinterWindow(QMainWindow):
         return True
 
     # ── Hilfe ────────────────────────────────────────────────────────────────
+
+    def _diskkatalog_starten(self) -> None:
+        """DiskKatalog als eigenes Programm daneben oeffnen."""
+        try:
+            programme.programm_starten(programme.DISKKATALOG)
+        except RuntimeError as e:
+            QMessageBox.warning(self, "DiskKatalog", str(e))
 
     def open_help(self) -> HelpWindow:
         if self._hilfe is not None and self._hilfe.isVisible():

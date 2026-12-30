@@ -139,6 +139,15 @@ def iss_kommentar(z):
     return z, None
 
 
+WEB_KOMMENTAR = re.compile(r"/\*.*?\*/|<!--.*?-->|(?:^|(?<=\s))//[^\n]*", re.S | re.M)
+
+
+def web_ersetzen(text, melde):
+    """JS, CSS, HTML der Oberflaeche: nur Kommentare; Zeichenketten sind Oberflaechentext."""
+    return WEB_KOMMENTAR.sub(
+        lambda m: text_ersetzen(m.group(0), lambda w: melde(0, m.group(0), w))[0], text)
+
+
 def python_ersetzen(text, rel, melde):
     nur_komm = rel.startswith(NUR_KOMMENTARE)
     docstr = rel.startswith(KOMMENTARE_UND_DOCSTRINGS)
@@ -197,6 +206,8 @@ def bearbeite(rel, text, melde):
         return python_ersetzen(text, rel, melde)
     if rel.endswith(".iss"):
         return zeilenweise(text, rel, melde, iss_kommentar)
+    if rel.startswith("app/") and rel.endswith((".js", ".css", ".html")):
+        return web_ersetzen(text, melde)
     return zeilenweise(text, rel, melde)
 
 

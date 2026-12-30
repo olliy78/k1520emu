@@ -2480,10 +2480,15 @@ es zwei Leser gibt; keines ersetzt das andere.
 
 Die Datei ist eine **Inventurliste**, keine zweite Beschreibung der Diskette.  Sie
 führt je Datei nur vier Dinge: **Pfad, Verzeichnis+Name, Grösse, SHA-256**.
-Dateisystemangaben (UDOS-Kopfsektor, CP/M-Attribute, Nutzerbereich, Format,
-Belegung) stehen bewusst **nicht** darin — die führen das `.txt` und die Beiblätter,
-und eine zweite Quelle für dieselbe Angabe wäre eine Quelle, die irgendwann
-abweicht.
+Dateiangaben des Dateisystems (UDOS-Kopfsektor, CP/M-Attribute, Nutzerbereich)
+stehen bewusst **nicht** darin — die führen das `.txt` und die Beiblätter, und eine
+zweite Quelle für dieselbe Angabe wäre eine Quelle, die irgendwann abweicht.
+
+Seit Entwurf 54 (DiskKatalog) gibt es **eine Ausnahme je Diskette**: den Abschnitt
+`disk:` mit Format, Dateisystem, Familie und Belegung.  Für Filter über eine Sammlung
+ist das Zerlegen des `.txt` die schlechtere Lösung.  Damit nichts auseinanderläuft,
+erzeugt `disk_angaben()` **einen** Datensatz, aus dem sowohl `disk:` als auch die
+Zeilen *Format*, *Dateisystem* und Belegung des `.txt` geschrieben werden.
 
 ```yaml
 diskarchive: 1                    # Fassung DIESES Datenformats
@@ -2494,6 +2499,12 @@ label: UDOS 4.3 System            # der Aufkleber (kann leer sein)
 source: udos_boot_scp.hfe         # Abbildname ODER Herkunft im Klartext
 image:     {path: UDOS_4.3_System.hfe, size: 2049024, sha256: 90cc83cf…}
 catalogue: {path: UDOS_4.3_System.txt, size: 18185,   sha256: 0ad62182…}
+disk:                             # additiv; ohne Dateisystem sind die Texte leer
+  format: udos_ds77_26x128
+  filesystem: udos_ds77_26x128
+  fs_type: udos                   # cpm, udos, udos1715, wega, tar, fat, sios, bs600
+  volumes:                        # total/used/free in Byte
+    - {dir: Side0, label: SYSTEM, total: 256256, used: 201000, free: 55256}
 files_root: dateien
 files:
   - path: dateien/Side1/HELP.DAT.00
@@ -2562,7 +2573,18 @@ Unbekanntes.**  Erhöht wird nur, wenn ein Leser der alten Fassung das Archiv
 Bytezahl im Archiv.  Der Kopf der Datei erklärt jeden Schlüssel im Klartext
 (`INVENTAR_KOPF`), aus demselben Grund, aus dem das `.txt` eine Legende hat.
 
-### 24.3 Wächter
+### 24.3 Unteilbar schreiben, Zeilenprotokoll
+
+Jedes Archiv entsteht als `<ziel>.part` im selben Ordner, wird mit `testzip` geprüft,
+auf die Platte gebracht (`fsync`) und erst dann mit `os.replace` an seinen Platz
+gerückt (`zip_schreiben`).  Bei jeder Ausnahme, auch `Strg+C` und `SIGTERM`, bleibt
+das alte Archiv bytegleich und die Teildatei verschwindet (ein hart beendeter
+Prozess kann sie hinterlassen; der nächste Lauf überschreibt sie).
+
+`python -m app.disktool.archive` und `--physical archive` kennen `--progress=json`
+(Entwurf 54a §3.5; Kennungen in `tools/k1520disktool.md`).
+
+### 24.4 Wächter
 
 * `test_archive_traegt_ein_maschinenlesbares_verzeichnis` — die Fassung, die
   Zerlegung `path == files_root/dir/name`, `size`/`sha256` **gegen den wirklichen
@@ -2571,6 +2593,8 @@ Bytezahl im Archiv.  Der Kopf der Datei erklärt jeden Schlüssel im Klartext
   Mitglied der `.zip` ist genau einmal erklärt.
 * `test_archive_verzeichnis_nennt_den_namen_auf_der_diskette` — der
   CP/M-Nutzerbereich in beiden Schreibweisen.
+* `tests/python/test_archiv_schreiben.py` — Abbruch beim Schreiben, `disk:` gegen
+  den Kopf des `.txt`, Zeilenprotokoll samt Eingabefehlern und `SIGTERM`.
 
 ## 25. MicroDOS 1526 / 1715 (Rostock) — CP/M mit Lader im Verzeichnis (2026-10-31)
 

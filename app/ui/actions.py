@@ -184,6 +184,10 @@ _SPEC: List[Tuple] = [
      "K1520 Printer öffnen — den Nadeldrucker SD 1157 oder K6316 nachbilden; die Druckerschnittstelle des "
      "Rechners wird per Telnet mit ihm verbunden; es läuft neben diesem Programm weiter",
      "_printer_starten", False),
+    ("diskkatalog", "DiskKata&log starten", None, None,
+     "DiskKatalog öffnen — die Diskettenarchive verwalten und durchsuchen; "
+     "es läuft neben diesem Programm weiter",
+     "_diskkatalog_starten", False),
     # Der jeweils andere Emulator — dasselbe Programm mit dem anderen Profil.
     ("k8915emu", "K&8915 Emulator starten", None, None,
      "Den K8915 Emulator öffnen — ein eigenes Programm mit eigener "
@@ -259,6 +263,7 @@ KURZ = {
     "disktool": "DiskTool",
     "kermit": "Kermit",
     "printer": "Drucker",
+    "diskkatalog": "DiskKatalog",
     "konsole": "Konsole",
     "hilfe": "Hilfe",
 }

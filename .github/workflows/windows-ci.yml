@@ -463,12 +463,12 @@ jobs:
           # laedt der Assistent Python selbst (uv legt einen Junction an, den
           # der OneDrive-Filtertreiber verweigert — os error 448), uv ist dort
           # also gar nicht mehr beteiligt.  `install.ps1` gibt es nicht mehr.
-          for verboten in install.sh launcher.sh disktool_launcher.sh kermit_launcher.sh printer_launcher.sh lib install.ps1 uv_pins.txt; do
+          for verboten in install.sh launcher.sh disktool_launcher.sh kermit_launcher.sh printer_launcher.sh diskkatalog_launcher.sh lib install.ps1 uv_pins.txt; do
               if [ -e "$paket/$verboten" ]; then
                   echo "FEHLER: $verboten gehoert nicht ins Windows-Paket" >&2; exit 1
               fi
           done
-          for noetig in launcher.cmd disktool_launcher.cmd kermit_launcher.cmd printer_launcher.cmd k1520dbg.cmd slim.py requirements.lock; do
+          for noetig in launcher.cmd disktool_launcher.cmd kermit_launcher.cmd printer_launcher.cmd diskkatalog_launcher.cmd k1520dbg.cmd slim.py requirements.lock; do
               [ -f "$paket/$noetig" ] || { echo "FEHLER: $noetig fehlt" >&2; exit 1; }
           done
           # Die Greaseweazle-Anbindung liegt als fertiges wheel BEI der Payload,
@@ -483,7 +483,9 @@ jobs:
                         share/doc/handbuch_k1520dbg.md share/tools/z80_disasm2.py \
                         share/doc/lizenzen/isocline-LICENSE.txt \
                         share/doc/lizenzen/greaseweazle-COPYING.txt \
-                        app/main.py app/disktool/main.py app/kermittool/main.py share/k1520emu/formats.yaml; do
+                        app/main.py app/disktool/main.py app/kermittool/main.py share/k1520emu/formats.yaml \
+                        app/diskkatalog/main.py app/diskkatalog/web/index.html app/diskkatalog/schema.sql \
+                        app/diskkatalog/help/handbuch.md share/tools/diskkatalog_probe.py share/icons/diskkatalog.ico; do
               [ -f "$paket/payload/$noetig" ] || { echo "FEHLER: payload/$noetig fehlt" >&2; exit 1; }
           done
           echo "$paket" > paket_pfad.txt
@@ -554,6 +556,7 @@ jobs:
           # Platte.
           foreach ($f in @('bin\a5120emu.cmd', 'bin\k1520disktool.cmd', 'bin\k1520kermit.cmd',
                            'bin\k1520kermit.dll', 'bin\k1520kermit-cli.exe', 'bin\k1520dbg.cmd',
+                           'bin\diskkatalog.cmd',
                            'bin\k1520dbg.exe', 'share\doc\handbuch_k1520dbg.md',
                            'share\tools\z80_disasm2.py',
                            'share\doc\lizenzen\isocline-LICENSE.txt',
@@ -588,6 +591,13 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'die Greaseweazle-Anbindung wurde nicht eingerichtet' }
           Write-Host '     Greaseweazle: einsatzbereit'
 
+          # DiskKatalog im AUSGELIEFERTEN Python (FTS5/trigram, Dienst auf freiem Port) und
+          # der Starter: Unterbefehle muessen sichtbar auf der Konsole antworten.
+          & (Join-Path $ziel 'venv\Scripts\python.exe') (Join-Path $ziel 'share\tools\diskkatalog_probe.py') $ziel --fenster
+          if ($LASTEXITCODE -ne 0) { throw 'DiskKatalog startet nicht' }
+          $hilfe = & (Join-Path $ziel 'bin\diskkatalog.cmd') --help 2>&1
+          if ($LASTEXITCODE -ne 0 -or -not ($hilfe -match 'dienst')) { $hilfe | Write-Host; throw 'bin\diskkatalog.cmd antwortet nicht' }
+
           # Und die Verknuepfung auf die Werkzeug-Eingabeaufforderung — ohne sie
           # findet niemand den Debugger, er steht in keinem anderen Menue.
           $menue0 = Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\K1520emu'
@@ -605,7 +615,7 @@ jobs:
           # COM) — und sie zeigen auf pythonw.exe, nicht auf die .cmd: eine
           # Verknuepfung auf eine Batchdatei oeffnet immer ein Konsolenfenster.
           $menue = Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\K1520emu'
-          foreach ($lnk in @('A5120 Emulator.lnk', 'k1520DiskTool.lnk', 'K1520 Kermit.lnk')) {
+          foreach ($lnk in @('A5120 Emulator.lnk', 'k1520DiskTool.lnk', 'K1520 Kermit.lnk', 'DiskKatalog.lnk')) {
             if (-not (Test-Path -LiteralPath (Join-Path $menue $lnk))) { throw "Verknuepfung fehlt: $lnk" }
           }
           $sh = New-Object -ComObject WScript.Shell

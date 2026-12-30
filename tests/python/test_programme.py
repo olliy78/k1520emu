@@ -86,6 +86,7 @@ def test_handbuch_des_debuggers_wird_gefunden():
     (programme.DISKTOOL, "app/disktool/main.py"),
     (programme.KERMIT, "app/kermittool/main.py"),
     (programme.PRINTER, "app/printertool/main.py"),
+    (programme.DISKKATALOG, "app/diskkatalog/main.py"),
 ])
 def test_das_andere_programm_startet_mit_dem_eigenen_interpreter(
         kennung, skript, aufrufe, eigener_ordner):
@@ -265,6 +266,9 @@ def test_der_emulator_hat_beide_eintraege_im_werkzeugmenue(monkeypatch):
         assert fenster.act_kermit in eintraege and fenster.act_kermit.shortcut().isEmpty()
         assert fenster.act_printer in eintraege and fenster.act_printer.shortcut().isEmpty()
 
+        assert fenster.act_diskkatalog in eintraege
+        assert fenster.act_diskkatalog.shortcut().isEmpty()
+
         gerufen = []
         monkeypatch.setattr(programme, "programm_starten",
                             lambda k, *a, **kw: gerufen.append(k))
@@ -274,7 +278,9 @@ def test_der_emulator_hat_beide_eintraege_im_werkzeugmenue(monkeypatch):
         fenster.act_konsole.trigger()
         fenster.act_kermit.trigger()
         fenster.act_printer.trigger()
-        assert gerufen == [programme.DISKTOOL, "konsole", programme.KERMIT, programme.PRINTER]
+        fenster.act_diskkatalog.trigger()
+        assert gerufen == [programme.DISKTOOL, "konsole", programme.KERMIT, programme.PRINTER,
+                           programme.DISKKATALOG]
     finally:
         fenster.close()
         app.processEvents()
@@ -305,7 +311,11 @@ def test_das_disktool_hat_den_emulator_im_werkzeugmenue(monkeypatch):
         fenster.act_emulator.trigger()
         fenster.act_kermit.trigger()
         fenster.act_printer.trigger()
-        assert gerufen == [programme.EMULATOR, programme.KERMIT, programme.PRINTER]
+        assert fenster.act_diskkatalog in _menueeintraege(fenster, "&Werkzeuge")
+        assert fenster.act_diskkatalog.shortcut().isEmpty()
+        fenster.act_diskkatalog.trigger()
+        assert gerufen == [programme.EMULATOR, programme.KERMIT, programme.PRINTER,
+                           programme.DISKKATALOG]
     finally:
         fenster._close_tool()
         app.processEvents()
@@ -324,3 +334,39 @@ def test_beide_handbuecher_erklaeren_das_werkzeugmenue():
     assert "K8915 Emulator starten" in dt
     assert "K1520 Kermit starten" in dt
     assert "K1520 Printer starten" in dt
+
+
+@pytest.mark.parametrize("modul,klasse,lib", [
+    ("app.kermittool.ui.main_window", "MainWindow", "_kermit_lib"),
+    ("app.printertool.fenster", "PrinterWindow", "_core_lib"),
+])
+def test_kermit_und_drucker_bieten_diskkatalog_im_dateimenue(monkeypatch, tmp_path,
+                                                             modul, klasse, lib):
+    """Beide Programme haben kein Werkzeugmenue; der Eintrag steht unter *Datei*."""
+    pytest.importorskip("PySide6")
+    import importlib
+
+    import conftest
+    if getattr(conftest, lib)() is None:
+        pytest.skip("Bibliothek nicht gebaut")
+
+    from PySide6.QtWidgets import QApplication
+
+    app = QApplication.instance() or QApplication([])
+    # Der Drucker startete sonst den Server seiner Auslieferungsvorgabe (fester Port).
+    argumente = {"konfig_daten": {}, "autostart": False,
+                 "konfig_pfad": str(tmp_path / "drucker.yaml")} if klasse == "PrinterWindow" else {}
+    fenster = getattr(importlib.import_module(modul), klasse)(**argumente)
+    try:
+        assert fenster.act_diskkatalog in _menueeintraege(fenster, "&Datei")
+        assert fenster.act_diskkatalog.shortcut().isEmpty()
+        gerufen = []
+        monkeypatch.setattr(programme, "programm_starten",
+                            lambda k, *a, **kw: gerufen.append(k))
+        fenster.act_diskkatalog.trigger()
+        assert gerufen == [programme.DISKKATALOG]
+    finally:
+        if klasse == "PrinterWindow":
+            fenster.takt.beenden()
+        fenster.close()
+        app.processEvents()

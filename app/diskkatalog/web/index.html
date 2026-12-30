@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="referrer" content="no-referrer">
+<title>DiskKatalog</title>
+<link rel="icon" href="symbol.svg" type="image/svg+xml">
+<link rel="stylesheet" href="css/stil.css">
+<script type="module" src="js/main.js"></script>
+</head>
+<body>
+<a class="sprung" id="sprung" href="#inhalt">Zum Inhalt springen</a>
+<header class="kopf">
+  <a class="marke" href="#/suche"><img src="symbol.svg" alt="" width="20" height="20"> DiskKatalog</a>
+  <nav aria-label="Bereiche">
+    <a href="#/suche" data-bereich="suche">Suche</a>
+    <a href="#/dubletten" data-bereich="dubletten">Dubletten</a>
+    <a href="#/pflege" data-bereich="pflege">Pflege</a>
+    <a href="#/auftraege" data-bereich="auftraege">Aufträge</a>
+    <a href="#/export" data-bereich="export">Export</a>
+  </nav>
+  <div class="stand">
+    <span id="stand">Lade …</span>
+    <button type="button" id="abgleichen">Jetzt abgleichen</button>
+  </div>
+</header>
+<div id="hinweise" role="region" aria-label="Hinweise"></div>
+<main id="inhalt" tabindex="-1"></main>
+<div id="meldung" role="status" aria-live="polite"></div>
+<noscript><p>Diese Oberfläche braucht JavaScript.</p></noscript>
+</body>
+</html>

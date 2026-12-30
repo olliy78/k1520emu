@@ -600,6 +600,13 @@ cp "$REPO/tools/sound/fremd/README.md" "$STAGE/payload/share/doc/lizenzen/sound_
     || die "app/printertool/main.py fehlt in der Payload"
 [ -f "$STAGE/payload/app/printertool/help/handbuch.md" ] \
     || die "app/printertool/help/handbuch.md fehlt in der Payload"
+# DiskKatalog (Entwurf 54): Webdateien, Schema und Handbuch reisen mit app/; der
+# Rauchtest diskkatalog_probe.py liegt unter share/tools/.
+for _d in main.py schema.sql web/index.html web/js/main.js help/handbuch.md; do
+    [ -f "$STAGE/payload/app/diskkatalog/$_d" ] || die "app/diskkatalog/$_d fehlt in der Payload"
+done
+mkdir -p "$STAGE/payload/share/tools"
+cp "$SELF_DIR/diskkatalog_probe.py" "$STAGE/payload/share/tools/diskkatalog_probe.py"
 
 cp "$REPO/data/formats.yaml" "$STAGE/payload/share/k1520emu/formats.yaml"
 # Hinterlegte Bootabbilder des DiskTools (Ticket #25): Katalog + die .bin daneben in
@@ -627,6 +634,8 @@ cp "$SELF_DIR/icon.svg"      "$STAGE/payload/share/icons/a5120emu.svg"
 #   QT_QPA_PLATFORM=offscreen venv/bin/python3 tools/svg_to_ico.py \
 #       packaging/icon.svg packaging/icon.ico
 cp "$SELF_DIR/icon.ico"      "$STAGE/payload/share/icons/a5120emu.ico"
+# DiskKatalog hat ein eigenes Zeichen (app/diskkatalog/web/symbol.svg), erzeugt wie oben.
+cp "$SELF_DIR/diskkatalog.ico" "$STAGE/payload/share/icons/diskkatalog.ico"
 
 # Beispieldisketten werden GEPACKT abgelegt.  Ein Diskettenabbild besteht zum
 # groessten Teil aus Fuellmuster (11 MB schrumpfen auf gut 1 MB), und gebraucht
@@ -707,6 +716,7 @@ if ist_windows; then
     cp "$SELF_DIR/disktool_launcher.cmd"  "$STAGE/disktool_launcher.cmd"
     cp "$SELF_DIR/kermit_launcher.cmd"    "$STAGE/kermit_launcher.cmd"
     cp "$SELF_DIR/printer_launcher.cmd"   "$STAGE/printer_launcher.cmd"
+    cp "$SELF_DIR/diskkatalog_launcher.cmd" "$STAGE/diskkatalog_launcher.cmd"
     # Die Werkzeug-Eingabeaufforderung.  Sie traegt die Endung `.in` im
     # Quellbaum, weil sie erst beim Einrichten ausgefuellt wird — im Paket
     # heisst sie wie die uebrigen Vorlagen (der Assistent holt sie ueber
@@ -725,6 +735,8 @@ else
     cp "$SELF_DIR/k1520kermit.desktop.in"   "$STAGE/k1520kermit.desktop.in"
     cp "$SELF_DIR/printer_launcher.sh"      "$STAGE/printer_launcher.sh"
     cp "$SELF_DIR/k1520printer.desktop.in"  "$STAGE/k1520printer.desktop.in"
+    cp "$SELF_DIR/diskkatalog_launcher.sh"  "$STAGE/diskkatalog_launcher.sh"
+    cp "$SELF_DIR/diskkatalog.desktop.in"   "$STAGE/diskkatalog.desktop.in"
     cp "$SELF_DIR/a5120emu.desktop.in"      "$STAGE/a5120emu.desktop.in"
     cp "$SELF_DIR/k8915emu.desktop.in"      "$STAGE/k8915emu.desktop.in"
     cp "$SELF_DIR/prg710emu.desktop.in"     "$STAGE/prg710emu.desktop.in"

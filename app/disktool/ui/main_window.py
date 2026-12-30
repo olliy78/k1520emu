@@ -350,6 +350,7 @@ class MainWindow(QMainWindow):
         m.addAction(self.act_k8915emu)
         m.addAction(self.act_kermit)
         m.addAction(self.act_printer)
+        m.addAction(self.act_diskkatalog)
 
         m = leiste.addMenu("&Hilfe")
         m.addAction(self.act_hilfe)
@@ -3254,6 +3255,14 @@ class MainWindow(QMainWindow):
             programme.programm_starten(programme.PRINTER)
         except RuntimeError as e:
             QMessageBox.warning(self, "K1520 Printer", str(e))
+
+    def _diskkatalog_starten(self) -> None:
+        """DiskKatalog als eigenes Programm daneben öffnen."""
+        from app import programme
+        try:
+            programme.programm_starten(programme.DISKKATALOG)
+        except RuntimeError as e:
+            QMessageBox.warning(self, "DiskKatalog", str(e))
 
     def _k8915emu_starten(self) -> None:
         """Den K8915 Emulator daneben öffnen (siehe :meth:`_emulator_starten`)."""

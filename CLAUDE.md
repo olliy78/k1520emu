@@ -1039,6 +1039,19 @@ Oberfläche, Kommandozeile `bin/k1520kermit-cli`, eigene Vorlage `kermit_launche
 >   eine Überlagerung je Rechner, `tools/kermit80/` (`bau.py`, eingecheckte `kermit_*.com`, Wächter `Kermit80*`, Entwurf 36 §6.8);
 >   der Zerleger erkennt Parität selbst.
 
+## DiskKatalog (`app/diskkatalog/`)
+
+Index, Suche und Pflege der `.zip`-Archive des DiskTools: Python-Dienst (Stdlib-HTTP, SQLite/FTS5), Oberfläche im Browser
+(`web/`, ohne Framework), kleines Qt-Fenster (`ui/`).  Start `bash run_diskkatalog.sh` (ohne Fenster: `dienst|index|suche`),
+Konfiguration `diskkatalog.yaml`, Handbuch `app/diskkatalog/help/handbuch.md`, Entwurf `doc/design/54_diskkatalog.md`
+(+ `54a_…`), Tests `py_diskkatalog_*`, Fach `fach_diskkatalog`.
+
+> **Vor Arbeiten daran: `doc/merkposten/diskkatalog.md` lesen.** Die teuersten Regeln:
+> - **Das Archiv ist die Wahrheit, die Datenbank wegwerfbar** — Angaben gehen in die `.zip`, nie nur in die DB.
+> - **Archive nur unteilbar schreiben** (`archive.zip_schreiben`) und mit Prüfsummenvergleich; „neu auslesen“ verwirft nichts ungefragt.
+> - **Nur `127.0.0.1`**, Einmalschlüssel → Cookie, `Host`/`Origin`-Prüfung, CSP; Startlink nie protokollieren.
+> - **Aufbewahrungsort und private Disketten stehen nie im Export.**
+
 ## Serielle Schnittstellen nach außen (`core/serial/`, `app/ui/serial_widget.py`)
 
 Die seriellen Kanäle der K8025 (A5120: DFÜ/V.24, DFÜ/IFSS, Drucker) und der K7028 (K8915:

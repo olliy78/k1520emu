@@ -25,7 +25,7 @@ from PySide6.QtWidgets import (
     QToolButton, QVBoxLayout, QWidget,
 )
 
-from app import paths, version as _version
+from app import paths, programme, version as _version
 from app.disktool.ui.info_bar import InfoBar
 from app.disktool.ui.log_dock import LogDock
 from app.kermittool import binding, konfig
@@ -185,6 +185,8 @@ class MainWindow(QMainWindow):
     def _baue_menue(self) -> None:
         m = self.menuBar().addMenu("&Datei")
         m.addAction(self.act_ordner)
+        m.addSeparator()
+        m.addAction(self.act_diskkatalog)
         m.addSeparator()
         m.addAction(self.act_beenden)
 
@@ -618,6 +620,13 @@ class MainWindow(QMainWindow):
         d = QFileDialog.getExistingDirectory(self, "Lokalen Ordner wählen", start)
         if d:
             self.lokal_view.set_ordner(d)
+
+    def _diskkatalog_starten(self) -> None:
+        """DiskKatalog als eigenes Programm daneben öffnen."""
+        try:
+            programme.programm_starten(programme.DISKKATALOG)
+        except RuntimeError as e:
+            QMessageBox.warning(self, "DiskKatalog", str(e))
 
     def open_help(self) -> HelpWindow:
         if self._hilfe is not None and self._hilfe.isVisible():

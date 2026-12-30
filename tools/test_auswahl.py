@@ -25,7 +25,8 @@ ALLE = "*"  # Sonderwert: alle Fachgebiete (= alle langsamen Faelle)
 
 # Fachgebiete (muessen mit den Labels in tests/ uebereinstimmen; Waechter prueft es).
 FACHER = ("fach_floppy", "fach_serial", "fach_kermit", "fach_p8000", "fach_wega",
-          "fach_rtc", "fach_a5120", "fach_k8915", "fach_pc1715", "fach_prg710", "fach_drucker", "fach_sound")
+          "fach_rtc", "fach_a5120", "fach_k8915", "fach_pc1715", "fach_prg710", "fach_drucker", "fach_sound",
+          "fach_diskkatalog")
 LANGSAME_LABELS = ("format_integration", "format_matrix", "wega_install")
 
 _P8 = ("fach_p8000", "fach_wega")
@@ -85,6 +86,11 @@ REGELN = [
     ("tools/drucker_roms_bauen.py", ("fach_drucker",), "Erzeugung des Drucker-EPROM-Katalogs", False),
     ("run_k1520printer.sh", ("fach_drucker",), "Drucker-Starter", False),
     ("tools/sertest/**", ("fach_serial",), "SERTEST", False),
+    # ── DiskKatalog (Entwurf 54): Index, Dienst, Oberflaeche und das Schreiben in Archive ──
+    ("app/diskkatalog/**", ("fach_diskkatalog",), "DiskKatalog", False),
+    ("app/disktool/archive.py", ("fach_diskkatalog",), "Diskettenarchiv (.zip)", False),
+    ("app/disktool/archiv_aendern.py", ("fach_diskkatalog",), "Aendern von Diskettenarchiven", False),
+    ("run_diskkatalog.sh", ("fach_diskkatalog",), "DiskKatalog-Starter", False),
     # ── Diskette ────────────────────────────────────────────────────────
     ("core/peripherals/floppy_drive/**", _FLOPPY_WEIT, "Diskettenlaufwerk/-medium", True),
     ("core/cards/k5122/**", ("fach_floppy", "fach_kermit"), "K5122", True),

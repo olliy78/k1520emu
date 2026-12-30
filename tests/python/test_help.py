@@ -1,6 +1,6 @@
 """Handbuchanzeige (:mod:`app.ui_help`) — der Platzhalter ``{{VERSION}}``.
 
-Die ``handbuch.md`` beider Programme bleibt versionsfrei (``Version {{VERSION}}``
+Die ``handbuch.md`` der Programme bleibt versionsfrei (``Version {{VERSION}}``
 unter der Ueberschrift) und kann nie veralten; ersetzt wird erst beim Anzeigen
 (doc/ci_pipeline.md §7.2).
 """
@@ -14,6 +14,7 @@ from app import ui_help, version
 HANDBUECHER = [
     PROJECT_ROOT / "app" / "help" / "handbuch.md",
     PROJECT_ROOT / "app" / "disktool" / "help" / "handbuch.md",
+    PROJECT_ROOT / "app" / "diskkatalog" / "help" / "handbuch.md",
 ]
 
 
