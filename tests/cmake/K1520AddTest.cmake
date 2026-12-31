@@ -51,6 +51,11 @@ function(k1520_add_test name)
     add_executable(${target} ${T_SRC})
     target_link_libraries(${target} PRIVATE ${T_LIBS} GTest::gtest_main)
     target_include_directories(${target} PRIVATE ${CMAKE_SOURCE_DIR})
+    # Stapel wie unter Linux (8 MB): MSVC gibt nur 1 MB, eine Maschine als lokale Variable
+    # belegt aber schon rund 270 KB, und Save-State-Tests legen vier davon an.
+    if(MSVC)
+        target_link_options(${target} PRIVATE /STACK:8388608)
+    endif()
 
     # Testdisketten liegen an EINEM Ort.  Beide historischen Makronamen werden
     # gesetzt, damit die Tests nicht alle gleichzeitig umgeschrieben werden

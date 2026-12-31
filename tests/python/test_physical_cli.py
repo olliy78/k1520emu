@@ -19,6 +19,7 @@ auffiele:
 
 from __future__ import annotations
 
+import os
 import sys
 from pathlib import Path
 
@@ -415,9 +416,9 @@ def test_write_image_meldet_eine_schadstelle(cli, capsys, tmp_path):
     assert not [z for z in zeilen if z["art"] == "fertig"]
 
 
+@pytest.mark.skipif(os.name == "nt", reason="os.kill(SIGTERM) beendet unter Windows den Testprozess")
 def test_write_image_abbruch_schreibt_nicht_zu_ende(cli, capsys, tmp_path):
     """SIGTERM mitten im Schreiben: Exit 143, und der Rest bleibt ungeschrieben."""
-    import os
     import signal
     import threading
     import time

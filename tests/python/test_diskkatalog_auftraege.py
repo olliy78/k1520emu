@@ -23,10 +23,10 @@ from app.diskkatalog.modelle import SammlungFehler
 
 FRIST = 15.0
 
-#: Der Ersatzprozess: argv[1] ist sein Drehbuch (JSON).
+#: Der Ersatzprozess: argv[1] ist die Datei mit seinem Drehbuch (JSON).
 SKRIPT = r'''
 import json, os, signal, socket, sys
-d = json.loads(sys.argv[1])
+d = json.loads(open(sys.argv[1], encoding="utf-8").read())
 
 def raus(x):
     print(x if isinstance(x, str) else json.dumps(x), flush=True)
@@ -113,6 +113,7 @@ class Welt:
         self.gesehen = []
         self.indiziert = []
         self.aufrufe = []
+        self.drehbuecher = 0
         self.schleuse = Schleuse()
         self.alle = []
         self.a = self.neu()
@@ -128,7 +129,11 @@ class Welt:
         return a
 
     def befehl(self, **drehbuch):
-        return [sys.executable, str(self.skript), json.dumps(drehbuch)]
+        # Als Datei: Windows erlaubt nur 32767 Zeichen je Kommandozeile.
+        self.drehbuecher += 1
+        datei = self.tmp / f"drehbuch{self.drehbuecher}.json"
+        datei.write_text(json.dumps(drehbuch), encoding="utf-8")
+        return [sys.executable, str(self.skript), str(datei)]
 
     def abbild(self, a=None, **drehbuch):
         def bauen(abbilder, ziel, beschriftung):

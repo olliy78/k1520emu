@@ -623,7 +623,10 @@ def test_herzschlag(dienst):
     s.close()
 
 
-def test_stop_beendet_stroeme_und_ruhende_verbindungen(dienst):
+@pytest.mark.parametrize("shutdown_weckt", [True, False])
+def test_stop_beendet_stroeme_und_ruhende_verbindungen(dienst, monkeypatch, shutdown_weckt):
+    if not shutdown_weckt:                    # wie unter Windows: ein wartender Leser merkt nichts
+        monkeypatch.setattr(socket.socket, "shutdown", lambda s, richtung: None)
     s, f = _strom(dienst)
     c = http.client.HTTPConnection("127.0.0.1", dienst.port, timeout=10)
     frage(dienst, "GET", "/", verbindung=c)

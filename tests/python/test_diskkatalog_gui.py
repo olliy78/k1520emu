@@ -403,13 +403,13 @@ def test_schliessen_ohne_auftrag_hinterlaesst_nichts(launcher, archiv):
     f = launcher(archiv_ordner=archiv)
     datei = instanzdatei(f.konfig)
     assert datei.exists()
-    f.resize(700, 600)
+    f.resize(900, 700)                        # ueber der Mindestbreite auch breiter Schriften
     ereignis = QCloseEvent()
     f.closeEvent(ereignis)
     assert not ereignis.isAccepted(), "erst muss der Dienst stehen"
     warte(lambda: f.fertig)
     assert not f.isVisible() and not datei.exists() and not dienstfaeden()
-    assert konfiguration.laden().fenster == {"breite": 700, "hoehe": 600}
+    assert konfiguration.laden().fenster == {"breite": 900, "hoehe": 700}
 
 
 def test_schliessen_mit_auftrag_fragt_nach(launcher, monkeypatch):

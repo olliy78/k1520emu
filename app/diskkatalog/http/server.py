@@ -8,6 +8,7 @@ Anfrage ``Host`` (DNS-Rebinding), schreibende zusaetzlich ``Origin``/``Sec-Fetch
 from __future__ import annotations
 
 import hmac
+import io
 import json
 import logging
 import os
@@ -100,6 +101,34 @@ class _Koerper:
         return b"".join(stuecke)
 
 
+class _Empfang(io.RawIOBase):
+    """Lesen in kurzen Wartescheiben, damit ``stop()`` auch ruhende Verbindungen beendet.
+
+    Unter Windows weckt ``shutdown()`` einen Faden nicht, der auf eine Anfrage wartet.
+    """
+
+    def __init__(self, sock, ende: threading.Event, frist: float):
+        self._sock, self._ende, self._frist = sock, ende, frist
+        self._abgelaufen = False
+
+    def readable(self) -> bool:
+        return True
+
+    def readinto(self, puffer) -> int:
+        if self._abgelaufen:
+            raise OSError("Zeitgrenze ist abgelaufen")
+        bis = time.monotonic() + self._frist
+        while True:
+            rest = bis - time.monotonic()
+            if select.select([self._sock], [], [], max(0.0, min(0.2, rest)))[0]:
+                return self._sock.recv_into(puffer)
+            if self._ende.is_set():
+                return 0
+            if rest <= 0:
+                self._abgelaufen = True
+                raise TimeoutError("timed out")
+
+
 class _Server(ThreadingHTTPServer):
     daemon_threads = True
     block_on_close = False
@@ -110,6 +139,7 @@ class _Server(ThreadingHTTPServer):
         self.dienst = dienst
         self.offen = {}                       # Socket -> Faden
         self.offen_sperre = threading.Lock()
+        self.lesen_ende = threading.Event()   # gesetzt von HttpDienst.stop()
         super().__init__(adresse, klasse)
 
     def server_bind(self):
@@ -140,6 +170,9 @@ class _Handler(BaseHTTPRequestHandler):
     def setup(self):
         self.timeout = self.server.dienst.zeitgrenze
         super().setup()
+        self.rfile.close()
+        self.rfile = io.BufferedReader(
+            _Empfang(self.connection, self.server.lesen_ende, self.timeout))
 
     def version_string(self):
         return self.server_version
@@ -561,6 +594,7 @@ class HttpDienst:
                 except queue.Full:
                     pass
         # Erst nur das Lesen beenden (laufende Antworten gehen noch hinaus), dann hart.
+        server.lesen_ende.set()
         for richtung, frist in ((socket.SHUT_RD, 2.0), (socket.SHUT_RDWR, 2.0)):
             with server.offen_sperre:
                 offen = list(server.offen.items())
