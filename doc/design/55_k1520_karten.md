@@ -43,7 +43,9 @@ Programmierung, Lücken und Herkunft zusammenfasst.  Die Links gelten, solange `
 **Nicht gefunden:** Handbuch oder Schaltplan zu MKD256, DSY5 und XT-Adapter, Schaltplan der NANOS-Karte.
 
 **Lizenz:** Alle Unterlagen gehören ihren Autoren.  Handbücher und Fremdquellen kommen nicht ins Repository.  Ob ROM-Inhalte und
-Gastprogramme (`ZG6480.BIN`, Lade-ROM des BC25, `HDFORMAT.COM`) eingecheckt werden dürfen, entscheidet der Anwender (§9 F4).
+Gastprogramme (Lade-ROM des BC25, `HDFORMAT.COM`) eingecheckt werden dürfen, entscheidet der Anwender (§9 F4).  Für den
+Zeichengenerator `ZG6480.BIN` der Farb-BWS hat er die Übernahme am 2026-12-31 freigegeben (`doc/EPROMS/BWS_Poppe/`); die
+Freigabe gilt nur für diese Datei.
 
 ## 3. Befunde je Karte
 
@@ -263,7 +265,7 @@ Regeln wie in Entwurf 50 §8 (Bau und Test nur über `tools/dev.sh`, Code ohne U
 | **K4** ✔ | MKD256 | K1 | §6, 256 und 512 KB, Bild bleibt heil |
 | **K5** ✔ | DSY5 | K0 | §6 |
 | **K6** | K5120 | K0 | §6 |
-| **K7** | Farb-BWS: Karte und Farbweg (§5.3) | K1 | §6; einfarbige Karten bitgleich |
+| **K7** ✔ | Farb-BWS: Karte und Farbweg (§5.3) | K1 | §6; einfarbige Karten bitgleich |
 | **K8** | entfällt (PIO-Drucker, §3.6) | – | – |
 | **K9** | XT-Adapter | K0 | §6 |
 | **K10** | K5126: 8257, Karte, Lade-ROM, 5,25″-Weg; danach 8″-Profil doppelseitig | K0 | §6 |
@@ -545,6 +547,22 @@ die Netzkarte faellt dann mit Meldung weg.
 - Waechter: `K7024Dsy5.*`, `A5120Bildschirm.Dsy5*`/`ZwischenstandDsy5`, `Dsy5Cpa.*` (OSDSY5.COM), `py_a5120_konfig`,
   `py_a5120_modelle`, `py_bildschirm_schalter`.
 
+### K7: Farb-BWS von Heiko Poppe (2026-12-31)
+
+- Karte `core/cards/bws_poppe/`, nach `BWS_64_80_COLOR.vhd`: Fenster F800H-FFFFH (Zeichen- bzw. Farb-RAM), Register an F1H
+  (Bits 1-3) und F2H (Bit 0, lesbar D0-D3), 80x24 in der Zelle 8x10, 64x32 in 6x8.  Auswahl `bildschirm=bws` bzw. `bws64`
+  (= JP4: Format nach Reset), `k1520_a5120_bildschirm` meldet 4; die K7024 entfaellt, nicht mit dem Umschalter kombinierbar.
+- /MEMDI: die Karte zieht es bei jedem Zugriff auf F800H (Eingang fest H, JP6 = Ausgang), lesend und schreibend; der
+  Hauptspeicher bleibt darunter unberuehrt.  **Abweichung vom Geraet [?]:** sie tritt hinter andere /MEMDI-Treiber zurueck
+  (`addMemdiDriver(..., nachrangig)`), damit EM-Fenster und RAM-Floppys (MKD256, OSS) das Bild nicht beschreiben.
+- Zeichengenerator fest eingebaut (`chargen_bws_poppe.h`, Beleg `doc/EPROMS/BWS_Poppe/`).
+- Farbweg: `k1520_framebuffer` liefert Farbindizes 0-15, `k1520_fb_palette` die 16 Farben (0 bei einfarbigen Karten).  Bits
+  Rot, Gruen, Blau, intensiv; Pegel aus dem Schaltplan (2k7, Intensitaet ueber Diode und 3k6) als {0, 60, 200, 255} [?].
+  Die Oberflaeche hat dafuer eigene Textur und eigenen Shader; der einfarbige Weg ist unveraendert.
+- Farb-RAM nach Netz-Ein 07H [?] (am Geraet unbestimmt).
+- Zwischenstand: Version 11 nur mit dieser Karte; ein Stand mit/ohne Farb-BWS wird von der anderen Bestueckung abgelehnt.
+- Waechter: `BwsPoppe.*`, `BwsCpa.*` (OSBWS/FARBON/SETCOLOR), `BwsZwischenstand.*`, `BwsMaschine.*`, `py_farb_bws`.
+
 ## 8. Risiken
 
 - **Tempo:** Die Zyklusart sitzt im heißesten Weg.  Fällt die Messung schlecht aus, bekommt die MKD256 eine Sonderlösung nur für den
@@ -562,5 +580,5 @@ die Netzkarte faellt dann mit Meldung weg.
 | F1 | OSS nur im CP/A-Umfang? | ja, voller Umfang erst mit SIOS 2.x |
 | F2 | K5126 mit dem BC25-CP/M als Prüfstein bauen? | ja, als letzte Karte, zuerst 5,25″ |
 | F3 | `BIOSHD*.MAC` in die WB übernehmen und die Sperre von `hdsk` aufheben? | ja, dort in eigenem Zweig |
-| F4 | `ZG6480.BIN`, BC25-Lade-ROM, `HDFORMAT.COM` ins Repository und ins Paket? | für die Tests ja; Weitergabe entscheidet der Anwender |
+| F4 | `ZG6480.BIN`, BC25-Lade-ROM, `HDFORMAT.COM` ins Repository und ins Paket? | `ZG6480.BIN`: **ja** (2026-12-31); die beiden anderen offen |
 | F5 | Schaltpläne, Fotos oder Karten zu MKD256, DSY5, NANOS, XT-Adapter vorhanden? | würden die Schlüsse in §3 ersetzen |

@@ -14,6 +14,7 @@
 #include "core/cards/k3526/k3526.h"
 #include "core/cards/k7024/k7024.h"
 #include "core/cards/k7023/k7023.h"
+#include "core/cards/bws_poppe/bws_poppe.h"
 #include "core/cards/k3525/k3525.h"
 #include "core/cards/k3521/k3521.h"
 #include "core/cards/aup/aup.h"
@@ -107,9 +108,15 @@ public:
          *   @ref setBildschirmSchalter) waehlt das angezeigte Bild UND die Bruecke Bit 6.
          * - `DSY5` — Bauart der K7024 (@ref K7024::A5120Config::Bauart): Bit 7 = Zeichen invers;
          *   Bruecke und Zwischenstand wie `K7024`.  Nicht mit dem Umschalter kombinierbar.
+         * - `BWS` — Farb-BWS von Heiko Poppe (Entwurf 55 K7, core/cards/bws_poppe): 80x24 oder
+         *   64x32 in Farbe, F800H mit /MEMDI, Register F1H/F2H; CP/A `crt=bwshp`.  Bruecke wie
+         *   `K7024`; statt der K7024, nicht mit dem Umschalter kombinierbar.
          */
-        enum class Bildschirm { K7024 = 0, K7023 = 1, Beide = 2, DSY5 = 3 };
+        enum class Bildschirm { K7024 = 0, K7023 = 1, Beide = 2, DSY5 = 3, BWS = 4 };
         Bildschirm bildschirm = Bildschirm::K7024;
+
+        /// JP4 der Farb-BWS: nach /RESET 64x32 statt 80x24 (nur bei `bildschirm == BWS`).
+        bool bws_start64 = false;
 
         /// Anfangsstellung des Umschalters bei `bildschirm == Beide` (`K7024` | `K7023`);
         /// sonst ohne Bedeutung.  Zur Laufzeit: @ref setBildschirmSchalter.
@@ -460,15 +467,19 @@ public:
     // Das Bild kommt von der angezeigten Karte (@ref zeigtK7023): K7023 512×256 (64×16
     // Zeichen), K7024 640×288.  Bei `Beide` wechselt die Groesse mit dem Umschalter.
     const uint8_t* framebuffer() const override;
-    int  fbWidth()  const override { return zeigtK7023() ? K7023::kFbW : 640; }
-    int  fbHeight() const override { return zeigtK7023() ? K7023::kFbH : 288; }
+    // Die Farb-BWS liefert Farbindizes (@ref fbPalette), 640x240 bzw. 384x256.
+    int  fbWidth()  const override { return bws_ ? bws_->fbWidth()  : zeigtK7023() ? K7023::kFbW : 640; }
+    int  fbHeight() const override { return bws_ ? bws_->fbHeight() : zeigtK7023() ? K7023::kFbH : 288; }
+    int  fbPalette(uint32_t* rgb, int cap) const override;
     bool fbDirty()  const override {
+        if (bws_) return bws_->fbDirty();
         return bild_gewechselt_.load(std::memory_order_relaxed) ||
                (zeigtK7023() ? k7023_->fbDirty() : screen_.fbDirty());
     }
     void fbClearDirty() override {
         bild_gewechselt_.store(false, std::memory_order_relaxed);
-        if (zeigtK7023()) k7023_->fbClearDirty(); else screen_.fbClearDirty();
+        if (bws_) bws_->fbClearDirty();
+        else if (zeigtK7023()) k7023_->fbClearDirty(); else screen_.fbClearDirty();
     }
 
     // Console (CLI) mode — nur die K7024 kennt ihn; an der K7023 ohne Wirkung.
@@ -478,6 +489,7 @@ public:
     bool consolePoll(int& x, int& y, char& ch) override;
     /// Bildspeicher der angezeigten Karte direkt (Bereichspruefung in der C-ABI/Karte).
     uint8_t screenChar(int col, int row) const override {
+        if (bws_) return bws_->zeichen(col, row);   // Zeichen-RAM, auch bei eingeblendetem Farb-RAM
         return zeigtK7023() ? k7023_->vramRead(col, row) : screen_.vramRead(col, row);
     }
 
@@ -640,6 +652,8 @@ public:
         std::vector<uint8_t> raf_state;
         /// RAM-Floppy mit Fenster (Entwurf 55): leer = keine gesteckt / Stand ohne Angabe.
         std::vector<uint8_t> ramfloppy_state;
+        /// Farb-BWS (Entwurf 55 K7): leer = Maschine ohne; muss zur Bestueckung passen.
+        std::vector<uint8_t> bws_state;
     };
     /**
      * @brief Capture the current machine state into @p s.
@@ -734,6 +748,7 @@ private:
     // Umschalter bei Bildschirm::Beide (Entwurf 33 N2): aus dem GUI-Faden gesetzt, im
     // Rechenfaden gelesen (Bruecken-Quelle der K2526, Bild-Abfragen) — atomar, kein Mutex.
     static constexpr uint8_t kSchalterK7024 = 0, kSchalterK7023 = 1;
+    std::unique_ptr<BwsPoppe> bws_;   ///< Farb-BWS (Config::Bildschirm::BWS), sonst leer
     std::atomic<uint8_t> schalter_{kSchalterK7024};
     std::atomic<bool> bild_gewechselt_{false};   ///< erzwingt ein fbDirty nach dem Umschalten
 

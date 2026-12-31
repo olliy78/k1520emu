@@ -16,7 +16,8 @@ from conftest import requires_core
 pytestmark = requires_core
 
 KARTEN = ["K7024 Auflösung 24x80", "K7023 Auflösung 16x64", "K7024 und K7023 mit Umschalter",
-          "DSY5 24x80 (invers durch Bit 7)"]
+          "DSY5 24x80 (invers durch Bit 7)", "Farb-BWS (nach Reset 80x24)",
+          "Farb-BWS (nach Reset 64x32)"]
 
 
 @pytest.fixture
@@ -67,7 +68,8 @@ def test_auswahlfeld_und_schalter_haben_die_vorgegebenen_texte(qapp, konfig_ordn
     try:
         box = w.settings_widget.hardware_combos["bildschirm"]
         assert [box.itemText(i) for i in range(box.count())] == KARTEN
-        assert [box.itemData(i) for i in range(box.count())] == ["k7024", "k7023", "beide", "dsy5"]
+        assert [box.itemData(i) for i in range(box.count())] == ["k7024", "k7023", "beide", "dsy5",
+                                                                 "bws", "bws64"]
         sch = w.settings_widget.bildschirm_schalter
         assert sch.links.text() == "K7024\n24x80"
         assert sch.rechts.text() == "K7023\n16x64"

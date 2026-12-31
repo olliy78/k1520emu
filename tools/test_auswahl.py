@@ -143,6 +143,8 @@ REGELN = [
     ("core/cards/k3526/**", ("fach_a5120",), "RAM", True),
     ("core/cards/k3521/**", ("fach_a5120",), "RAM", True),
     ("core/cards/k7024/**", ("fach_a5120",), "Bildschirm", True),
+    ("core/cards/bws_poppe/**", ("fach_a5120",), "Farb-BWS", True),
+    ("doc/EPROMS/BWS_Poppe/*.BIN", ("fach_a5120",), "Farb-BWS Zeichengenerator", True),
     ("core/cards/k7023/**", ("fach_a5120",), "Bildschirm", True),
     ("core/cards/em/**", ("fach_a5120",), "Erweiterungsmodul", True),
     ("core/cards/em_netz/**", ("fach_a5120",), "Netzmodell EM1024/MMU", True),

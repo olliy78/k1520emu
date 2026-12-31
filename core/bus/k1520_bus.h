@@ -270,12 +270,17 @@ public:
 
     /**
      * @brief Ein Geraet mit Vorrang ueber /MEMDI anmelden (s. @ref MemdiDriver);
-     *        Anmeldereihenfolge = Vorrang.
+     *        Anmeldereihenfolge = Vorrang.  @p nachrangig stellt das Geraet hinter alle
+     *        anderen, auch hinter spaeter angemeldete (Bildspeicher der Farb-BWS: er darf
+     *        weder dem EM noch einer RAM-Floppy den Zugriff nehmen).
      *
      * Solange keines angemeldet ist, kostet das im Speicherpfad genau einen Vergleich
      * — der A5120 ohne Erweiterungsmodul laeuft unveraendert.
      */
-    void addMemdiDriver(MemdiDriver* dev) { memdi_drivers_.push_back(dev); }
+    void addMemdiDriver(MemdiDriver* dev, bool nachrangig = false) {
+        memdi_drivers_.insert(memdi_drivers_.end() - (nachrangig ? 0 : memdi_nachrangig_), dev);
+        if (nachrangig) ++memdi_nachrangig_;
+    }
     
     /**
      * @brief Set the interrupt daisy-chain priority order.
@@ -644,6 +649,7 @@ private:
     bool memdi_          = false;  ///< /MEMDI im laufenden Speicherzyklus (s. memdiActive)
     uint16_t io_addr_    = 0;      ///< AB0–15 des laufenden/letzten E/A-Zyklus
     std::vector<MemdiDriver*> memdi_drivers_;  ///< Vorrangspeicher (meist leer)
+    int memdi_nachrangig_ = 0;                 ///< so viele am Ende weichen allen anderen
     bool iodi_           = false;  ///< /IODI: I/O access disabled
     bool busrq_asserted_ = false;  ///< /BUSRQ: DMA device holds the bus (ZVE1 suspended)
     bool bus_master_zve2_ = false; ///< aktueller Buszyklus stammt von ZVE2 (DMA-Prozessor)

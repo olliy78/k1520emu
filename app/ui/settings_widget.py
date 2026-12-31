@@ -1118,6 +1118,14 @@ class SettingsWidget(QWidget):
             elif span is not None and isinstance(span.widget(), QCheckBox) \
                     and span.widget().text() == "Vignette":
                 self._nur_crt.append(span.widget())
+        # Phosphorfarben: bei einem Farbbild (Farb-BWS) ohne Wirkung (s. set_farbbild).
+        self._nur_einfarbig = []
+        for i in range(form.rowCount()):
+            lab = form.itemAt(i, QFormLayout.LabelRole)
+            feld = form.itemAt(i, QFormLayout.FieldRole)
+            if lab is not None and lab.widget() is not None \
+                    and lab.widget().text() in ("Farbe aktiv", "Farbe inaktiv"):
+                self._nur_einfarbig += [lab.widget(), feld.widget()]
         self._crt_freigeben()
 
         # Wrap in a scroll area so the panel stays usable when narrow.
@@ -1131,6 +1139,15 @@ class SettingsWidget(QWidget):
         an = bool(self.screen.params.crt_on)
         for w in getattr(self, "_nur_crt", ()):
             w.setEnabled(an)
+        farbig = getattr(self, "_farbbild", False)
+        for w in getattr(self, "_nur_einfarbig", ()):
+            w.setEnabled(not farbig)
+            w.setToolTip("Ohne Wirkung: die Farb-BWS liefert ein Farbbild." if farbig else "")
+
+    def set_farbbild(self, farbig: bool):
+        """Die Maschine liefert ein Farbbild: die Phosphorfarben ausgrauen."""
+        self._farbbild = bool(farbig)
+        self._crt_freigeben()
 
     def refresh_all(self):
         """Re-read every control from the live params (e.g. after a config load)."""

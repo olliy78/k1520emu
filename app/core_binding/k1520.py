@@ -238,6 +238,10 @@ _lib.k1520_fb_height.restype = ctypes.c_int
 _lib.k1520_fb_dirty.argtypes = [K1520Handle]
 _lib.k1520_fb_dirty.restype = ctypes.c_bool
 
+# k1520_fb_palette(K1520Handle, uint32_t* rgb, int cap) -> int (0 = einfarbiges Bild)
+_lib.k1520_fb_palette.argtypes = [K1520Handle, ctypes.POINTER(ctypes.c_uint32), ctypes.c_int]
+_lib.k1520_fb_palette.restype = ctypes.c_int
+
 # k1520_fb_clear_dirty(K1520Handle) -> void
 _lib.k1520_fb_clear_dirty.argtypes = [K1520Handle]
 _lib.k1520_fb_clear_dirty.restype = None
@@ -1158,7 +1162,7 @@ A5120_TASTATUREN = {"vorgabe": 0, "k7637": 1, "k7636": 2}
 A5120_KONFIG_WERTE = {
     "ausfuehrung": ("neu", "alt", "kmbg"),
     "ram": ("k3526", "k3525_1", "k3525_2", "k3525_4"),
-    "bildschirm": ("k7024", "k7023", "beide", "dsy5"),
+    "bildschirm": ("k7024", "k7023", "beide", "dsy5", "bws", "bws64"),
     "schalter": ("k7024", "k7023"),
     "tastatur": ("k7637", "k7636"),
     "laderom": ("v09_2", "v09_1", "v06", "ul4"),
@@ -1182,7 +1186,7 @@ A5120_KONFIG_WERTE = {
     "sicherheitsstecker_geraet": ("passt", "falsch"),
 }
 # Reihenfolge der Kartenzahl, wie k1520_a5120_bildschirm sie meldet.
-A5120_BILDSCHIRME = ("k7024", "k7023", "beide", "dsy5")
+A5120_BILDSCHIRME = ("k7024", "k7023", "beide", "dsy5", "bws")
 
 
 def a5120_konfig_text(konfig: dict) -> str:
@@ -1621,7 +1625,7 @@ class K1520Emulator:
                 PC ↔ MC80 über die IFSS, Issue #24); ``True``/``"1"`` stecken es.
             konfig: nur A5120 — Einzeloptionen als Wörterbuch (Entwurf 33), Schlüssel
                 ``ram`` (``k3526`` | ``k3525_1``/``_2``/``_4``), ``bildschirm`` (``k7024`` |
-                ``k7023`` | ``beide`` | ``dsy5``), ``schalter`` (Anfangsstellung bei ``beide``),
+                ``k7023`` | ``beide`` | ``dsy5`` | ``bws`` | ``bws64``), ``schalter`` (Anfangsstellung bei ``beide``),
                 ``tastatur`` (``k7637``/``k7636``), ``laderom``, ``kassette`` (bool), ``em``, ``k3521``/``k3521_memdi`` (akkugepuffertes RAM),
                 ``ausfuehrung`` (Hülle).  Nicht zusammen mit den Parametern ``ausfuehrung``,
                 ``tastatur``, ``laderom``, ``em``, ``tape`` — sonst ``ValueError``.
@@ -1895,7 +1899,8 @@ class K1520Emulator:
     @property
     def bildschirm(self) -> str:
         """A5120: Bildschirmbestückung laut Kern — ``"k7024"``, ``"k7023"``, ``"beide"`` oder
-        ``"dsy5"`` (K7024 mit Invers durch Bit 7; ``bildschirm_schalter`` meldet dort ``"k7024"``)
+        ``"dsy5"`` (K7024 mit Invers durch Bit 7; ``bildschirm_schalter`` meldet dort ``"k7024"``),
+        ``"bws"`` (Farb-BWS; auch bei ``konfig={"bildschirm": "bws64"}``)
         (zwei Karten mit Umschalter); sonst ``""``."""
         n = _lib.k1520_a5120_bildschirm(self._handle)
         return A5120_BILDSCHIRME[n] if 0 <= n < len(A5120_BILDSCHIRME) else ""
@@ -2540,6 +2545,17 @@ class K1520Emulator:
             fb_ptr = _lib.k1520_framebuffer(self._handle)
             size = width * height if (width and height) else 1920
             return ctypes.string_at(fb_ptr, size) if fb_ptr else bytes(size)
+
+    def framebuffer_palette(self) -> Optional[tuple]:
+        """Farbbild (Farb-BWS): die Palette als Tupel ``(r, g, b)`` je Farbindex, dann ist jedes
+        Byte von :meth:`framebuffer_bytes` ein Index.  ``None`` = einfarbiges Bild."""
+        with kern_sperre():
+            n = _lib.k1520_fb_palette(self._handle, None, 0)
+            if n <= 0:
+                return None
+            buf = (ctypes.c_uint32 * n)()
+            _lib.k1520_fb_palette(self._handle, buf, n)
+        return tuple(((v >> 16) & 0xFF, (v >> 8) & 0xFF, v & 0xFF) for v in buf)
 
     def is_framebuffer_dirty(self) -> bool:
         """Check if framebuffer was updated since last clear."""
@@ -3262,6 +3278,15 @@ class K1520Emulator:
         Beim K8915 über ``k1520_screen_char`` von der Karte: die CPU-Sicht
         (``mem_read``) zeigt bei 1000H je nach Port A8H das RAM der ZRE.
         """
+        if self._machine == "a5120" and self.bildschirm == "bws":
+            # Farb-BWS: 80x24 oder 64x32 (im Betrieb umschaltbar); Zeichen-RAM der Karte, auch wenn
+            # gerade das Farb-RAM eingeblendet ist.
+            breit = self.framebuffer_size()[0] == 640
+            spalten, reihen = (80, 24) if breit else (64, 32)
+            return "\n".join(
+                "".join(chr(_lib.k1520_screen_char(self._handle, c, r) & 0x7F)
+                        for c in range(spalten))
+                for r in range(reihen))
         if self._ausfuehrung in ("alt", "kmbg") or (
                 self._machine == "a5120" and _lib.k1520_screen_selected(self._handle) == 1):
             # K7023: 16 Zeilen à 64 Zeichen (BAB1), Kursor in Bit 7.  Auch bei einer Maschine

@@ -671,6 +671,10 @@ public:
         if (mc_) return (uint8_t)(mc_->screenChar(col, row) & 0x7F);   // MC80: Mustervergleich des VIS-Bilds, nie mem_read
         if (m2_) return (uint8_t)(m2_->screenChar(col, row) & 0x7F);   // MC80.2x: Zelle der DPL (32 × 8), nie mem_read
         if (pr_) return 0x20;   // Drucker: kein Bild
+        if (bwsBild()) {   // Farb-BWS: Zeichen-RAM der Karte, auch bei eingeblendetem Farb-RAM
+            if (row >= screenRows() || col >= screenCols()) return 0x20;
+            return (uint8_t)(a5_->screenChar(col, row) & 0x7F);
+        }
         if (a5_->zeigtK7023()) {   // altes Geraet (AP A6): K7023 64×16 ab FC00H; ausserhalb = Leerzeichen
             if (row >= 16 || col >= 64) return 0x20;
             return (uint8_t)(a5_->screenChar(col, row) & 0x7F);
@@ -680,14 +684,16 @@ public:
     }
     /// DSY5: Bit 7 ist Invers, nicht Kursor (screenByte() blendet es dann aus).
     bool bit7Invers() const { return a5_ && a5_->k7024().bit7Invers(); }
+    /// A5120 mit Farb-BWS (Format 80x24 oder 64x32, im Betrieb umschaltbar).
+    bool bwsBild() const { return a5_ && a5_->bildschirm() == A5120Machine::Config::Bildschirm::BWS; }
     /// Wie screenByte(), aber am DSY5 mit Bit 7 (Konsolenmodus).
     uint8_t screenCell(int row, int col) {
         return bit7Invers() ? a5_->memReadDebug((uint16_t)(0xF800 + row * 80 + col))
                             : screenByte(row, col);
     }
     /// Sichtbares Textbild: 64×16 an der K7023 (A5120 alt), sonst 80×24.
-    int screenCols() const { return (a5_ && a5_->zeigtK7023()) ? 64 : m2_ ? 32 : pr_ ? 1 : 80; }
-    int screenRows() const { return (a5_ && a5_->zeigtK7023()) ? 16 : mc_ ? 25 : m2_ ? 8 : pr_ ? 1 : 24; }
+    int screenCols() const { return bwsBild() ? a5_->fbWidth() == 640 ? 80 : 64 : (a5_ && a5_->zeigtK7023()) ? 64 : m2_ ? 32 : pr_ ? 1 : 80; }
+    int screenRows() const { return bwsBild() ? a5_->fbWidth() == 640 ? 24 : 32 : (a5_ && a5_->zeigtK7023()) ? 16 : mc_ ? 25 : m2_ ? 8 : pr_ ? 1 : 24; }
 
     // ─── CPU ─────────────────────────────────────────────────────────────────
     Z80& cpuDebug() {

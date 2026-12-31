@@ -53,7 +53,7 @@
  *                    neu + k7636 = K7024 80×24 + K7636 am U-Bus)
  *     --ram k3526|k3525_1|k3525_2|k3525_4  RAM-Bestueckung (Entwurf 33 N4; Vorgabe k3526 = 64 KB;
  *                    k3525_N = N K3525 a 16 KB ab 0000H; mit --em nur k3526)
- *     --bildschirm k7024|k7023|beide|dsy5  Bildschirmkarte(n) (Vorgabe k7024 80×24; dsy5 = K7024
+ *     --bildschirm k7024|k7023|beide|dsy5|bws|bws64  Bildschirmkarte(n) (Vorgabe k7024 80×24; dsy5 = K7024
  *                    mit Invers durch Bit 7; beide = K7024 + K7023
  *                    mit Umschalter, Anfangsstellung --schalter k7024|k7023).  Die Textausgabe
  *                    (--until screen, Screen-Bericht) folgt der Stellung beim START — boot_trace
@@ -345,7 +345,7 @@ int main(int argc, char** argv) {
     const char* tastatur_opt = nullptr;       // --tastatur k7636|k7637 (AP A7)
     int         bedien_opt = 0;               // --sicherheitsstecker 0..6: Sicherheitsstecker der K7637 (AP S3b)
     const char* ram_opt = nullptr;            // --ram k3526|k3525_1|k3525_2|k3525_4 (Entwurf 33 N4)
-    const char* bildschirm_opt = nullptr;     // --bildschirm k7024|k7023|beide|dsy5
+    const char* bildschirm_opt = nullptr;     // --bildschirm k7024|k7023|beide|dsy5|bws|bws64
     const char* schalter_opt = nullptr;       // --schalter k7024|k7023: Anfangsstellung bei beide
     const char* k3521_opt = nullptr;          // --k3521 ADR|aus: akkugepuffertes RAM (N10b)
     const char* k3521_memdi_opt = nullptr;    // --k3521-memdi bus|memdi1|memdi2
@@ -736,10 +736,12 @@ int main(int argc, char** argv) {
     A5120Machine& machine = *machine_p;
     // Textbild: am `Neu` der Bildspeicher F800H in CPU-Sicht (80×24, wie bisher), am alten
     // Geraet die K7023 (64×16 ab FC00H, Bit 7 = Kursor ausgeblendet).
-    const int scr_cols = machine.zeigtK7023() ? 64 : 80;
-    const int scr_rows = machine.zeigtK7023() ? 16 : 24;
+    // Farb-BWS: das Format kann der Gast umschalten — die Groesse gilt je Abfrage.
+    const bool bws = machine.bildschirm() == A5120Machine::Config::Bildschirm::BWS;
+    auto scrCols = [&] { return bws ? (machine.fbWidth() == 640 ? 80 : 64) : machine.zeigtK7023() ? 64 : 80; };
+    auto scrRows = [&] { return bws ? (machine.fbWidth() == 640 ? 24 : 32) : machine.zeigtK7023() ? 16 : 24; };
     auto scrByte = [&](int r, int c) -> uint8_t {
-        if (machine.zeigtK7023()) return (uint8_t)(machine.screenChar(c, r) & 0x7F);
+        if (bws || machine.zeigtK7023()) return (uint8_t)(machine.screenChar(c, r) & 0x7F);
         const uint8_t z = machine.memReadDebug((uint16_t)(0xF800 + r*80 + c));
         return machine.k7024().bit7Invers() ? uint8_t(z & 0x7F) : z;   // DSY5: Bit 7 = invers
     };
@@ -952,7 +954,7 @@ int main(int argc, char** argv) {
                 // batch, so gate on the per-instruction sample_count instead.)
                 if ((sample_count & 0xFFF) == 0) {
                     std::string scr;
-                    for (int r = 0; r < scr_rows; ++r) for (int c = 0; c < scr_cols; ++c) {
+                    for (int r = 0; r < scrRows(); ++r) for (int c = 0; c < scrCols(); ++c) {
                         uint8_t ch = scrByte(r, c);
                         scr += (ch >= 0x20 && ch < 0x7F) ? (char)ch : ' ';
                     }
@@ -1417,14 +1419,14 @@ int main(int argc, char** argv) {
         }
 
         // Screen content as text (VRAM bytes → ISO-8859 chars, 80 columns)
-        fprintf(stderr, "\nScreen (VRAM as text, %d cols, '.' = 0x00/0xFF):\n", scr_cols);
-        for (int row = 0; row < scr_rows; ++row) {
+        fprintf(stderr, "\nScreen (VRAM as text, %d cols, '.' = 0x00/0xFF):\n", scrCols());
+        for (int row = 0; row < scrRows(); ++row) {
             char line[81];
-            for (int col = 0; col < scr_cols; ++col) {
+            for (int col = 0; col < scrCols(); ++col) {
                 uint8_t c = scrByte(row, col);
                 line[col] = (c >= 0x20 && c < 0x7F) ? static_cast<char>(c) : '.';
             }
-            line[scr_cols] = '\0';
+            line[scrCols()] = '\0';
             fprintf(stderr, "  |%s|\n", line);
         }
     }

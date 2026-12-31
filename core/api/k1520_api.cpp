@@ -1150,6 +1150,10 @@ const uint8_t* k1520_framebuffer(K1520Handle h) {
 int  k1520_fb_width(K1520Handle h)  { return toMachine(h)->fbWidth(); }
 int  k1520_fb_height(K1520Handle h) { return toMachine(h)->fbHeight(); }
 
+int k1520_fb_palette(K1520Handle h, uint32_t* rgb, int cap) {
+    return toMachine(h)->fbPalette(rgb, cap);
+}
+
 bool k1520_fb_dirty(K1520Handle h) {
     return toMachine(h)->fbDirty();
 }
@@ -1650,7 +1654,10 @@ uint8_t k1520_screen_char(K1520Handle h, int col, int row) {
     // Die Karte begrenzt selbst auf ihr Format (K7221: 64 Spalten) und liefert sonst 20H.
     // MC80: 25 EGOS-Textzeilen (Textrueckgewinnung aus dem VIS-2a-Bild, AP M3).
     const int typ = toMachine(h)->machineType();
-    const int zeilen = (typ == K1520_MACHINE_PC1715 || typ == K1520_MACHINE_MC80) ? 25 : 24;
+    // Farb-BWS im Format 64x32: 32 Zeilen.
+    const auto* a = dynamic_cast<A5120Machine*>(toMachine(h));
+    const int zeilen = (a && a->bildschirm() == A5120Machine::Config::Bildschirm::BWS) ? 32
+                     : (typ == K1520_MACHINE_PC1715 || typ == K1520_MACHINE_MC80) ? 25 : 24;
     if (col < 0 || col >= 80 || row < 0 || row >= zeilen) return 0;
     return toMachine(h)->screenChar(col, row);
 }

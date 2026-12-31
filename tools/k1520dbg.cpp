@@ -30,7 +30,7 @@
  * `--raf raf128|raf512|raf2m` steckt eine RAM-Floppy (alle Maschinen); Befehl `raf`.
  * `--ausfuehrung neu|alt|kmbg` / `--laufwerke P0,P1,…` (A5120, AP A6): altes Geraet mit
  * K7023 64×16 + K7636; Bildschirmbefehle lesen dann die K7023 (tools/dbg_machine.h).
- * `--ram k3526|k3525_1|k3525_2|k3525_4`, `--bildschirm k7024|k7023|beide|dsy5`, `--schalter k7024|k7023`
+ * `--ram k3526|k3525_1|k3525_2|k3525_4`, `--bildschirm k7024|k7023|beide|dsy5|bws|bws64`, `--schalter k7024|k7023`
  * (A5120, Entwurf 33 N4): Einzeloptionen; bei `beide` legt `screen select k7024|k7023` den
  * Bildschirm-Umschalter zur Laufzeit um.
  * `--k3521 ADR|aus`, `--k3521-memdi bus|memdi1|memdi2`, `--k3521-datei PFAD` (A5120, N10b): akkugepuffertes
@@ -239,7 +239,7 @@ int main(int argc, char** argv){
     const char* tastatur_opt = nullptr; // --tastatur k7636|k7637: Tastatur (A5120, AP A7)
     int bedien_opt = 0;                 // --sicherheitsstecker 0..6: Sicherheitsstecker der K7637 (AP S3b)
     const char* ram_opt = nullptr;        // --ram k3526|k3525_1|k3525_2|k3525_4 (Entwurf 33 N4)
-    const char* bildschirm_opt = nullptr; // --bildschirm k7024|k7023|beide|dsy5
+    const char* bildschirm_opt = nullptr; // --bildschirm k7024|k7023|beide|dsy5|bws|bws64
     const char* schalter_opt = nullptr;   // --schalter k7024|k7023: Anfangsstellung bei beide
     const char* k3521_opt = nullptr;      // --k3521 ADR|aus: akkugepuffertes RAM (N10b)
     const char* k3521_memdi_opt = nullptr; // --k3521-memdi bus|memdi1|memdi2
@@ -1855,7 +1855,8 @@ int main(int argc, char** argv){
     auto screenFind = [&](const std::string& pat, int* hitRow, int* hitCol)->bool{
         bool rx = pat.size()>=2 && pat.front()=='/' && pat.back()=='/';
         std::regex re; if (rx){ try{ re.assign(pat.substr(1,pat.size()-2)); }catch(...){ rx=false; } }
-        for (int row=0;row<24;++row){ char ln[81]; vramRow(row,ln); std::string s(ln);
+        const int zeilen = m.bwsBild() ? m.screenRows() : 24;
+        for (int row=0;row<zeilen;++row){ char ln[81]; vramRow(row,ln); std::string s(ln);
             if (rx){ std::smatch mo; if(std::regex_search(s,mo,re)){
                         if(hitRow)*hitRow=row; if(hitCol)*hitCol=(int)mo.position(0); return true; } }
             else   { size_t p=s.find(pat); if(p!=std::string::npos){

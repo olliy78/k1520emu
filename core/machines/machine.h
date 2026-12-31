@@ -86,6 +86,9 @@ public:
     virtual int  fbWidth()  const = 0;
     virtual int  fbHeight() const = 0;
     virtual bool fbDirty()  const = 0;
+    /// Farbbild: der Framebuffer traegt Farbindizes.  Rueckgabe = Zahl der Farben (0 = einfarbig,
+    /// Vorgabe); bei @p cap >= Zahl werden sie als 0x00RRGGBB nach @p rgb geschrieben.
+    virtual int fbPalette(uint32_t* /*rgb*/, int /*cap*/) const { return 0; }
     virtual void fbClearDirty() = 0;
     virtual void setConsoleMode(bool on) = 0;
     virtual bool consolePoll(int& x, int& y, char& ch) = 0;

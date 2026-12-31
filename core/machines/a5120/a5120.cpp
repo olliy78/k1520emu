@@ -77,6 +77,11 @@ A5120Machine::A5120Machine(const Config& cfg)
     bildschirm_ = cfg.bildschirm;
     if (ausf_ == Config::Ausfuehrung::Acht)
         throw std::invalid_argument("A5120 8 Zoll (K5602) ist noch nicht umgesetzt");
+    if (bildschirm_ == B::BWS) {
+        BwsPoppe::Config bc;
+        bc.start64 = cfg.bws_start64;
+        bws_ = std::make_unique<BwsPoppe>(bc);
+    }
     if (bildschirm_ == B::Beide) {
         if (cfg.bildschirm_schalter != B::K7024 && cfg.bildschirm_schalter != B::K7023)
             throw std::invalid_argument("Umschalter K7024/K7023: Stellung muss K7024 oder K7023 sein");
@@ -198,6 +203,11 @@ void A5120Machine::wireBackplane() {
         bus_.unregisterMem(k7023_.get());
         screen_.attachToBus(bus_);
         k7023_->attachToBus(bus_);
+    } else if (bws_) {
+        // Farb-BWS statt der K7024 (die bleibt als Objekt, ungesteckt).  Sie ist nachrangiger
+        // Vorrangspeicher: das EM und die RAM-Floppys gewinnen (bws_poppe.h).
+        bus_.unregisterMem(&screen_);
+        bws_->attachToBus(bus_);
     } else if (k7023_) {
         k7023_->attachToBus(bus_);
     } else {
@@ -399,6 +409,7 @@ void A5120Machine::resetHardware() {
     held_read_watchdog_ = false;
     screen_.clearScreen();   // Bildschirm sichtbar loeschen
     if (k7023_) k7023_->clearScreen();
+    if (bws_) bws_->reset();   // nur das Register; die RAMs behalten ihren Inhalt
     boot_trace_count_ = 0;
 }
 
@@ -410,6 +421,7 @@ void A5120Machine::powerOn() {
     ops_.fill(0xFF);
     for (auto& k : k3525_) if (k) k->fill(0xFF);
     if (em_) em_->powerOn();
+    if (bws_) bws_->powerOn();
     // K3521 (Akkupufferung): Inhalt bleibt auch ueber Netz-Aus/Ein; /SUE faellt im resetHardware().
     rafPowerOn();       // RAF ohne Stand-by-Pufferung: Inhalt weg (Entwurf 22 §3.4)
     ramFloppyPowerOn();
@@ -574,6 +586,8 @@ void A5120Machine::captureState(MachineSnapshot& s, bool raf_inhalt) const {
     // Entwurf 55: Block nur mit gesteckter Karte (ohne sie bleibt die Datei bitgleich).
     s.ramfloppy_state.clear();
     if (ram_floppy_) ram_floppy_->saveState(s.ramfloppy_state, raf_inhalt);
+    s.bws_state.clear();
+    if (bws_) bws_->serialize(s.bws_state);
 }
 
 namespace {
@@ -624,6 +638,14 @@ bool A5120Machine::ramFloppyZustandPruefen(const std::vector<uint8_t>& block) {
 
 bool A5120Machine::restoreState(const MachineSnapshot& s) {
     state_error_.clear();
+    // Die Farb-BWS haelt Bild und Register selbst: ein Stand passt nur zu derselben Bestueckung.
+    if (s.bws_state.empty() == (bws_ != nullptr) ||
+        (bws_ && s.bws_state.size() != BwsPoppe::kZustandBytes)) {
+        state_error_ = bws_ ? "Zustand stammt von einer Maschine ohne Farb-BWS"
+                            : "Zustand stammt von einer Maschine mit Farb-BWS";
+        LOG_WARN("A5120", "Zustand abgelehnt: %s", state_error_.c_str());
+        return false;
+    }
     // Beide Karten-Bloecke pruefen, BEVOR irgendetwas uebernommen wird.
     if (!ramFloppyZustandPruefen(s.ramfloppy_state)) {
         LOG_WARN("A5120", "Zustand abgelehnt: %s", state_error_.c_str());
@@ -635,6 +657,7 @@ bool A5120Machine::restoreState(const MachineSnapshot& s) {
         LOG_WARN("A5120", "Zustand abgelehnt: %s", state_error_.c_str());
         return false;
     }
+    if (bws_) bws_->deserialize(s.bws_state);   // Laenge oben geprueft
     if (ram_floppy_) {
         if (s.ramfloppy_state.empty()) ram_floppy_->reset();   // Stand ohne Karte: Speicher aus
         else ram_floppy_->loadState(s.ramfloppy_state, state_error_);   // oben geprueft
@@ -722,6 +745,9 @@ constexpr uint8_t kStateVersion    = 9;
 //  10 = 9 + RAM-Floppy-Block (Entwurf 55) als letzter laengenpraefixierter Teil.  Wird NUR
 //       mit gesteckter Karte geschrieben; ohne sie bleibt es bei 9.
 constexpr uint8_t kStateVersionRamFloppy = 10;
+//  11 = 10 + Block der Farb-BWS (Register + beide RAMs); der RAM-Floppy-Teil davor darf die
+//       Laenge 0 haben.  Wird NUR mit dieser Karte geschrieben.
+constexpr uint8_t kStateVersionBws = 11;
 }
 
 uint8_t A5120Machine::keyboardLeds() const {
@@ -747,7 +773,8 @@ bool A5120Machine::saveState(const std::string& path) const {
     if (!f) return false;
     uint32_t regsize = (uint32_t)sizeof(MachineSnapshot::Z80Regs);
     f.write(kStateMagicPrefix, sizeof kStateMagicPrefix);
-    const uint8_t version = s.ramfloppy_state.empty() ? kStateVersion : kStateVersionRamFloppy;
+    const uint8_t version = !s.bws_state.empty()      ? kStateVersionBws
+                          : s.ramfloppy_state.empty() ? kStateVersion : kStateVersionRamFloppy;
     f.write(reinterpret_cast<const char*>(&version), 1);
     f.write(reinterpret_cast<const char*>(&regsize), sizeof regsize);
     f.write(reinterpret_cast<const char*>(s.ram.data()), s.ram.size());
@@ -765,10 +792,15 @@ bool A5120Machine::saveState(const std::string& path) const {
     uint32_t raf_len = (uint32_t)s.raf_state.size();
     f.write(reinterpret_cast<const char*>(&raf_len), sizeof raf_len);
     if (raf_len) f.write(reinterpret_cast<const char*>(s.raf_state.data()), raf_len);
-    if (!s.ramfloppy_state.empty()) {
+    if (version >= kStateVersionRamFloppy) {
         const uint32_t n = (uint32_t)s.ramfloppy_state.size();
         f.write(reinterpret_cast<const char*>(&n), sizeof n);
-        f.write(reinterpret_cast<const char*>(s.ramfloppy_state.data()), n);
+        if (n) f.write(reinterpret_cast<const char*>(s.ramfloppy_state.data()), n);
+    }
+    if (version >= kStateVersionBws) {
+        const uint32_t n = (uint32_t)s.bws_state.size();
+        f.write(reinterpret_cast<const char*>(&n), sizeof n);
+        f.write(reinterpret_cast<const char*>(s.bws_state.data()), n);
     }
     return (bool)f;
 }
@@ -780,7 +812,7 @@ bool A5120Machine::loadState(const std::string& path) {
     char magic[7]; f.read(magic, sizeof magic);
     if (!f || std::memcmp(magic, kStateMagicPrefix, sizeof magic) != 0) return false;
     uint8_t version = 0; f.read(reinterpret_cast<char*>(&version), 1);
-    if (!f || version < 1 || version > kStateVersionRamFloppy) return false;
+    if (!f || version < 1 || version > kStateVersionBws) return false;
     uint32_t regsize = 0; f.read(reinterpret_cast<char*>(&regsize), sizeof regsize);
     if (!f || regsize != (uint32_t)sizeof(MachineSnapshot::Z80Regs)) return false;
     MachineSnapshot s;
@@ -814,6 +846,13 @@ bool A5120Machine::loadState(const std::string& path) {
         s.ramfloppy_state.resize(n);
         if (n) f.read(reinterpret_cast<char*>(s.ramfloppy_state.data()), n);
         if (!f) { state_error_ = "Zustandsdatei: RAM-Floppy-Teil unvollstaendig"; return false; }
+    }
+    if (version >= kStateVersionBws) {
+        uint32_t n = 0; f.read(reinterpret_cast<char*>(&n), sizeof n);
+        if (!f || n > BwsPoppe::kZustandBytes) { state_error_ = "Zustandsdatei: Farb-BWS-Teil unvollstaendig"; return false; }
+        s.bws_state.resize(n);
+        if (n) f.read(reinterpret_cast<char*>(s.bws_state.data()), n);
+        if (!f) { state_error_ = "Zustandsdatei: Farb-BWS-Teil unvollstaendig"; return false; }
     }
     s.rom_enabled=flags[0]; s.busrq_active=flags[1]; s.dma_progress=flags[2]; s.bus_master_zve2=flags[3];
     return restoreState(s);
@@ -1160,7 +1199,15 @@ void A5120Machine::keyRelease(uint32_t kc) {
     key_queue_.push_back({kc, false, false, false});
 }
 
+int A5120Machine::fbPalette(uint32_t* rgb, int cap) const {
+    if (!bws_) return 0;   // einfarbig
+    const auto& p = BwsPoppe::palette();
+    if (rgb && cap >= int(p.size())) std::copy(p.begin(), p.end(), rgb);
+    return int(p.size());
+}
+
 const uint8_t* A5120Machine::framebuffer() const {
+    if (bws_) return bws_->framebuffer();
     return zeigtK7023() ? k7023_->getFramebuffer() : screen_.getFramebuffer();
 }
 
@@ -1181,7 +1228,7 @@ A5120Machine::Config::Bildschirm A5120Machine::bildschirmSchalter() const {
 }
 
 bool A5120Machine::consolePoll(int& x, int& y, char& ch) {
-    if (bildschirm_ == Config::Bildschirm::K7023) return false;
+    if (bildschirm_ == Config::Bildschirm::K7023 || bws_) return false;
     if (!zeigtK7023()) return screen_.pollTextChange(x, y, ch);
     // Beide, K7023 angezeigt: die Aenderungen der K7024 verwerfen, damit die Schlange nicht waechst.
     while (screen_.pollTextChange(x, y, ch)) {}

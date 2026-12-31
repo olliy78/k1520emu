@@ -537,6 +537,7 @@ class MainWindow(QMainWindow):
         self.settings_widget = SettingsWidget(self.screen_widget, profil=self.profil,
                                               schnittstellen=self.serial_widget)
         self.settings_dock.setWidget(self.settings_widget)
+        self._farbbild_melden()
         self.addDockWidget(Qt.RightDockWidgetArea, self.settings_dock)
         self.tabifyDockWidget(self.drives_dock, self.settings_dock)
 
@@ -2491,6 +2492,11 @@ class MainWindow(QMainWindow):
             return
         self._schedule_autosave()
 
+    def _farbbild_melden(self):
+        """Dem CRT-Reiter sagen, ob das Bild farbig ist (Farb-BWS)."""
+        holen = getattr(self.emulator, "framebuffer_palette", None)
+        self.settings_widget.set_farbbild(bool(holen and holen()))
+
     def _on_bildschirm_schalter(self, karte: str):
         """Schiebeschalter umgelegt: sofort in den Kern (unter der Kernsperre, die Maschine
         rechnet im eigenen Faden), ohne Neustart.  Ohne zwei Karten ist er gesperrt und
@@ -3621,6 +3627,7 @@ class MainWindow(QMainWindow):
         self.serial_widget.set_emulator(new_emu)
         self.serial_widget.zustand_anwenden(serielle)
         self.screen_widget.set_emulator(new_emu)
+        self._farbbild_melden()
         if self.eprom_widget is not None:
             self.eprom_widget.set_emulator(new_emu)
             self.eprom_widget.sockel_anwenden(eprom)

@@ -706,6 +706,13 @@ hat, nimmt eher die 80-Spur-Laufwerke. Das Modell **A5120 8″** (K5602) gibt es
   K8924, in denen ein Schalter zwischen ihnen wählt.
 * **DSY5 24x80** — wie die K7024, aber Bit 7 stellt genau dieses Zeichen invers dar
   (inverser Text und Block-Kursor; für ein CP/A mit `crt = dsy5`).
+* **Farb-BWS (nach Reset 80x24 / 64x32)** — die Farbbildschirmkarte von Heiko Poppe
+  (für ein CP/A mit `crt = bwshp`): 80×24 oder 64×32 Zeichen in 16 Farben, zwei
+  Zeichensätze, Pseudografik.  Der Eintrag wählt die Brücke JP4, also das Format nach
+  einem Reset; das System darf es im Betrieb umschalten.  Farben stellt man im Gast mit
+  `SETCOLOR` ein (`FARBON` prüft, ob eine Farbkarte da ist).  Die *Farbe aktiv/inaktiv*
+  im Reiter *Bildschirm* wirken dann nicht und sind ausgegraut; ohne
+  Röhren-Nachbildung wirkt von den Bildreglern nur die Helligkeit.
 
 Bei diesem dritten Eintrag wird der **Schiebeschalter** unter dem Feld bedienbar
 (links *K7024 24x80*, rechts *K7023 16x64*), sonst ist er ausgegraut. Er schaltet
