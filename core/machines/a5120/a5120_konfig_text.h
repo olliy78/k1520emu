@@ -12,7 +12,7 @@
  *                                    IMMER zuerst ausgewertet, die anderen Schluessel
  *                                    ueberschreiben danach einzeln
  *   ram         = k3526 | k3525_1 | k3525_2 | k3525_4
- *   bildschirm  = k7024 | k7023 | beide
+ *   bildschirm  = k7024 | k7023 | beide | dsy5
  *   schalter    = k7024 | k7023      Anfangsstellung des Umschalters, nur mit bildschirm=beide
  *   tastatur    = k7637 | k7636
  *   laderom     = v09_2 | v09_1 | v06 | ul4
@@ -89,7 +89,8 @@ inline bool wert(A5120Machine::Config& cfg, const std::string& schluessel_in,
         if      (v == "k7024") cfg.bildschirm = C::Bildschirm::K7024;
         else if (v == "k7023") cfg.bildschirm = C::Bildschirm::K7023;
         else if (v == "beide") cfg.bildschirm = C::Bildschirm::Beide;
-        else { err = "bildschirm: unbekannt '" + v + "' (k7024|k7023|beide)"; return false; }
+        else if (v == "dsy5")  cfg.bildschirm = C::Bildschirm::DSY5;
+        else { err = "bildschirm: unbekannt '" + v + "' (k7024|k7023|beide|dsy5)"; return false; }
     } else if (k == "schalter") {
         if      (v == "k7024") cfg.bildschirm_schalter = C::Bildschirm::K7024;
         else if (v == "k7023") cfg.bildschirm_schalter = C::Bildschirm::K7023;

@@ -613,10 +613,12 @@ A5120 = Programmprofil(
          (("k3525_1", "1x K3525 16KB"), ("k3525_2", "2x K3525 32KB"),
           ("k3525_4", "4x K3525 64KB"), ("k3526", "K3526 64KB")), ()),
         ("bildschirm", "Bildschirmkarte:",
-         "K7024 (80x24, Zeichen 8x12) und/oder K7023 (64x16).  Mit beiden Karten wählt der "
+         "K7024 (80x24, Zeichen 8x12) und/oder K7023 (64x16); DSY5 = K7024 mit zeichenweise "
+         "inverser Darstellung (Bit 7, CP/A crt=dsy5).  Mit beiden Karten wählt der "
          "Schiebeschalter darunter, welche das Bild liefert; er wirkt sofort.",
          (("k7024", "K7024 Auflösung 24x80"), ("k7023", "K7023 Auflösung 16x64"),
-          ("beide", "K7024 und K7023 mit Umschalter")), ()),
+          ("beide", "K7024 und K7023 mit Umschalter"),
+          ("dsy5", "DSY5 24x80 (invers durch Bit 7)")), ()),
         ("tastatur", "Tastatur:",
          "K7636 parallel am U-Bus der K2526, K7637 seriell am Kanal der K8025.",
          (("k7636", "K7636 (parallel)"), ("k7637", "K7637 (seriell)")), ()),

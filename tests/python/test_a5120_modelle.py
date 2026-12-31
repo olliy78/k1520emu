@@ -501,3 +501,21 @@ def test_tastatur_bauart_ohne_hardware_nimmt_die_modellvorgabe():
     assert p.tastatur_bauart("a5130") == "k7636"
     assert p.tastatur_bauart("a5120") == "k7637"
     assert p.tastatur_bauart("k8924", {"tastatur": "k7636"}) == "k7636"
+
+
+def test_dsy5_ist_waehlbar_wirkt_und_bleibt_gespeichert(qapp, konfig_ordner):
+    w = _fenster(qapp)
+    try:
+        _option(w, "bildschirm", "dsy5")
+        qapp.processEvents()
+        assert w.emulator.bildschirm == "dsy5"
+        assert w.emulator.framebuffer_size() == (640, 288)
+        assert not w.settings_widget.bildschirm_schalter.isEnabled()
+    finally:
+        _zu(w, qapp)
+    w = _fenster(qapp)
+    try:
+        assert w.emulator.bildschirm == "dsy5"
+        assert w.settings_widget.hardware_value()["bildschirm"] == "dsy5"
+    finally:
+        _zu(w, qapp)

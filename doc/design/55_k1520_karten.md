@@ -261,7 +261,7 @@ Regeln wie in Entwurf 50 §8 (Bau und Test nur über `tools/dev.sh`, Code ohne U
 | **K2** ✔ | NANOS-RAF | K1 | §6 |
 | **K3** ✔ | OSS | K1 | §6 |
 | **K4** ✔ | MKD256 | K1 | §6, 256 und 512 KB, Bild bleibt heil |
-| **K5** | DSY5 | K0 | §6 |
+| **K5** ✔ | DSY5 | K0 | §6 |
 | **K6** | K5120 | K0 | §6 |
 | **K7** | Farb-BWS: Karte und Farbweg (§5.3) | K1 | §6; einfarbige Karten bitgleich |
 | **K8** | entfällt (PIO-Drucker, §3.6) | – | – |
@@ -530,6 +530,20 @@ die Netzkarte faellt dann mit Meldung weg.
 - ZVE2/DMA: die Sperre gilt fuer jeden Buszugriff; der Treiber sperrt die Interrupts und schaltet nach jedem `LDIR` ab.
 
 **Waechter:** `Mkd256.*`, `MkdCpa.*` (`OSMKD.COM`), `MkdMaschine.*`, `py_ramfloppy_api`, `py_ramfloppy_gui`.
+
+### K5: Bildschirm DSY5 (2026-12-30)
+
+- Bauart der K7024 (`K7024::A5120Config::Bauart`, `forDsy5()`): Bit 7 invertiert alle 12 Zeilen der Zelle statt nur 10-11;
+  Zeichengenerator, F800H, Lesesperre und /MEMDI unveraendert.  84H-87H sind normale inverse Zeichen (Code < 20H = Leerfeld).
+- Auswahl `bildschirm=dsy5` (Konfigurationstext, `--bildschirm dsy5`, Python, Feld *Bildschirmkarte*); `k1520_a5120_bildschirm`
+  meldet 3.  Nicht mit dem Umschalter kombinierbar, Bruecke wie K7024.
+- Zwischenstand: Format unveraendert (nur Bildspeicher).  Wie bei K7023/K7024 wird die Bauart nicht geprueft; geladen wird,
+  was die Maschine hat.
+- Textabfragen: Python blendet Bit 7 schon immer aus; `k1520dbg`/`boot_trace` blenden es bei DSY5 aus, der Konsolenmodus
+  zeigt die Zellen invers (ANSI) statt den Cursor dorthin zu setzen.  Das Testgeruest `vramText()` behandelt Bit 7 weiter als
+  Nichtzeichen.
+- Waechter: `K7024Dsy5.*`, `A5120Bildschirm.Dsy5*`/`ZwischenstandDsy5`, `Dsy5Cpa.*` (OSDSY5.COM), `py_a5120_konfig`,
+  `py_a5120_modelle`, `py_bildschirm_schalter`.
 
 ## 8. Risiken
 

@@ -1158,7 +1158,7 @@ A5120_TASTATUREN = {"vorgabe": 0, "k7637": 1, "k7636": 2}
 A5120_KONFIG_WERTE = {
     "ausfuehrung": ("neu", "alt", "kmbg"),
     "ram": ("k3526", "k3525_1", "k3525_2", "k3525_4"),
-    "bildschirm": ("k7024", "k7023", "beide"),
+    "bildschirm": ("k7024", "k7023", "beide", "dsy5"),
     "schalter": ("k7024", "k7023"),
     "tastatur": ("k7637", "k7636"),
     "laderom": ("v09_2", "v09_1", "v06", "ul4"),
@@ -1182,7 +1182,7 @@ A5120_KONFIG_WERTE = {
     "sicherheitsstecker_geraet": ("passt", "falsch"),
 }
 # Reihenfolge der Kartenzahl, wie k1520_a5120_bildschirm sie meldet.
-A5120_BILDSCHIRME = ("k7024", "k7023", "beide")
+A5120_BILDSCHIRME = ("k7024", "k7023", "beide", "dsy5")
 
 
 def a5120_konfig_text(konfig: dict) -> str:
@@ -1621,7 +1621,7 @@ class K1520Emulator:
                 PC ↔ MC80 über die IFSS, Issue #24); ``True``/``"1"`` stecken es.
             konfig: nur A5120 — Einzeloptionen als Wörterbuch (Entwurf 33), Schlüssel
                 ``ram`` (``k3526`` | ``k3525_1``/``_2``/``_4``), ``bildschirm`` (``k7024`` |
-                ``k7023`` | ``beide``), ``schalter`` (Anfangsstellung bei ``beide``),
+                ``k7023`` | ``beide`` | ``dsy5``), ``schalter`` (Anfangsstellung bei ``beide``),
                 ``tastatur`` (``k7637``/``k7636``), ``laderom``, ``kassette`` (bool), ``em``, ``k3521``/``k3521_memdi`` (akkugepuffertes RAM),
                 ``ausfuehrung`` (Hülle).  Nicht zusammen mit den Parametern ``ausfuehrung``,
                 ``tastatur``, ``laderom``, ``em``, ``tape`` — sonst ``ValueError``.
@@ -1894,7 +1894,8 @@ class K1520Emulator:
 
     @property
     def bildschirm(self) -> str:
-        """A5120: Bildschirmbestückung laut Kern — ``"k7024"``, ``"k7023"`` oder ``"beide"``
+        """A5120: Bildschirmbestückung laut Kern — ``"k7024"``, ``"k7023"``, ``"beide"`` oder
+        ``"dsy5"`` (K7024 mit Invers durch Bit 7; ``bildschirm_schalter`` meldet dort ``"k7024"``)
         (zwei Karten mit Umschalter); sonst ``""``."""
         n = _lib.k1520_a5120_bildschirm(self._handle)
         return A5120_BILDSCHIRME[n] if 0 <= n < len(A5120_BILDSCHIRME) else ""

@@ -105,8 +105,10 @@ public:
          *   FC00–FFFFH trifft beide Karten, Lesen dort liefert die K7023 (zuletzt registriert),
          *   F800–FBFFH die K7024.  Der Umschalter (@ref bildschirm_schalter,
          *   @ref setBildschirmSchalter) waehlt das angezeigte Bild UND die Bruecke Bit 6.
+         * - `DSY5` — Bauart der K7024 (@ref K7024::A5120Config::Bauart): Bit 7 = Zeichen invers;
+         *   Bruecke und Zwischenstand wie `K7024`.  Nicht mit dem Umschalter kombinierbar.
          */
-        enum class Bildschirm { K7024 = 0, K7023 = 1, Beide = 2 };
+        enum class Bildschirm { K7024 = 0, K7023 = 1, Beide = 2, DSY5 = 3 };
         Bildschirm bildschirm = Bildschirm::K7024;
 
         /// Anfangsstellung des Umschalters bei `bildschirm == Beide` (`K7024` | `K7023`);

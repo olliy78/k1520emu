@@ -19,6 +19,7 @@
 #include <vector>
 
 #include "core/machines/a5120/a5120.h"
+#include "core/machines/a5120/a5120_konfig_text.h"
 #include "tests/support/fixtures.h"
 #include "tests/support/machine_run.h"
 
@@ -285,3 +286,39 @@ INSTANTIATE_TEST_SUITE_P(Stellung, BootIntegrationBeide, ::testing::Values(B::K7
                          [](const ::testing::TestParamInfo<B>& i) {
                              return i.param == B::K7024 ? std::string("K7024") : std::string("K7023");
                          });
+
+// ─── DSY5 (Entwurf 55 K5): Bauart der K7024 ─────────────────────────────────
+
+TEST(A5120Bildschirm, Dsy5AuswahlUndKonfigText) {
+    A5120Machine::Config cfg;
+    std::string err;
+    ASSERT_TRUE(a5120konfig::wert(cfg, "bildschirm", "DSY5", err)) << err;
+    EXPECT_EQ(cfg.bildschirm, B::DSY5);
+    EXPECT_FALSE(a5120konfig::wert(cfg, "schalter", "dsy5", err));
+    auto m = baue(B::DSY5);
+    EXPECT_EQ(m->bildschirm(), B::DSY5);
+    EXPECT_FALSE(m->zeigtK7023());
+    EXPECT_TRUE(m->k7024().bit7Invers());
+    EXPECT_EQ(m->k7023(), nullptr);
+    EXPECT_EQ(m->fbWidth(), 640);
+    EXPECT_EQ(m->fbHeight(), 288);
+    EXPECT_FALSE(baue(B::K7024)->k7024().bit7Invers());
+    EXPECT_THROW(m->setBildschirmSchalter(B::K7024), std::logic_error);
+    EXPECT_THROW(baue(B::Beide)->setBildschirmSchalter(B::DSY5), std::invalid_argument);
+    EXPECT_THROW(baue(B::Beide, B::DSY5), std::invalid_argument);
+}
+
+/// Der Zwischenstand traegt nur den Bildspeicher: gleiches Format wie die K7024, in beide
+/// Richtungen ladbar (wie K7023/K7024: uebernommen wird, was die Maschine hat).
+TEST(A5120Bildschirm, ZwischenstandDsy5) {
+    auto m = baue(B::DSY5);
+    m->memWriteDebug(0xF800, 'V' | 0x80);
+    auto datei = k1520test::TempDisk::empty("a5120_dsy5.k1520state");
+    ASSERT_TRUE(m->saveState(datei.path()));
+    for (B ziel : {B::DSY5, B::K7024}) {
+        auto n = baue(ziel);
+        ASSERT_TRUE(n->loadState(datei.path())) << n->stateError();
+        EXPECT_EQ(n->screenChar(0, 0), 'V' | 0x80);
+        EXPECT_EQ(n->k7024().bit7Invers(), ziel == B::DSY5);
+    }
+}
