@@ -44,5 +44,5 @@ Fundstellen = Versatz im Bootabbild (`k1520disktool boot-get`, 20 480 Byte); Lau
 
 - **Formatieren:** Auf der Diskette spricht kein `.COM` die Tore 70H–7FH mit festen Adressen an (geprüft: BU17, CASCO, DISGEN, EINIT1,
   FORMAT, MODF; INTE12, POWER, PRINST, RADE stehen aus).  Ohne Gastprogramm legt der Emulator die Platte formatiert an.
-- Weitergabe der Diskette im Paket: Anwender fragen.
+- Weitergabe: `K8915HD.TD0` darf mit ins Paket (Anwender, 2026-12-31); Aufnahme in K11.
 - `M:` ist an dieser Maschine Festplattenlaufwerk (Entwurf 22), Konflikt mit der RAF im Gast.
