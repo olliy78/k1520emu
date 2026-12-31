@@ -66,7 +66,9 @@ A5120Machine::A5120Machine(const Config& cfg)
     , ass_(bus_)
     // Laufwerksbestueckung aus der Config; Default = A5120-Standard-Buerokonfiguration
     // (4× K5601, 5,25"-MFM). Per C-API/GUI/Config-Datei ueberschreibbar.
-    , afs_(bus_, profilesFromConfig(cfg))
+    , afs_(bus_, profilesFromConfig(cfg), 2450000,
+           K5122::Config{cfg.afs == Config::Afs::K5120 ? K5122::Bauart::K5120
+                                                       : K5122::Bauart::K5122})
     // Laufwerksverwaltung + Formatkatalog (wirft, wenn data/formats.yaml fehlt).
     , lw_(afs_, profilesFromConfig(cfg))
 {

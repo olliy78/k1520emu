@@ -388,6 +388,9 @@ class Programmprofil:
                 "laderom": hardware["laderom"],
                 "em": self.modell_em(modell, hardware) or "none",
             }
+            # Floppy-Controller: nur die abweichende Wahl (K5122 ist die Kern-Vorgabe).
+            if hardware.get("afs", "k5122") != "k5122":
+                konfig["afs"] = hardware["afs"]
             # Sicherheitsstecker (AP S3b, K7636 seit S4): nur wenn gesteckt.
             if hardware.get("sicherheitsstecker", "0") != "0":
                 konfig["sicherheitsstecker"] = hardware["sicherheitsstecker"]
@@ -626,6 +629,10 @@ A5120 = Programmprofil(
          (("0", "keiner"), ("1", "01 Chefschalter"), ("2", "02 1. Bedienebene"),
           ("3", "03 (Stopfen 1+2)"), ("4", "04 (Stopfen 3)"), ("5", "05 (Stopfen 1+3)"),
           ("6", "06 5. Bedienebene")), ()),
+        ("afs", "Floppy-Controller:",
+         "K5122 (Vorgabe) oder die ältere K5120: feste Datenrate 250 kbit/s, deshalb keine 8\"-"
+         "Disketten in MFM; Software und Lade-ROM sind dieselben.",
+         (("k5122", "K5122"), ("k5120", "K5120 (250 kbit/s)")), ()),
         ("laderom", "Lade-ROM:",
          "Lade-ROM der K2526.  V0.6 liest die BCU-Disketten „SYL auf Spur 1“; UL4 (Wilfling) bootet nach der Diskette von der GIDE-Platte (Basis D0H, Karte unter Erweiterungskarten stecken).",
          (("v09_2", "V0.9_2"), ("v09_1", "V0.9_1"), ("v06", "V0.6"), ("ul4", "UL4 (GIDE-Boot)")), ()),

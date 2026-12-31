@@ -71,6 +71,7 @@ boot_trace [DISK] [optionen]
 | `--sicherheitsstecker <0..6>` | Sicherheitsstecker der K7637 vor dem ersten Lauf stecken (0 = keins, Vorgabe; 1 = Chefschalter … 6 = 5. Bedienebene, AP S3b): die Tastatur meldet TYP + Codes A9H/AAH/ABH, Kommando 00H wiederholt sie; nur A5120 mit K7637 |
 | `--tastatur k7636\|k7637` | Tastatur abweichend von der Ausführung (AP A7): `--ausfuehrung neu --tastatur k7636` = K7024 80×24 + K7636 am U-Bus (BCU 880 V1.2) |
 | `--ram k3526\|k3525_1\|k3525_2\|k3525_4` | **RAM-Bestückung** (Entwurf 33 N4): Vorgabe `k3526` (64 KB); `k3525_N` = N Karten K3525 à 16 KB ab 0000H. Mit `--em` nur `k3526` |
+| `--afs k5122\|k5120` | **Floppy-Controller**: Vorgabe `k5122`; `k5120` = feste 250 kbit/s (5,25″-MFM, 8″-FM), Steuer-PIO B2 = /SYN statt /HF |
 | `--bildschirm k7024\|k7023\|beide\|dsy5` | **Bildschirmkarte(n)**: Vorgabe `k7024` (80×24); `dsy5` = K7024 mit Invers durch Bit 7; `beide` = K7024 + K7023 mit Umschalter. Bericht/`--until screen` folgen der Stellung beim Start; `boot_trace` legt den Schalter nicht um (das kann `k1520dbg`, `screen select`) |
 | `--schalter k7024\|k7023` | Anfangsstellung des Umschalters, nur mit `--bildschirm beide` (sonst Abbruch, Exit 2); Stellung `k7023` = Brücke Port 0AH Bit 6 = 1 (CP/A startet im 16×64-Format) |
 | `--format NAME` | Katalogformat, mit dem die Diskette zuerst gemountet wird (bei `.img` maßgeblich, z. B. `k5601_ss40_26x128` für die BCU-Abbilder; Vorgabe `cpa780`, dann `cpa800`) |

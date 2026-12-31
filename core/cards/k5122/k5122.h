@@ -54,6 +54,13 @@
 #define K5122_MOTOR_SPINUP_MS 2
 #endif
 
+/// @brief Bestueckung der Floppy-Karte (siehe @ref K5122::Bauart).
+enum class K5122Bauart : uint8_t { K5122, K5120 };
+/// @brief Bruecken/Bestueckung als Config-Struct (ausserhalb der Klasse: Vorgabeargument).
+struct K5122Config {
+    K5122Bauart bauart = K5122Bauart::K5122;
+};
+
 /**
  * @class K5122
  * @brief Streaming-basierte K5122-Emulation (Lesekopf ueber rotierender Spur).
@@ -68,6 +75,24 @@
 class K5122 : public BusDevice, public InterruptSlave {
 public:
     /**
+     * @brief Bauart der Karte (doc/a5120_alt/k5120.md, Entwurf 55 K6).
+     *
+     * **K5120** (AMF) ist programmtechnisch die K5122 (gleiche Tore 10H-18H, gleiche Bits).
+     * Belegt (Betriebsdokumentation AMF K5120, CP/A `biosdskt.mac`):
+     * - Datenrate **fest 250 kbit/s** (Quarz 10 MHz, 500 kHz Aufzeichnungstakt, kein Umschalter):
+     *   5,25"-MFM und 8"-FM, **kein 8"-MFM**;
+     * - Steuer-PIO Tor B Bit 2 ist der **Eingang /SYN** (K5122: Ausgang /HF) — /HF wirkt nicht.
+     * [?] /SYN ist im Modell nicht nachgebildet und liest 1 (inaktiv; Lesewert im /BUSRQ-Betrieb
+     * ungeklaert).  [?] 8"-MFM: ein solcher Datentraeger liefert bei 250 kbit/s keine Marke
+     * (Lesen = Fluss ohne Adressmarken, der Index-Zeitablauf der Software meldet den Fehler), ein
+     * Vollspur-Schreiben hinterlaesst eine unlesbare (unformatierte) Spur — am Geraet mit halbem
+     * Takt beschriebene Spur, hier als geloescht angenaehert.  Nur im /BUSRQ-Weg (nur der A5120
+     * steckt die K5120).
+     */
+    using Bauart = K5122Bauart;
+    using Config = K5122Config;
+
+    /**
      * @brief Konstruiert die Karte mit je einem Laufwerksprofil pro Slot.
      * @param bus      K1520-Systembus (fuer BUSRQ/BUSAK)
      * @param profiles Laufwerksprofile der 4 Slots (Default: 4× K5601)
@@ -75,7 +100,10 @@ public:
      */
     explicit K5122(K1520Bus& bus,
                      std::array<DriveProfile, 4> profiles = {},
-                     uint32_t cpu_hz = 2450000);
+                     uint32_t cpu_hz = 2450000,
+                     const Config& config = Config{});
+
+    Bauart bauart() const { return bauart_; }
 
     /**
      * @brief Bruecke der Synchronisationssteuerung (Doku K5122 §5.6.3, Decoder A3.3).
@@ -506,7 +534,16 @@ private:
     }
     /// @brief /HF = 0 an Tor B (nur wirksam, wenn Bit 2 als Ausgang programmiert ist).
     ///        Der PIO-Zustand ist Teil des Save-States, /HF damit auch.
-    bool hfHoheFrequenz() const { return (ctrl_pio_.pinsB(0xFF) & 0x04) == 0; }
+    ///        An der K5120 ist Bit 2 ein Eingang (/SYN): kein hoher Takt.
+    bool hfHoheFrequenz() const {
+        return bauart_ != Bauart::K5120 && (ctrl_pio_.pinsB(0xFF) & 0x04) == 0;
+    }
+    /// @brief Kann die Karte eine Spur dieses Verfahrens am gewaehlten Laufwerk ueberhaupt
+    ///        bedienen?  Nein nur fuer K5120 mit 8"-MFM (500 kbit/s).
+    bool spurZuSchnell(Encoding enc) const {
+        return bauart_ == Bauart::K5120 && enc == Encoding::MFM &&
+               drives_[selected_drive_].profile().medium_inch == 8;
+    }
     /// @brief /STR=1-Abtastschwelle fuer das Lese-Transfer-Ende — ~2 Byteperioden,
     ///        MITSKALIERT mit dem rotationsgekoppelten Byte-Takt (statt fix 320).
     ///        Muss > kurzer /STR=1-Blips (Boot-ROM-Setup-Strobes ≤ ~18 Takte) und
@@ -585,6 +622,7 @@ private:
     Z80PIO        data_pio_{"K5122-DATA"};   ///< Daten-PIO:  Ports 0x14-0x17
     FloppyDriveV2 drives_[4];                  ///< bis zu 4 Laufwerke (je mit DriveProfile)
     uint32_t      cpu_hz_ = 2450000;           ///< Taktfrequenz fuer Index-Periode
+    Bauart        bauart_ = Bauart::K5122;     ///< Bestueckung (nicht im Save-State)
 
     // ─── Controller-Zustand ──────────────────────────────────────────────────
     int     selected_drive_ = 0;

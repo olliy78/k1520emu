@@ -40,6 +40,7 @@
  * `--aup [--aup-alpha led|ohne|mit]` (A5120, N10c): AUP 062-8531 Tastaturteil auf 40H-43H; Befehl `aup`
  *   (Zustand), `aup taste T POS` (druecken + loesen, T 0 = K7633, 1 = Kundentastatur, POS hex),
  *   `aup schluessel 1|2 an|aus`.
+ * `--afs k5122|k5120` (A5120): Floppy-Controller.
  * `--laderom v06|v09_1|v09_2` (A5120, AP A7): gestecktes Lade-ROM (Vorgabe v09_2 = zre.rom;
  * v06 startet BCU 880 „SYL auf Spur 1“, doc/a5120_alt/laderom.md).
  * `--tastatur k7636|k7637` (A5120, AP A7): Tastatur abweichend von der Ausfuehrung.
@@ -239,6 +240,7 @@ int main(int argc, char** argv){
     const char* tastatur_opt = nullptr; // --tastatur k7636|k7637: Tastatur (A5120, AP A7)
     int bedien_opt = 0;                 // --sicherheitsstecker 0..6: Sicherheitsstecker der K7637 (AP S3b)
     const char* ram_opt = nullptr;        // --ram k3526|k3525_1|k3525_2|k3525_4 (Entwurf 33 N4)
+    const char* afs_opt = nullptr;        // --afs k5122|k5120: Floppy-Controller
     const char* bildschirm_opt = nullptr; // --bildschirm k7024|k7023|beide|dsy5
     const char* schalter_opt = nullptr;   // --schalter k7024|k7023: Anfangsstellung bei beide
     const char* k3521_opt = nullptr;      // --k3521 ADR|aus: akkugepuffertes RAM (N10b)
@@ -295,6 +297,7 @@ int main(int argc, char** argv){
         else if (!strcmp(argv[i],"--tastatur") && i+1<argc) tastatur_opt=argv[++i];
         else if (!strcmp(argv[i],"--sicherheitsstecker") && i+1<argc) bedien_opt=atoi(argv[++i]);
         else if (!strcmp(argv[i],"--ram") && i+1<argc) ram_opt=argv[++i];
+        else if (!strcmp(argv[i],"--afs") && i+1<argc) afs_opt=argv[++i];
         else if (!strcmp(argv[i],"--bildschirm") && i+1<argc) bildschirm_opt=argv[++i];
         else if (!strcmp(argv[i],"--schalter") && i+1<argc) schalter_opt=argv[++i];
         else if (!strcmp(argv[i],"--k3521") && i+1<argc) k3521_opt=argv[++i];
@@ -369,10 +372,10 @@ int main(int argc, char** argv){
         if (mcfg.em==A5120Machine::Config::Em::none){ fprintf(stderr,"--em-zufall: nur mit --em\n"); return 2; }
         if (!a5120konfig::saat(em_zufall_opt, mcfg.em_zufall)){ fprintf(stderr,"--em-zufall: Zahl 0..4294967295 erwartet (0 = aus)\n"); return 2; }
     }
-    if (ausf_opt || lw_opt || laderom_opt || tastatur_opt || ram_opt || bildschirm_opt || schalter_opt || k3521_opt || k3521_memdi_opt || k3521_datei_opt){
-        if (art!=dbgm::Art::A5120){ fprintf(stderr,"--ausfuehrung/--laufwerke gibt es nur am A5120 (ebenso --laderom/--tastatur/--ram/--bildschirm/--schalter/--k3521*)\n"); return 2; }
+    if (ausf_opt || lw_opt || laderom_opt || tastatur_opt || ram_opt || bildschirm_opt || schalter_opt || k3521_opt || k3521_memdi_opt || k3521_datei_opt || afs_opt){
+        if (art!=dbgm::Art::A5120){ fprintf(stderr,"--ausfuehrung/--laufwerke gibt es nur am A5120 (ebenso --afs/--laderom/--tastatur/--ram/--bildschirm/--schalter/--k3521*)\n"); return 2; }
         std::string err;
-        if (!dbgm::parseAusfuehrung(ausf_opt, lw_opt, mcfg, err, laderom_opt, tastatur_opt, ram_opt, bildschirm_opt, schalter_opt, k3521_opt, k3521_memdi_opt, k3521_datei_opt)){ fprintf(stderr,"%s\n",err.c_str()); return 2; }
+        if (!dbgm::parseAusfuehrung(ausf_opt, lw_opt, mcfg, err, laderom_opt, tastatur_opt, ram_opt, bildschirm_opt, schalter_opt, k3521_opt, k3521_memdi_opt, k3521_datei_opt, afs_opt)){ fprintf(stderr,"%s\n",err.c_str()); return 2; }
     }
     if (aup_opt){
         if (art!=dbgm::Art::A5120){ fprintf(stderr,"--aup gibt es nur am A5120\n"); return 2; }

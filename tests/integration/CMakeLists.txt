@@ -441,6 +441,13 @@ k1520_add_test(dsy5_cpa SRC test_dsy5_cpa.cpp LIBS ${_libs} k1520_fs
                         "KARTEN_FIXTURE_DIR=\"${CMAKE_SOURCE_DIR}/tests/fixtures/karten\""
                         TIMEOUT 300)
 
+# AFS K5120 (Entwurf 55 K6): Start, FORMAT.COM (Spur 0-2), Datei hin und zurueck.
+k1520_add_test(k5120_cpa SRC test_k5120_cpa.cpp LIBS ${_libs} k1520_fs
+                         LABELS "${_lbl}" DEFS LOG_LEVEL=2
+                         "KARTEN_FIXTURE_DIR=\"${CMAKE_SOURCE_DIR}/tests/fixtures/karten\""
+                         "CPA_INHALT_DIR=\"${CMAKE_SOURCE_DIR}/tools/cpa_a5120/inhalt\""
+                         TIMEOUT 300)
+
 # ZWG-Pruefprogramm RAFTEST.COM (AP-R6) gegen die RAF512 am A5120: Vollauf 512 KByte,
 # Sperrmuster 90H/10H/00H.  Kartenadresse 88H/89H im Patchbereich der Testkopie.
 k1520_add_test(raf_zwg SRC test_raf_zwg.cpp LIBS ${_libs} k1520_fs

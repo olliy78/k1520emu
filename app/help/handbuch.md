@@ -672,7 +672,8 @@ Der Fenstertitel folgt dem Modell („A5120 Emulator“, „A5130 Emulator“,
 | Kassette | aus | aus | aus |
 
 Die Optionen stehen unter *Einstellungen ▸ Allgemein*: *RAM*, *Bildschirmkarte*,
-*Tastatur*, *Lade-ROM* und *Erweiterungsmodul*, dazu *Kassette* (Abschnitt
+*Tastatur*, *Floppy-Controller* (K5122 oder die ältere K5120 mit fester Datenrate 250 kbit/s,
+also ohne 8″-Disketten in MFM), *Lade-ROM* und *Erweiterungsmodul*, dazu *Kassette* (Abschnitt
 *Kassette*) und die Laufwerke (*Einstellungen ▸ Laufwerke*). **Jede Änderung baut
 die Maschine neu auf** — wie ein Kaltstart: es sind Steckkarten und Brücken, keine
 Betriebsarten, die sich im Lauf umlegen ließen. (Einzige Ausnahme: der

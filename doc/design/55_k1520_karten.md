@@ -262,7 +262,7 @@ Regeln wie in Entwurf 50 §8 (Bau und Test nur über `tools/dev.sh`, Code ohne U
 | **K3** | OSS | K1 | §6 |
 | **K4** | MKD256 | K1 | §6, 256 und 512 KB, Bild bleibt heil |
 | **K5** ✔ | DSY5 | K0 | §6 |
-| **K6** | K5120 | K0 | §6 |
+| **K6** ✔ | K5120 | K0 | §6 |
 | **K7** | Farb-BWS: Karte und Farbweg (§5.3) | K1 | §6; einfarbige Karten bitgleich |
 | **K8** | entfällt (PIO-Drucker, §3.6) | – | – |
 | **K9** | XT-Adapter | K0 | §6 |
@@ -489,6 +489,23 @@ unter /MEMDI, EM-Fenster ueber dem Bild.
   Nichtzeichen.
 - Waechter: `K7024Dsy5.*`, `A5120Bildschirm.Dsy5*`/`ZwischenstandDsy5`, `Dsy5Cpa.*` (OSDSY5.COM), `py_a5120_konfig`,
   `py_a5120_modelle`, `py_bildschirm_schalter`.
+
+### K6: AFS K5120 (2026-12-30)
+
+- Bauart der K5122 (`K5122::Config`, `A5120Machine::Config::afs`): /HF wirkt nicht (Steuer-PIO B2 = /SYN, liest 1),
+  Datenrate 250 kbit/s.  K5122 bitgleich (im heissen Weg ein zusaetzlicher Vergleich in `hfHoheFrequenz`).
+- **8″-MFM** (500 kbit/s, nur an MF6400): Lesen liefert Fluss ohne Adressmarken (Index-Zeitablauf des Gastes meldet den
+  Fehler), Vollspur-Schreiben hinterlaesst eine leere Spur [?].  Nicht nachgebildet: /SYN als Signal, MK/MKE-Unterschiede,
+  Profil K5600.00, Einzelsektor-Schreiben in eine 8″-MFM-Spur (ohne Marke nicht erreichbar).
+- **Lade-ROM:** kein eigenes; `doc/EPROMS/K5120/` enthaelt nur die Marken- und Schreib-PROMs der Karte.  Vorgabe
+  `zre.rom` (v09_2) startet die K5120.
+- Auswahl `afs=k5122|k5120` (Konfigurationstext, `--afs`, Python `konfig`/`.afs`, `k1520_a5120_afs`, Feld
+  *Floppy-Controller*); nicht im Zwischenstand.  Die K5126 wird als eigene Karte ein dritter Wert.
+- **Versuch K5122-CP/A auf der K5120:** startet unveraendert bis zum Prompt, `DIR` geht (es schreibt nur /HF = 1).
+  `OSK5120.COM` auf eigener Startdiskette: Kaltstart, FORMAT B: (Spur 0-2 mit Vergleichslesen), Datei hin und bytegleich
+  zurueck.  Befund am Rand (auch auf der K5122, also Gast): auf einer nur in Spur 0-2 bzw. 0-9 formatierten Diskette meldet
+  CP/A `Bdos Err On B: Select`; der Test schreibt deshalb auf eine voll formatierte zweite Diskette.
+- Waechter: `K5122Test.K5120_*`, `K5122Test.FormatWrite_K5120*`, `K5120Cpa.*`, `py_a5120_konfig`, `py_a5120_modelle`.
 
 ## 8. Risiken
 

@@ -161,3 +161,12 @@ def test_dsy5_bit7_ist_invers_und_der_bildschirmtext_bleibt_lesbar():
     fb = e.get_framebuffer()
     # Ganze Zelle invertiert: auch die oberste Pixelzeile ist ueberwiegend hell.
     assert sum(1 for x in range(8) if fb[x]) >= 6
+
+
+def test_afs_k5120():
+    assert _emu().afs == "k5122"
+    e = _emu(konfig={"afs": "k5120"})
+    assert e.afs == "k5120"
+    assert _emu(machine="k8915").afs == ""
+    with pytest.raises(ValueError, match="afs"):
+        _emu(konfig={"afs": "k5126"})

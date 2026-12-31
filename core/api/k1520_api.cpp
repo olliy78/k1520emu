@@ -1053,6 +1053,11 @@ int k1520_a5120_ausfuehrung(K1520Handle h) {
     return a ? static_cast<int>(a->ausfuehrung()) : -1;
 }
 
+int k1520_a5120_afs(K1520Handle h) {
+    auto* a = dynamic_cast<A5120Machine*>(toMachine(h));
+    return a ? static_cast<int>(a->afs()) : -1;
+}
+
 int k1520_a5120_laderom(K1520Handle h) {
     auto* a = dynamic_cast<A5120Machine*>(toMachine(h));
     return a ? static_cast<int>(a->laderom()) : -1;

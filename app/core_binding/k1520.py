@@ -694,6 +694,8 @@ _lib.k1520_screen_select.argtypes = [K1520Handle, ctypes.c_int]
 _lib.k1520_screen_select.restype = ctypes.c_int
 _lib.k1520_screen_selected.argtypes = [K1520Handle]
 _lib.k1520_screen_selected.restype = ctypes.c_int
+_lib.k1520_a5120_afs.argtypes = [K1520Handle]
+_lib.k1520_a5120_afs.restype = ctypes.c_int
 _lib.k1520_a5120_laderom.argtypes = [K1520Handle]
 _lib.k1520_a5120_laderom.restype = ctypes.c_int
 _lib.k1520_a5120_tastatur.argtypes = [K1520Handle]
@@ -1147,6 +1149,7 @@ A5120_KONFIG_WERTE = {
     "schalter": ("k7024", "k7023"),
     "tastatur": ("k7637", "k7636"),
     "laderom": ("v09_2", "v09_1", "v06", "ul4"),
+    "afs": ("k5122", "k5120"),
     "kassette": ("0", "1"),
     "em": ("none", "em064", "em256", "em1024", "em1024+mapper", "em1024+mapper+4m"),
     # Einschaltzustand des EM zufaellig: Startzahl 0..4294967295, 0 = festes Muster (keine Werteliste).
@@ -1604,7 +1607,7 @@ class K1520Emulator:
             konfig: nur A5120 — Einzeloptionen als Wörterbuch (Entwurf 33), Schlüssel
                 ``ram`` (``k3526`` | ``k3525_1``/``_2``/``_4``), ``bildschirm`` (``k7024`` |
                 ``k7023`` | ``beide`` | ``dsy5``), ``schalter`` (Anfangsstellung bei ``beide``),
-                ``tastatur`` (``k7637``/``k7636``), ``laderom``, ``kassette`` (bool), ``em``, ``k3521``/``k3521_memdi`` (akkugepuffertes RAM),
+                ``tastatur`` (``k7637``/``k7636``), ``laderom``, ``afs`` (``k5122``/``k5120``), ``kassette`` (bool), ``em``, ``k3521``/``k3521_memdi`` (akkugepuffertes RAM),
                 ``ausfuehrung`` (Hülle).  Nicht zusammen mit den Parametern ``ausfuehrung``,
                 ``tastatur``, ``laderom``, ``em``, ``tape`` — sonst ``ValueError``.
                 Fehler im Kern (z. B. ``em`` mit ``ram=k3525_*``) → ``RuntimeError``.
@@ -1892,6 +1895,12 @@ class K1520Emulator:
             raise ValueError("ein Bildschirm-Umschalter gibt es nur mit bildschirm=beide")
         if _lib.k1520_screen_select(self._handle, A5120_BILDSCHIRME.index(k)) != 0:
             raise ValueError("Umschalter nicht umgelegt")
+
+    @property
+    def afs(self) -> str:
+        """A5120: Floppy-Controller laut Kern (``"k5122"``/``"k5120"``); sonst ``""``."""
+        n = _lib.k1520_a5120_afs(self._handle)
+        return ("k5122", "k5120")[n] if n in (0, 1) else ""
 
     @property
     def laderom(self) -> str:

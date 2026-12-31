@@ -93,6 +93,13 @@ public:
          * Ohne Sperre: Software, die mehr Speicher braucht (CP/A will den oberen Bereich),
          * scheitert eben (Regel 4).  Unbelegte Adressen lesen den offenen Bus (FFH).
          */
+        /**
+         * @brief Floppy-Controller (Entwurf 55 §5.2): `K5122` (Vorgabe) oder `K5120` (Bauart
+         *        der K5122, @ref K5122::Bauart).  Die K5126 (eigene Karte) kommt spaeter dazu.
+         */
+        enum class Afs { K5122 = 0, K5120 = 1 };
+        Afs afs = Afs::K5122;
+
         enum class Ram { K3526 = 0, K3525_1x = 1, K3525_2x = 2, K3525_4x = 3 };
         Ram ram = Ram::K3526;
 
@@ -427,6 +434,10 @@ public:
     }
     /// Gestecktes Lade-ROM (Config::laderom).
     K2526::Laderom laderom() const { return zre_.laderom(); }
+    /// Floppy-Controller (Config::afs).
+    Config::Afs afs() const {
+        return afs_.bauart() == K5122::Bauart::K5120 ? Config::Afs::K5120 : Config::Afs::K5122;
+    }
     /// Bildschirmkarte K7023.01 / Tastatur K7636 / RAM-Karte K3525 Nr. @p i — nur, wenn
     /// die Option sie steckt (sonst nullptr).
     /// Die K7024 (Objekt besteht immer; am Bus nur mit `K7024` oder `Beide`).
