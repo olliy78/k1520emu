@@ -130,8 +130,8 @@ TEST(DriveProfileBuiltin, KnownNames_NurRealeLaufwerke) {
     // Die Liste ist die Grundlage der formats.yaml-Validierung (V3) — sie darf nur
     // reale Laufwerke enthalten, keine Aliase.
     const auto& names = knownDriveProfileNames();
-    EXPECT_EQ(names.size(), 6u);
-    for (const char* n : {"K5601", "K5600.10", "K5600.20", "MF3200", "MF6400", "none"})
+    EXPECT_EQ(names.size(), 7u);
+    for (const char* n : {"K5601", "K5600.10", "K5600.20", "MF3200", "MF6400", "MF6400-DS", "none"})
         EXPECT_NE(std::find(names.begin(), names.end(), n), names.end()) << n;
 
     // Jeder gelistete Name muss sich auch auf genau dieses Profil aufloesen —

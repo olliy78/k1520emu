@@ -169,4 +169,13 @@ def test_afs_k5120():
     assert e.afs == "k5120"
     assert _emu(machine="k8915").afs == ""
     with pytest.raises(ValueError, match="afs"):
-        _emu(konfig={"afs": "k5126"})
+        _emu(konfig={"afs": "k5128"})
+
+
+def test_afs_k5126_mit_lade_rom():
+    for rom in ("bc25_lr3", "bc25_lr1"):
+        e = _emu(konfig={"afs": "k5126", "laderom": rom})
+        assert (e.afs, e.laderom) == ("k5126", rom)
+    # 60H gehoert dann der DMA: die GIDE auf 60H wird abgelehnt.
+    with pytest.raises((ValueError, RuntimeError), match="belegt \(K5126\)"):
+        _emu(konfig={"afs": "k5126"}, gide={"basis": 0x60})

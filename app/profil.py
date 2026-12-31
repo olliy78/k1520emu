@@ -638,11 +638,13 @@ A5120 = Programmprofil(
           ("6", "06 5. Bedienebene")), ()),
         ("afs", "Floppy-Controller:",
          "K5122 (Vorgabe) oder die ältere K5120: feste Datenrate 250 kbit/s, deshalb keine 8\"-"
-         "Disketten in MFM; Software und Lade-ROM sind dieselben.",
-         (("k5122", "K5122"), ("k5120", "K5120 (250 kbit/s)")), ()),
+         "Disketten in MFM; Software und Lade-ROM sind dieselben.  K5126 (U8272 mit DMA, wie im "
+         "BC25) braucht das Lade-ROM und das CP/M des BC25.",
+         (("k5122", "K5122"), ("k5120", "K5120 (250 kbit/s)"), ("k5126", "K5126 (U8272, BC25)")), ()),
         ("laderom", "Lade-ROM:",
          "Lade-ROM der K2526.  V0.6 liest die BCU-Disketten „SYL auf Spur 1“; UL4 (Wilfling) bootet nach der Diskette von der GIDE-Platte (Basis D0H, Karte unter Erweiterungskarten stecken).",
-         (("v09_2", "V0.9_2"), ("v09_1", "V0.9_1"), ("v06", "V0.6"), ("ul4", "UL4 (GIDE-Boot)")), ()),
+         (("v09_2", "V0.9_2"), ("v09_1", "V0.9_1"), ("v06", "V0.6"), ("ul4", "UL4 (GIDE-Boot)"),
+          ("bc25_lr3", "BC25 5,25\" (K5126)"), ("bc25_lr1", "BC25 8\" (K5126)")), ()),
         ("erweiterungsmodul", "Erweiterungsmodul:",
          "EM064/EM256 mit dem U8001 (A5120.16): nur am A5120 und nur mit der K3526 (64 KB) als RAM.  "
          "EM1024 (1 MB) ist eine Neuentwicklung ohne historisches Vorbild.",

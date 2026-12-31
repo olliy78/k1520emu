@@ -58,6 +58,11 @@ static K2526::A5120Config zreKonfig(const A5120Machine::Config& cfg) {
 // Default-Konstruktor delegiert an die Config-Variante (Default = 4× K5601).
 A5120Machine::A5120Machine() : A5120Machine(Config{}) {}
 
+namespace {
+constexpr uint32_t kTaktNenn = 2457600;        ///< Maschinentakt (K5126: FDC- und Indexzeiten)
+constexpr uint8_t  kKennungK5126 = 0x26;       ///< Kennbyte des K5126-Blocks im Zustand
+}  // namespace
+
 A5120Machine::A5120Machine(const Config& cfg)
     : zre_(bus_, zreKonfig(cfg))
     , ops_()
@@ -159,6 +164,12 @@ A5120Machine::A5120Machine(const Config& cfg)
         em_ = std::make_unique<EM>(bus_, ec);
     }
 
+    // K5126 (Entwurf 55 K10): eigene Karte auf den Laufwerken der K5122.
+    if (cfg.afs == Config::Afs::K5126)
+        k5126_ = std::make_unique<k1520::K5126>(
+            bus_, std::array<FloppyDriveV2*, 4>{&afs_.drive(0), &afs_.drive(1), &afs_.drive(2), &afs_.drive(3)},
+            kTaktNenn);
+
     // ZVE1 (Haupt-CPU) lebt jetzt auf der K2526-Karte.
     // Verdrahtung mit dem Bus erfolgt im K2526-Konstruktor.
     wireBackplane();
@@ -212,8 +223,11 @@ void A5120Machine::wireBackplane() {
     // Slot 3: ASS (K8025) — I/O ports 50H-5FH
     bus_.registerIO(&ass_, 0x50, 16);
 
-    // Slot 2: AFS (K5122) — I/O ports 10H-18H (9 ports)
-    bus_.registerIO(&afs_, 0x10, 9);
+    // Slot 2: AFS — K5122/K5120 auf 10H-18H (9 Tore), die K5126 auf 10H-17H und 60H-6FH.
+    if (k5126_) k5126_->attachToBus();
+    else        bus_.registerIO(&afs_, 0x10, 9);
+    InterruptSlave* afs_int = k5126_ ? static_cast<InterruptSlave*>(&k5126_->pio())
+                                     : static_cast<InterruptSlave*>(&afs_);
 
     // Interrupt chain (physical slot order: AFS→ASS→ZRE→ABS, OPS has no IRQ)
     // ZRE BS-PIO is on the second chain via Koppelbus (lowest priority)
@@ -223,9 +237,9 @@ void A5120Machine::wireBackplane() {
         // ASS · ZRE16 · EM064/256 · ZRE — also zwischen ASS und ZRE.  Die Kette selbst
         // wird laut Handbuch nach Montagevorschrift gewickelt (liegt nicht vor).
         em_->attachToBus();
-        bus_.setInterruptChain({&afs_, &ass_, em_.get(), &zre_});
+        bus_.setInterruptChain({afs_int, &ass_, em_.get(), &zre_});
     } else {
-        bus_.setInterruptChain({&afs_, &ass_, &zre_});
+        bus_.setInterruptChain({afs_int, &ass_, &zre_});
     }
 
     // MEMDI1/2 der Rueckverdrahtung (BS-PIO A7).  KoppelbusSignal fuehrt den
@@ -369,6 +383,7 @@ void A5120Machine::resetHardware() {
     zre_.powerOn();     // K2526: Lade-ROM mappen, BS-PIO/CTC/Q240 zuruecksetzen
     zre_.cpuReset();
     afs_.reset();       // K5122: Transfer abbrechen, /BUSRQ frei, PIOs zurueck
+    if (k5126_) k5126_->reset();   // K5126: PIO, DMA und FDC; die Koepfe bleiben stehen
     ass_.reset();       // K8025: Baud-CTC + beide SIOs
     hub_.gastZurueckgesetzt();   // XOFF-/RTS-Halt des alten Gastes gilt nicht weiter
     serial_naechst_ = 0;
@@ -494,8 +509,12 @@ std::vector<A5120Machine::IntSource> A5120Machine::interruptSources() const {
             out.push_back(std::move(s));
         }
     };
-    addPio(afs_.ctrlPio(), "K5122 ctrl-PIO");
-    addPio(afs_.dataPio(), "K5122 data-PIO");
+    if (k5126_) {
+        addPio(k5126_->pio(), "K5126 PIO");
+    } else {
+        addPio(afs_.ctrlPio(), "K5122 ctrl-PIO");
+        addPio(afs_.dataPio(), "K5122 data-PIO");
+    }
     addSio(ass_.sioA33(),  "K8025 SIO-A33 (DFUE)");
     addSio(ass_.sioA32(),  "K8025 SIO-A32 (Tastatur)");
     addCtc(ass_.ctcA34(),  "K8025 CTC-A34");
@@ -571,6 +590,12 @@ void A5120Machine::captureState(MachineSnapshot& s, bool raf_inhalt) const {
         s.device_state.push_back(beide ? 2 : 1);
         k7023_->serialize(s.device_state);
         if (beide) s.device_state.push_back(schalter_.load(std::memory_order_relaxed));
+    }
+    // K5126 (nur mit der Karte): Kennbyte 26H + FDC, DMA, PIO am Ende des Geraeteteils.  Die
+    // Kopfpositionen stehen schon im K5122-Block (dieselben Laufwerke).
+    if (k5126_) {
+        s.device_state.push_back(kKennungK5126);
+        k5126_->serialize(s.device_state);
     }
     // v8: RAF — eigenes Feld, s. MachineSnapshot::raf_state.
     s.raf_state.assign(1, raf_ ? 1 : 0);
@@ -690,6 +715,12 @@ bool A5120Machine::restoreState(const MachineSnapshot& s) {
                     setBildschirmSchalter(st == kSchalterK7023 ? Config::Bildschirm::K7023
                                                                : Config::Bildschirm::K7024);
             }
+        }
+        // K5126: passt der Stand nicht dazu (ohne Block), beginnt die Karte im Grundzustand.
+        if (k5126_) {
+            bool geladen = false;
+            if (p < end && *p == kKennungK5126) { ++p; geladen = k5126_->deserialize(p, end); }
+            if (!geladen) k5126_->reset();
         }
     }
     return true;
@@ -1063,8 +1094,15 @@ int A5120Machine::run(int max_cycles) {
         // (U880 2,45 MHz, U8001 4 MHz; EM::advance rechnet um).  Ohne EM: nichts.
         if (em_) em_->advance(used);
 
-        // Advance floppy index pulse simulation
-        afs_.update(used);
+        // Floppy: K5126 (FDC, DMA-Byteweg, Index) bzw. die K5122 (Index, Byte-Takt).
+        if (k5126_) {
+            const int gestohlen = k5126_->takt(used);   // DMA nimmt der CPU den Bus weg
+            used += gestohlen;
+            remaining -= gestohlen;
+            total_cycles_ += gestohlen;
+        } else {
+            afs_.update(used);
+        }
 
         if (boot_trace_count_ < 80) {
             LOG_DEBUG("BOOT", "step=%d PC=%04X used=%d", boot_trace_count_, pc_before, used);
@@ -1150,9 +1188,14 @@ std::string A5120Machine::formatDescription(const std::string& f) const {
 bool A5120Machine::unmountDisk(int d)                { return lw_.unmountDisk(d); }
 bool A5120Machine::isDiskActive(int d) const         { return lw_.isDiskActive(d); }
 bool A5120Machine::isDiskWriteProtected(int d) const { return lw_.isDiskWriteProtected(d); }
-bool A5120Machine::isDiskLedOn(int d) const          { return lw_.isDiskLedOn(d); }
-bool A5120Machine::isMotorOn(int d) const            { return lw_.isMotorOn(d); }
-bool A5120Machine::isHeadLoaded() const              { return lw_.isHeadLoaded(); }
+bool A5120Machine::isDiskLedOn(int d) const          { return k5126_ ? k5126_->ledAn(d) || k5126_->motorAn(d) : lw_.isDiskLedOn(d); }
+bool A5120Machine::isMotorOn(int d) const            { return k5126_ ? k5126_->motorAn(d) : lw_.isMotorOn(d); }
+bool A5120Machine::isHeadLoaded() const {
+    if (!k5126_) return lw_.isHeadLoaded();
+    for (int d = 0; d < 4; ++d)
+        if (k5126_->ledAn(d)) return true;
+    return false;
+}
 void A5120Machine::setDiskWriteProtect(int d, bool wp) { lw_.setDiskWriteProtect(d, wp); }
 
 void A5120Machine::keyPress(uint32_t kc, bool shift, bool ctrl) {

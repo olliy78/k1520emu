@@ -48,8 +48,8 @@
  *                    ausgabe/--until screen lesen dann die K7023 (64×16)
  *     --laufwerke P0,P1,..  Laufwerksprofile ab A: ersetzen (z. B. K5601,K5601 fuer ein
  *                    umgeruestetes altes Geraet); gilt auch ohne --ausfuehrung
- *     --afs k5122|k5120  Floppy-Controller (Vorgabe k5122; k5120 = 250 kbit/s, kein 8"-MFM)
- *     --laderom v06|v09_1|v09_2  gestecktes Lade-ROM der K2526 (Vorgabe v09_2 = zre.rom;
+ *     --afs k5122|k5120|k5126  Floppy-Controller (Vorgabe k5122; k5120 = 250 kbit/s, kein 8"-MFM)
+ *     --laderom v06|v09_1|v09_2|bc25_lr3|bc25_lr1  gestecktes Lade-ROM der K2526 (Vorgabe v09_2 = zre.rom;
  *                    v06 startet BCU 880 „SYL auf Spur 1“, doc/a5120_alt/laderom.md, AP A7)
  *     --tastatur k7636|k7637  Tastatur abweichend von der Ausfuehrung (BCU 880 V1.2:
  *                    neu + k7636 = K7024 80×24 + K7636 am U-Bus)
@@ -342,12 +342,12 @@ int main(int argc, char** argv) {
     const char* em_schatten_zeit = nullptr;   // --em-schatten=lang|...: mit Laufzeiten
     const char* ausf_opt    = nullptr;        // --ausfuehrung neu|alt|kmbg (AP A6)
     const char* lw_opt      = nullptr;        // --laufwerke P0,P1,…  (AP A6)
-    const char* laderom_opt = nullptr;        // --laderom v06|v09_1|v09_2 (AP A7)
+    const char* laderom_opt = nullptr;        // --laderom v06|v09_1|v09_2|bc25_lr3|bc25_lr1 (AP A7)
     const char* format_opt  = nullptr;        // --format NAME: Katalogformat fuer .img (AP A7)
     const char* tastatur_opt = nullptr;       // --tastatur k7636|k7637 (AP A7)
     int         bedien_opt = 0;               // --sicherheitsstecker 0..6: Sicherheitsstecker der K7637 (AP S3b)
     const char* ram_opt = nullptr;            // --ram k3526|k3525_1|k3525_2|k3525_4 (Entwurf 33 N4)
-    const char* afs_opt = nullptr;            // --afs k5122|k5120 (Entwurf 55 K6)
+    const char* afs_opt = nullptr;            // --afs k5122|k5120|k5126 (Entwurf 55 K6)
     const char* bildschirm_opt = nullptr;     // --bildschirm k7024|k7023|beide|dsy5
     const char* schalter_opt = nullptr;       // --schalter k7024|k7023: Anfangsstellung bei beide
     const char* k3521_opt = nullptr;          // --k3521 ADR|aus: akkugepuffertes RAM (N10b)

@@ -17,7 +17,7 @@
  *   tastatur    = k7637 | k7636
  *   laderom     = v09_2 | v09_1 | v06 | ul4
  *   kassette    = 0 | 1
- *   afs         = k5122 | k5120      Floppy-Controller
+ *   afs         = k5122 | k5120 | k5126   Floppy-Controller
  *   em          = none | em064 | em256
  *   k3521       = aus | <Hex-Adresse im 4-KB-Raster, 0 .. f000>[+<Hex>...]   akkugepuffertes RAM K3521.30
  *                 (bis zu 4 Karten mit '+' verbunden, z. B. k3521=8000+9000 — das Komma trennt schon die Paare; N10h; Basen duerfen sich nicht ueberdecken)
@@ -105,11 +105,14 @@ inline bool wert(A5120Machine::Config& cfg, const std::string& schluessel_in,
         else if (v == "v09_1") cfg.laderom = K2526::Laderom::V09_1;
         else if (v == "v06")   cfg.laderom = K2526::Laderom::V06;
         else if (v == "ul4")   cfg.laderom = K2526::Laderom::UL4;
-        else { err = "laderom: unbekannt '" + v + "' (v09_2|v09_1|v06|ul4)"; return false; }
+        else if (v == "bc25_lr3") cfg.laderom = K2526::Laderom::BC25_LR3;
+        else if (v == "bc25_lr1") cfg.laderom = K2526::Laderom::BC25_LR1;
+        else { err = "laderom: unbekannt '" + v + "' (v09_2|v09_1|v06|ul4|bc25_lr3|bc25_lr1)"; return false; }
     } else if (k == "afs") {
         if      (v == "k5122") cfg.afs = C::Afs::K5122;
         else if (v == "k5120") cfg.afs = C::Afs::K5120;
-        else { err = "afs: unbekannt '" + v + "' (k5122|k5120)"; return false; }
+        else if (v == "k5126") cfg.afs = C::Afs::K5126;
+        else { err = "afs: unbekannt '" + v + "' (k5122|k5120|k5126)"; return false; }
     } else if (k == "kassette") {
         if      (v == "1" || v == "ja")   cfg.kassette = true;
         else if (v == "0" || v == "nein") cfg.kassette = false;

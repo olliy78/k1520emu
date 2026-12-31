@@ -59,6 +59,11 @@ k1520disktool put k5120.hfe /tmp/x/@OS.COM PIP.COM FORMAT.COM     # PIP/FORMAT: 
 Der K5120-Bau weicht vom K5122-Treiber nur im Steuerbyte der MFM-5"- und FM-8"-Tabellen ab (`biosdskt.mac`: Tor B Bit 2 = 0
 statt 1, also kein /HF).
 
+## Startdisketten des BC25 (K5126)
+
+`bc25_cpm_k5126_eigenbau.cqm` (5,25", Lade-ROM 3) und `bc25_cpm8_k5126_eigenbau.imd` (8", Lade-ROM 1) sind **Eigenbauten** aus
+`tools/bc25/` (Herkunft je Datei dort); neu bauen: `python3 tools/bc25/build.py --tool build/k1520disktool`, Waechter `cli_bc25`.
+
 ## Bedienung und erwartete Meldungen
 
 „Ohne Karte“ ist im Emulator beobachtet (30.12.2026, `k1520dbg` des Hauptbaums), „mit Karte“ folgt aus dem Quelltext.

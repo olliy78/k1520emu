@@ -1171,7 +1171,7 @@ A5120_AUSFUEHRUNG_MASCHINE = {"a5120-alt": "alt", "a5120-kmbg": "kmbg"}
 # Lade-ROM und Tastatur des A5120 fuer k1520_create_a5120_konfig (doc/a5120_alt/bcu.md, Modell
 # „BCU 880“): "v06" liest Zylinder 1 (BCU-Disketten „SYL auf Spur 1“).  "vorgabe" = die Tastatur
 # der Ausfuehrung (neu: K7637, alt/kmbg: K7636).
-A5120_LADEROME = {"v09_2": 0, "v09_1": 1, "v06": 2, "ul4": 3}
+A5120_LADEROME = {"v09_2": 0, "v09_1": 1, "v06": 2, "ul4": 3, "bc25_lr3": 4, "bc25_lr1": 5}
 A5120_TASTATUREN = {"vorgabe": 0, "k7637": 1, "k7636": 2}
 # Einzeloptionen des A5120 fuer K1520Emulator(konfig={...}) (Entwurf 33 N4); die Werte sind die
 # des Konfigurationstexts von k1520_create_a5120_text.  Schluessel "ausfuehrung" ist die Huelle
@@ -1182,8 +1182,8 @@ A5120_KONFIG_WERTE = {
     "bildschirm": ("k7024", "k7023", "beide", "dsy5"),
     "schalter": ("k7024", "k7023"),
     "tastatur": ("k7637", "k7636"),
-    "laderom": ("v09_2", "v09_1", "v06", "ul4"),
-    "afs": ("k5122", "k5120"),
+    "laderom": ("v09_2", "v09_1", "v06", "ul4", "bc25_lr3", "bc25_lr1"),
+    "afs": ("k5122", "k5120", "k5126"),
     "kassette": ("0", "1"),
     "em": ("none", "em064", "em256", "em1024", "em1024+mapper", "em1024+mapper+4m"),
     # Einschaltzustand des EM zufaellig: Startzahl 0..4294967295, 0 = festes Muster (keine Werteliste).
@@ -1647,7 +1647,7 @@ class K1520Emulator:
             konfig: nur A5120 — Einzeloptionen als Wörterbuch (Entwurf 33), Schlüssel
                 ``ram`` (``k3526`` | ``k3525_1``/``_2``/``_4``), ``bildschirm`` (``k7024`` |
                 ``k7023`` | ``beide`` | ``dsy5``), ``schalter`` (Anfangsstellung bei ``beide``),
-                ``tastatur`` (``k7637``/``k7636``), ``laderom``, ``afs`` (``k5122``/``k5120``), ``kassette`` (bool), ``em``, ``k3521``/``k3521_memdi`` (akkugepuffertes RAM),
+                ``tastatur`` (``k7637``/``k7636``), ``laderom``, ``afs`` (``k5122``/``k5120``/``k5126``), ``kassette`` (bool), ``em``, ``k3521``/``k3521_memdi`` (akkugepuffertes RAM),
                 ``ausfuehrung`` (Hülle).  Nicht zusammen mit den Parametern ``ausfuehrung``,
                 ``tastatur``, ``laderom``, ``em``, ``tape`` — sonst ``ValueError``.
                 Fehler im Kern (z. B. ``em`` mit ``ram=k3525_*``) → ``RuntimeError``.
@@ -1957,9 +1957,9 @@ class K1520Emulator:
 
     @property
     def afs(self) -> str:
-        """A5120: Floppy-Controller laut Kern (``"k5122"``/``"k5120"``); sonst ``""``."""
+        """A5120: Floppy-Controller laut Kern (``"k5122"``/``"k5120"``/``"k5126"``); sonst ``""``."""
         n = _lib.k1520_a5120_afs(self._handle)
-        return ("k5122", "k5120")[n] if n in (0, 1) else ""
+        return ("k5122", "k5120", "k5126")[n] if n in (0, 1, 2) else ""
 
     @property
     def laderom(self) -> str:

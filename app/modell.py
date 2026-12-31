@@ -31,7 +31,7 @@ MODELS = [
 #: Bestueckung der Vorgaben, ein Eintrag je Schluessel der Optionen (Werte wie im
 #: Konfigurationstext des Kerns, `A5120_KONFIG_WERTE` in `app/core_binding/k1520.py`):
 #: ``ram``, ``bildschirm``, ``tastatur``, ``laderom``, ``erweiterungsmodul`` (``none``/
-#: ``em064``/``em256``), ``afs`` (``k5122``/``k5120``), ``kassette`` (``0``/``1``), ``aup`` (``0``/``1``: AUP 062-8531, N10e; bei allen drei
+#: ``em064``/``em256``), ``afs`` (``k5122``/``k5120``/``k5126``), ``kassette`` (``0``/``1``), ``aup`` (``0``/``1``: AUP 062-8531, N10e; bei allen drei
 #: Modellen aus — kein viertes Modell, sondern eine Option), ``k3521_anzahl`` (``0``..``4``: K3521.30,
 #: N10h; die Startadresse ist keine Vorgabe des Modells, sondern ``general.k3521_start``) und ``laufwerke`` (K5122-Steckplaetze).
 _K5601 = "K5601"

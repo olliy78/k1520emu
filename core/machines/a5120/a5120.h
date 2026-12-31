@@ -20,6 +20,7 @@
 #include "core/peripherals/k7636/k7636.h"
 #include "core/cards/k8025/k8025.h"
 #include "core/cards/k5122/k5122.h"
+#include "core/cards/k5126/k5126.h"
 #include "core/machines/laufwerke.h"
 #include "core/cards/em/em.h"
 #include "core/peripherals/k7637/k7637.h"
@@ -94,10 +95,10 @@ public:
          * scheitert eben (Regel 4).  Unbelegte Adressen lesen den offenen Bus (FFH).
          */
         /**
-         * @brief Floppy-Controller (Entwurf 55 §5.2): `K5122` (Vorgabe) oder `K5120` (Bauart
-         *        der K5122, @ref K5122::Bauart).  Die K5126 (eigene Karte) kommt spaeter dazu.
+         * @brief Floppy-Controller (Entwurf 55 §5.2): `K5122` (Vorgabe), `K5120` (Bauart der
+         *        K5122, @ref K5122::Bauart) oder `K5126` (eigene Karte mit U8272 und DMA 8257).
          */
-        enum class Afs { K5122 = 0, K5120 = 1 };
+        enum class Afs { K5122 = 0, K5120 = 1, K5126 = 2 };
         Afs afs = Afs::K5122;
 
         enum class Ram { K3526 = 0, K3525_1x = 1, K3525_2x = 2, K3525_4x = 3 };
@@ -436,8 +437,12 @@ public:
     K2526::Laderom laderom() const { return zre_.laderom(); }
     /// Floppy-Controller (Config::afs).
     Config::Afs afs() const {
+        if (k5126_) return Config::Afs::K5126;
         return afs_.bauart() == K5122::Bauart::K5120 ? Config::Afs::K5120 : Config::Afs::K5122;
     }
+    /// Floppy-Controller K5126 (nur mit Config::afs = K5126, sonst nullptr).
+    k1520::K5126*       k5126()       { return k5126_.get(); }
+    const k1520::K5126* k5126() const { return k5126_.get(); }
     /// Bildschirmkarte K7023.01 / Tastatur K7636 / RAM-Karte K3525 Nr. @p i — nur, wenn
     /// die Option sie steckt (sonst nullptr).
     /// Die K7024 (Objekt besteht immer; am Bus nur mit `K7024` oder `Beide`).
@@ -725,6 +730,8 @@ private:
     K7024         screen_;    // slot 5: video
     K8025         ass_;       // slot 3: serial
     K5122         afs_;       // slot 2: floppy (formatagnostischer Streaming-Controller)
+    /// K5126 statt der K5122 am Bus; die Laufwerke sind weiter die der (dann ungesteckten) K5122.
+    std::unique_ptr<k1520::K5126> k5126_;
     std::unique_ptr<EM> em_;  // A5120.16: Erweiterungsmodul (nur mit Config::em)
 
     K7637         kbd_;

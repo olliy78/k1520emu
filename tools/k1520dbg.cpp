@@ -40,7 +40,7 @@
  * `--aup [--aup-alpha led|ohne|mit]` (A5120, N10c): AUP 062-8531 Tastaturteil auf 40H-43H; Befehl `aup`
  *   (Zustand), `aup taste T POS` (druecken + loesen, T 0 = K7633, 1 = Kundentastatur, POS hex),
  *   `aup schluessel 1|2 an|aus`.
- * `--afs k5122|k5120` (A5120): Floppy-Controller.
+ * `--afs k5122|k5120|k5126` (A5120): Floppy-Controller.
  * `--laderom v06|v09_1|v09_2` (A5120, AP A7): gestecktes Lade-ROM (Vorgabe v09_2 = zre.rom;
  * v06 startet BCU 880 „SYL auf Spur 1“, doc/a5120_alt/laderom.md).
  * `--tastatur k7636|k7637` (A5120, AP A7): Tastatur abweichend von der Ausfuehrung.
@@ -240,7 +240,7 @@ int main(int argc, char** argv){
     const char* tastatur_opt = nullptr; // --tastatur k7636|k7637: Tastatur (A5120, AP A7)
     int bedien_opt = 0;                 // --sicherheitsstecker 0..6: Sicherheitsstecker der K7637 (AP S3b)
     const char* ram_opt = nullptr;        // --ram k3526|k3525_1|k3525_2|k3525_4 (Entwurf 33 N4)
-    const char* afs_opt = nullptr;        // --afs k5122|k5120: Floppy-Controller
+    const char* afs_opt = nullptr;        // --afs k5122|k5120|k5126: Floppy-Controller
     const char* bildschirm_opt = nullptr; // --bildschirm k7024|k7023|beide|dsy5
     const char* schalter_opt = nullptr;   // --schalter k7024|k7023: Anfangsstellung bei beide
     const char* k3521_opt = nullptr;      // --k3521 ADR|aus: akkugepuffertes RAM (N10b)
@@ -4513,6 +4513,18 @@ int main(int argc, char** argv){
             else if ((w=="sio"||w=="sio2") && K89){ K8915Machine& k8=*m.k8915();
                 if (w=="sio") showSio("SIO1 (ATS; B = Drucker V.24)",k8.ats().sio1().debugState());
                 else          showSio("SIO2 (ATS; B = Tastatur K7672)",k8.ats().sio2().debugState()); }
+            else if ((w=="fdc"||w=="dma"||w=="k5126"||w=="k5122") && m.a5120() && m.a5120()->k5126()){
+                const k1520::K5126& c=*m.a5120()->k5126();
+                const Upd765& f=c.fdc(); const I8257& d=c.dma();
+                fprintf(stderr,"  K5126: Laufwerk %d (PIO B6/B7)  %s  %u kbit/s  INT=%d DRQ=%d  MSR=%02X  Motor:",
+                        c.gewaehlt(), c.mini()?"Mini (4 MHz)":"8 MHz", f.datenrate(), Y(f.irq())[0]-'0',
+                        Y(f.drq())[0]-'0', f.readMsr());
+                for (int i=0;i<4;++i) fprintf(stderr," %d=%s",i,c.motorAn(i)?"an":"aus");
+                fprintf(stderr,"\n  U8272: PCN = %u %u %u %u\n",f.pcn(0),f.pcn(1),f.pcn(2),f.pcn(3));
+                fprintf(stderr,"  8257: Betriebsart=%02X Status=%02X Flipflop=%s  DMA-Bytes=%llu\n",
+                        d.betriebsart(), d.status(), d.flipflopOben()?"MSB":"LSB", (unsigned long long)c.dmaBytes());
+                for (int i=0;i<4;++i)
+                    fprintf(stderr,"    Kanal %d  Adresse=%04X  Zaehler=%04X  DRQ=%s\n",i,d.adresse(i),d.zaehler(i),Y(d.drq(i))); }
             else if (w=="ctc"){ showCtc("K2526",m.a5120()->ctcState()); }
             else if (w=="pio"){
                 // §4: alle drei PIOs erreichbar — die K5122-PIOs (Steuer/Daten) waren
@@ -4526,9 +4538,12 @@ int main(int argc, char** argv){
                             i?'B':'A',pt.mode,pt.out,pt.in,pt.dir,pt.vector,Y(pt.ie),Y(pt.pending),Y(pt.ius),Y(pt.iei)); } };
                 bool all = (which=="all");
                 bool any = false;
-                if (all || which=="k5122ctrl" || which=="ctrl"){
+                const bool k5126 = m.a5120() && m.a5120()->k5126();
+                if (k5126 && (all || which=="k5126")){
+                    showPio("K5126-PIO (Ports 10-13)", m.a5120()->k5126()->pio().debugState()); any=true; }
+                if (!k5126 && (all || which=="k5122ctrl" || which=="ctrl")){
                     showPio(KC?"FD Steuer-PIO (Ports 04-07)":"K5122 ctrl-PIO (Ports 10-13)", m.k5122CtrlPioState()); any=true; }
-                if (all || which=="k5122data" || which=="data"){
+                if (!k5126 && (all || which=="k5122data" || which=="data")){
                     showPio(KC?"FD Daten-PIO (Ports 00-03)":"K5122 data-PIO (Ports 14-17)", m.k5122DataPioState()); any=true; }
                 if (KP && (all || which=="zre")){
                     showPio("ZRE K2521-PIO (Ports 84H-87H)", m.prg()->zre().pio().debugState()); any=true; }
@@ -4537,7 +4552,7 @@ int main(int argc, char** argv){
                 else if (all || which=="bs"){
                     if (!K8) showPio("BS-PIO (K2526, Ports 08-0B)", m.a5120()->bsPioState());
                     any=true; }
-                if (!any) fprintf(stderr,"  dev pio [all|bs|zre|k5122ctrl|k5122data]\n"); }
+                if (!any) fprintf(stderr,"  dev pio [all|bs|zre|k5122ctrl|k5122data|k5126]\n"); }
             else if (w=="sio" || w=="sio2"){
                 auto s = (w=="sio2")? m.a5120()->dfueSioState() : m.a5120()->kbdSioState();
                 char titel[48]; snprintf(titel,sizeof titel,"SIO %s (K8025 %s)",
@@ -4624,7 +4639,7 @@ int main(int argc, char** argv){
                         k.drive, k.mounted?"mounted":"EMPTY", k.cylinder, k.head,
                         k.transferring?"READING":"idle", k.writeMode?"+WRITE":"",
                         k.headPos, k.trackLen, k.sectorSize, k.busrq?"yes":"no");
-                fprintf(stderr,"  (dev ctc | dev pio [all|bs|k5122ctrl|k5122data] | dev sio | dev sio2 | dev em | dev emmap)\n"); } }
+                fprintf(stderr,"  (dev ctc | dev pio [all|bs|k5122ctrl|k5122data|k5126] | dev fdc (K5126) | dev sio | dev sio2 | dev em | dev emmap)\n"); } }
         else if (cmd=="ivt"){    // §6: IM-2-Vektortabelle auf einen Blick
             // Fuer jede Interruptquelle der Daisy-Chain: programmierter Vektor →
             // Tabellenadresse (I<<8 | vec&0xFE) → dort eingetragene ISR-Adresse.

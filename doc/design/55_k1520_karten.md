@@ -43,7 +43,8 @@ Programmierung, Lücken und Herkunft zusammenfasst.  Die Links gelten, solange `
 **Nicht gefunden:** Handbuch oder Schaltplan zu MKD256, DSY5 und XT-Adapter, Schaltplan der NANOS-Karte.
 
 **Lizenz:** Alle Unterlagen gehören ihren Autoren.  Handbücher und Fremdquellen kommen nicht ins Repository.  Ob ROM-Inhalte und
-Gastprogramme (`ZG6480.BIN`, Lade-ROM des BC25, `HDFORMAT.COM`) eingecheckt werden dürfen, entscheidet der Anwender (§9 F4).
+Gastprogramme (`ZG6480.BIN`, Lade-ROM des BC25, `HDFORMAT.COM`) eingecheckt werden dürfen, entscheidet der Anwender (§9 F4).  Entschieden am 2026-12-31: Lade-ROM des BC25 und die BC25-Disketten sind zur Weitergabe im Paket
+freigegeben.  Die Archivabbilder selbst (TD0) kommen trotzdem nicht ins Repository (Restdaten möglich); gebaut wird nach (§7b K10).
 
 ## 3. Befunde je Karte
 
@@ -266,7 +267,7 @@ Regeln wie in Entwurf 50 §8 (Bau und Test nur über `tools/dev.sh`, Code ohne U
 | **K7** | Farb-BWS: Karte und Farbweg (§5.3) | K1 | §6; einfarbige Karten bitgleich |
 | **K8** | entfällt (PIO-Drucker, §3.6) | – | – |
 | **K9** ✔ | XT-Adapter | K0 | §6 |
-| **K10** | K5126: 8257, Karte, Lade-ROM, 5,25″-Weg; danach 8″-Profil doppelseitig | K0 | §6 |
+| **K10** ✔ | K5126: 8257, Karte, Lade-ROM, 5,25″-Weg; danach 8″-Profil doppelseitig | K0 | §6 |
 | **K11** | Abschluss: Merkposten `k1520_karten.md`, Handbuch, `CLAUDE.md`-Absatz, `tools/test_auswahl.py`, Paket | alle | `tools/dev.sh test-merge` |
 
 Reihenfolge: K0 → K1 → K2 → K3 → K4 → K5 → K6 → K7 → K9 → K10 → K11.  K5, K6 und K9 hängen nicht an K1 und können in
@@ -583,6 +584,40 @@ die Netzkarte faellt dann mit Meldung weg.
   Controller selbst an) und nutzt H: danach unter `OSHDXT`.  Fuer die Auslieferungsdiskette in K11 beachten.
 - Waechter: `XtAdapter*`, `XtMaschine.*`, `XtCpa.*`, `py_xt_api`, `py_xt_gui`.
 
+### K10: K5126 (2026-12-31)
+
+- Baustein `core/primitives/i8257.*` (Intel 8257, laut Betriebsdokumentation; alle vier Kanaele, Autoload, rotierende
+  Prioritaet, TC/MARK), Karte `core/cards/k5126/` (PIO 10H-13H, U8272 14H/15H gespiegelt, 8257 60H-6FH), `Config::Afs::K5126`,
+  `--afs k5126`, Lade-ROMs `bc25_lr3`/`bc25_lr1` (`doc/EPROMS/K5126/`), Oberflaeche mit Hinweis (keine Sperre), `dev fdc|dma|pio`.
+- DMA ohne Bus-/BUSRQ (er startete die ZVE2): die Karte uebertraegt je Byte und zieht der ZVE1 4 Takte ab [Schluss].
+- **Zwischenstand:** Karte steht im Geraeteblock (Kennung 26H); Staende ohne sie laden weiter, Versionsnummer unveraendert.
+  Die parallele Tastatur K7636 steht wie bisher nicht darin.
+- **K2526 berichtigt:** BS-PIO B2 als EINGANG laesst /SPS-ESR high.  Das Lade-ROM 3 programmiert nur B0 als Ausgang und
+  schreibt 10H; ohne die Berichtigung loeste der erste `IN` des BIOS einen Q240-NMI aus.
+  Massgebend ist der Pin (`Z80PIO::pinsB`), die Richtungsmaske gilt nur in Modus 3 (Waechter `K2526Protection.B2*`).
+- Laufwerk `MF6400-DS` (8", 81 Zylinder, 2 Seiten), Format `ds81_1t26x128fm-1t26x256-16x512`; MF3200/MF6400 unveraendert.
+- **Startdisketten sind Eigenbauten** (`tools/bc25/`, Fixtures `tests/fixtures/karten/bc25_*`, Waechter `cli_bc25`); keine
+  Archivabbilder im Repository.
+- **Gast:** 5,25" `robotron Loader 3.14` / `57K CP/M 2.2 with BIOS 3.14`, `DIR`, `PIP` hin und zurueck bytegleich, `FORM` alle
+  160 Spuren ohne defekte Spur.  8" `robotron Loader 1.14` / `... BIOS 1.14`, `DIR`, `PIP` bytegleich; 8"-`FORM` nicht geprueft.
+- **Offen [?]: Tastatur.**  Das BC25-BIOS reicht den Code der parallelen Tastatur unveraendert durch.  Die K7636 liefert fuer
+  ET1 FFH; Zeilenende geht nur mit der Taste LF.  `FORM` verlangt am Sektorversatz 0DH, den die K7636 nicht hat - am
+  Bildschirm ist `FORM` damit nicht bedienbar (im Test ist in der Testkopie ein Vergleichsbyte 0DH -> 0AH).  Welche
+  Tastatur das BC25 hatte, ist nicht belegt (robotrontechnik nennt K7637, dafuer liegt kein BIOS-Quelltext vor).
+
+Die sechs Archivdisketten (alle 8"; Start mit `LR114` an Scratch-Kopien, Dateinamen ueber das Verzeichnis ab Zylinder 1):
+
+| Diskette | Aufbau | Start mit LR114 | Lesefehler | Brauchbare Programme | Private Daten |
+|---|---|---|---|---|---|
+| `DISK_999` | 81 Zyl., 2 Seiten, 16x512 | `A>`, BIOS 1.14 | c75h1 Sektor 4 | 114 Dateien: BIOS-/Lade-ROM-Quellen, `FORM`, `PIP`, `STAT`, `DDT`, `M80`/`L80`, `MBASIC`, WordStar | ja: mindestens eine (Firmen-)Anschrift in einem Textdokument |
+| `DISK_1016` | 81 Zyl., 2 Seiten, c0h1 16x128 | `Error S` (kein passendes BIOS) | keine; c22h0, c64h1 mit doppelten Sektoren | 69 Dateien: BIOS-Quellen, `BASCOM`, `M80`, WordStar, `FORM` | ja, wie oben |
+| `DISK_1021` | wie 999 | `Error R` | c0h0 Sektor 25 (Systemspur) | 47 Dateien: BIOS-Quellen und -Listings, `FORM`, `MBASIC`, `DDT` | nicht gefunden |
+| `DISK_1035` | 81 Zyl., 1 Seite | `Error S` | c7h0 S. 5, c34h0 S. 13-16 | 45 Dateien: BIOS-1.13-Quellen, `FORM`, `GENSYS`, `DDT` | nicht gefunden |
+| `DISK_897` | 78 Zyl., 1 Seite | `Error S` | keine (c77 unformatiert) | Verzeichnis mit diesem Aufbau nicht lesbar [?] (`GENSYS`, CCP in der Systemspur) | nicht geprueft |
+| `DISK_905` | 81 Zyl., 1 Seite, 26x128 FM | `Error R` (eigener Lader, anderes System) | keine | 31 Dateien: CP/M-2.2-Dienstprogramme (`ASM`, `ED`, `SYSGEN`, `MOVCPM`), `MBASIC`, BIOS-Quellen | nicht gefunden |
+
+"Nicht gefunden" heisst: Suche nach Anrede, Strasse, Telefon und Postleitzahl-Mustern, keine Sichtung jeder Datei.
+
 ## 8. Risiken
 
 - **Tempo:** Die Zyklusart sitzt im heißesten Weg.  Fällt die Messung schlecht aus, bekommt die MKD256 eine Sonderlösung nur für den
@@ -600,5 +635,5 @@ die Netzkarte faellt dann mit Meldung weg.
 | F1 | OSS nur im CP/A-Umfang? | ja, voller Umfang erst mit SIOS 2.x |
 | F2 | K5126 mit dem BC25-CP/M als Prüfstein bauen? | ja, als letzte Karte, zuerst 5,25″ |
 | F3 | `BIOSHD*.MAC` in die WB übernehmen und die Sperre von `hdsk` aufheben? | ja, dort in eigenem Zweig |
-| F4 | `ZG6480.BIN`, BC25-Lade-ROM, `HDFORMAT.COM` ins Repository und ins Paket? | für die Tests ja; Weitergabe entscheidet der Anwender |
+| F4 | `ZG6480.BIN`, BC25-Lade-ROM, `HDFORMAT.COM` ins Repository und ins Paket? | für die Tests ja; Weitergabe: `HDFORMAT` und BC25 (Lade-ROM, Disketten) am 2026-12-31 freigegeben |
 | F5 | Schaltpläne, Fotos oder Karten zu MKD256, DSY5, NANOS, XT-Adapter vorhanden? | würden die Schlüsse in §3 ersetzen |

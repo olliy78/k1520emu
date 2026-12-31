@@ -241,6 +241,7 @@ Endungen an und nennen bei einem ungeeigneten Medium den Grund im Dialog.
 | K5600.20 | 5,25″ einseitig, 80 Spuren, 400K |
 | MF3200 | 8″ einseitig, 77 Spuren, nur FM, 300K |
 | MF6400 | 8″ einseitig, 77 Spuren, FM und MFM, 600K |
+| MF6400-DS | 8″ zweiseitig, 81 Spuren, FM und MFM, für den Controller K5126 (BC25) |
 | kein Laufwerk | der Steckplatz bleibt leer |
 
 Der A5120 kam mit drei K5601 (A:, B:, C:); der vierte Platz war frei. Eine
@@ -673,7 +674,7 @@ Der Fenstertitel folgt dem Modell („A5120 Emulator“, „A5130 Emulator“,
 
 Die Optionen stehen unter *Einstellungen ▸ Allgemein*: *RAM*, *Bildschirmkarte*,
 *Tastatur*, *Floppy-Controller* (K5122 oder die ältere K5120 mit fester Datenrate 250 kbit/s,
-also ohne 8″-Disketten in MFM), *Lade-ROM* und *Erweiterungsmodul*, dazu *Kassette* (Abschnitt
+also ohne 8″-Disketten in MFM, oder die K5126 des BC25, siehe *Floppy-Controller K5126*), *Lade-ROM* und *Erweiterungsmodul*, dazu *Kassette* (Abschnitt
 *Kassette*) und die Laufwerke (*Einstellungen ▸ Laufwerke*). **Jede Änderung baut
 die Maschine neu auf** — wie ein Kaltstart: es sind Steckkarten und Brücken, keine
 Betriebsarten, die sich im Lauf umlegen ließen. (Einzige Ausnahme: der
@@ -805,8 +806,26 @@ Einschalten die Diskette lädt:
   in diesem ROM entfernt. Passend dazu gibt es das GIDE-CP/A mit dem Treiber im
   BIOS: Diskette und Platte unter `a5120_cpa_gide` (Beispieldisketten).
 
+* **BC25 5,25″ (K5126)** und **BC25 8″ (K5126)** — die Lade-ROMs des BC25; nur mit
+  dem Floppy-Controller K5126.
+
 Das Lade-ROM des K8924 (V0.9a) ist ein handgepatchter Abzug und fehlt in der
 Auswahl.
+
+### Floppy-Controller K5126 (BC25)
+
+Die K5126 (U8272 mit DMA-Baustein 8257) steckte im BC25. Sie braucht **eines der
+beiden BC25-Lade-ROMs**; passt beides nicht zusammen, steht unter dem Feld ein
+Hinweis (gesperrt wird nichts). Für 5,25″ dienen die K5601-Laufwerke, für 8″ der
+Laufwerkstyp **MF6400-DS**. Die Ports 10H–17H und 60H–6FH sind dann belegt: eine
+andere Karte auf 60H–6FH wird abgewiesen.
+
+Das BC25-CP/M liest die parallele Tastatur (Einstellung **K7636**). Es übersetzt
+deren Taste **ET1** nicht: Zeilen schließt man mit der Taste **↵** (LF) der
+Bildschirmtastatur ab. Das Formatierprogramm `FORM` verlangt beim Sektorversatz
+genau den Wagenrücklauf, den die K7636 nicht erzeugen kann — `FORM` lässt sich
+deshalb am Bildschirm nicht zu Ende bedienen. Welche Tastatur das BC25 hatte, ist
+nicht belegt.
 
 ### Erweiterungsmodul (A5120.16)
 
