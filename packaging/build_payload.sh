@@ -48,11 +48,11 @@ GW=yes
 # Seit 2026-11-03: MicroDOS 1526 (tools/microdos/build.py, vier Bootdisketten; Auslieferung vom Anwender freigegeben).
 # Seit 2026-11-08: die sieben SIOS-1526-Disketten (disks/a5120_sios1526/, tools/sios_a5120/build.py;
 # vom Anwender zur Auslieferung freigegeben).
-# Seit Entwurf 55 K11: die beiden BC25-Disketten (Eigenbauten, tools/bc25/build.py).  Die CP/A-Startdiskette der
-# neuen K1520-Karten (a5120_cpa_k5601_karten.hfe) fehlt hier ABSICHTLICH: fuer ihre Treibersysteme liegt noch keine
-# Weitergabefreigabe des Anwenders vor.
+# Seit Entwurf 55 K11: die beiden BC25-Disketten (Eigenbauten, tools/bc25/build.py) und die CP/A-Startdiskette der
+# neuen K1520-Karten (a5120_cpa_k5601_karten.hfe, tools/cpa_karten/build.py; vom Anwender am 2026-12-31 freigegeben).
 # Alles aus disks/: --disks all.
 DISKS_DEFAULT="a5120_cpa_k5601_system.hfe
+a5120_cpa_k5601_karten.hfe
 a5120_bc25cpm_k5601_system.hfe
 a5120_bc25cpm_mf6400ds_system.hfe
 a5120_scpx17_k5601_system.hfe

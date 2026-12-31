@@ -1,7 +1,7 @@
 # CP/A-Testsysteme fuer die neuen K1520-Karten (Entwurf 55, AP K0)
 
 **Nutzungsrechte ungeklärt.** Die `OS*.COM` sind Testeingaben und liegen seit Entwurf 55 K11 zugleich auf der
-Kartendiskette, die bis zur Freigabe durch den Anwender nicht im Paket ist (`disks/a5120_cpa/a5120_cpa_k5601_karten.hfe`, `tools/cpa_karten/`); `SETCOLOR`/`FARBON` sind nur Testeingaben
+Kartendiskette, die seit der Freigabe durch den Anwender (2026-12-31) im Paket ist (`disks/a5120_cpa/a5120_cpa_k5601_karten.hfe`, `tools/cpa_karten/`); `SETCOLOR`/`FARBON` sind nur Testeingaben
 und nicht im Paket. Die Systeme enthalten CP/A (AdW/IIR), GIDE-CP/A (K. Wilfling,
 Farb-BWS-Treiber H. Poppe) und Treiber weiterer Autoren; `HDFORMAT`, `SETCOLOR`, `FARBON` sind fremde Programme.
 `HDFORMAT.COM` und `HDPARAM.DAT` hat der Anwender am 2026-12-31 zur Weitergabe im Paket freigegeben (sie liegen auf der

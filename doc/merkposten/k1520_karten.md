@@ -46,7 +46,7 @@ Kennzeichen: **[Schluss]** = aus Treibercode gefolgert, **[?]** = offen.
 | `disks/a5120_bc25/` (5,25″ und 8″) | `tools/bc25/` | `cli_bc25`, `K5126Cpm.*` |
 | `disks/k8915_scpx8915/…_83_hd_system.hfe` | `tools/scpx_k8915/` | `cli_scpx_k8915`, `K8915Hdc.*` |
 
-- Die Kartendiskette `a5120_cpa_k5601_karten.hfe` ist **nicht im Paket**, bis der Anwender die Weitergabe der
-  Treibersysteme (`OS*.COM`) freigibt (`packaging/build_payload.sh`, Wächter `py_packaging`).
+- Die Kartendiskette `a5120_cpa_k5601_karten.hfe` ist **im Paket** (Weitergabe der Treibersysteme `OS*.COM` vom Anwender
+  am 2026-12-31 freigegeben; `packaging/build_payload.sh`, Wächter `py_packaging`).
 - `SETCOLOR.COM`/`FARBON.COM` sind **nur Testeingaben**, nicht ausliefern (keine Freigabe).
 - Die BC25-Archivabbilder und `K8915HD.TD0` enthalten private Daten Dritter: **nie ins Repo**.
