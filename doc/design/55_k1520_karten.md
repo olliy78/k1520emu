@@ -1,6 +1,7 @@
 # 55 — Weitere K1520-Karten: Farb-BWS, NANOS, OSS, MKD256, DSY5, K5120, K5126, XT-Festplatte
 
-Stand: 2026-12-30, **in Umsetzung** (Zweig `karten`); Stand je Paket in §7.  Fragen an den Anwender in §9.
+Stand: 2026-12-31, **umgesetzt** (K0–K7, K9–K12, K8 entfällt; Zweig `karten`); Stand je Paket in §7.  Offen: Fragen in §9 und §7b K11.
+Merkposten: `doc/merkposten/k1520_karten.md`.
 
 Kennzeichen: ohne Zeichen = durch Unterlage oder Quelltext belegt; **[Schluss]** = aus Treibercode gefolgert; **[?]** = offen.
 „WB" = CPA_Workbench (`~/projects/CPA_Workbench`).
@@ -270,7 +271,7 @@ Regeln wie in Entwurf 50 §8 (Bau und Test nur über `tools/dev.sh`, Code ohne U
 | **K9** ✔ | XT-Adapter | K0 | §6 |
 | **K10** ✔ | K5126: 8257, Karte, Lade-ROM, 5,25″-Weg; danach 8″-Profil doppelseitig | K0 | §6 |
 | **K12** ✔ | K8915 mit Festplatte (HDC 045-8767), Entwurf `55a_k8915_festplatte.md`; vor K11 | K10 | dort §3 |
-| **K11** | Abschluss: Merkposten `k1520_karten.md`, Handbuch, `CLAUDE.md`-Absatz, `tools/test_auswahl.py`, Paket | alle | `tools/dev.sh test-merge` |
+| **K11** ✔ | Abschluss: Merkposten `k1520_karten.md`, Handbuch, `CLAUDE.md`-Absatz, `tools/test_auswahl.py`, Paket | alle | `tools/dev.sh test-merge` |
 
 Reihenfolge: K0 → K1 → K2 → K3 → K4 → K5 → K6 → K7 → K9 → K10 → K11.  K5, K6 und K9 hängen nicht an K1 und können in
 eigenen Arbeitsbäumen parallel laufen.
@@ -614,7 +615,7 @@ die Netzkarte faellt dann mit Meldung weg.
   schreibt 10H; ohne die Berichtigung loeste der erste `IN` des BIOS einen Q240-NMI aus.
   Massgebend ist der Pin (`Z80PIO::pinsB`), die Richtungsmaske gilt nur in Modus 3 (Waechter `K2526Protection.B2*`).
 - Laufwerk `MF6400-DS` (8", 81 Zylinder, 2 Seiten), Format `ds81_1t26x128fm-1t26x256-16x512`; MF3200/MF6400 unveraendert.
-- **Startdisketten sind Eigenbauten** (`tools/bc25/`, Fixtures `tests/fixtures/karten/bc25_*`, Waechter `cli_bc25`); keine
+- **Startdisketten sind Eigenbauten** (`tools/bc25/`, seit K11 unter `disks/a5120_bc25/`, Waechter `cli_bc25`); keine
   Archivabbilder im Repository.
 - **Gast:** 5,25" `robotron Loader 3.14` / `57K CP/M 2.2 with BIOS 3.14`, `DIR`, `PIP` hin und zurueck bytegleich, `FORM` alle
   160 Spuren ohne defekte Spur.  8" `robotron Loader 1.14` / `... BIOS 1.14`, `DIR`, `PIP` bytegleich; 8"-`FORM` nicht geprueft.
@@ -635,6 +636,18 @@ Die sechs Archivdisketten (alle 8"; Start mit `LR114` an Scratch-Kopien, Dateina
 | `DISK_905` | 81 Zyl., 1 Seite, 26x128 FM | `Error R` (eigener Lader, anderes System) | keine | 31 Dateien: CP/M-2.2-Dienstprogramme (`ASM`, `ED`, `SYSGEN`, `MOVCPM`), `MBASIC`, BIOS-Quellen | nicht gefunden |
 
 "Nicht gefunden" heisst: Suche nach Anrede, Strasse, Telefon und Postleitzahl-Mustern, keine Sichtung jeder Datei.
+
+### K11: Abschluss (2026-12-31)
+
+- Merkposten `doc/merkposten/k1520_karten.md`, Handbuchabschnitt *Die neuen K1520-Zusatzkarten*, Absatz in `CLAUDE.md`.
+- **Startdisketten:** `disks/a5120_cpa/a5120_cpa_k5601_karten.hfe` (`tools/cpa_karten/`: EINE Diskette mit je einem CP/A je
+  Karte als eigene Datei, weil ein CP/A nur eine RAM-Floppy-Art, Bildschirmkarte und Controller kennt); `HDFORMAT`/`HDPARAM.DAT`
+  auf der vorhandenen SCPX-Diskette des A5120; BC25 nach `disks/a5120_bc25/` (jetzt `.hfe`, Auslieferung und Testvorlage zugleich);
+  K8915-HD lag schon.  `OSNAN4` erkennt 1–4 Karten selbst (1–4 Karten: `KartenDisketten.Nanos*`).
+- Paket: `DISKS_DEFAULT`.  Wächter: `KartenDisketten.*`, `cli_cpa_karten`, `cli_bc25`, `py_packaging`.
+- Berichtigt: die LF-Taste des BC25 ist die Bildschirmtaste `←` (A15), nicht `↵`.
+- **Offen:** `SETCOLOR`/`FARBON` nicht ausgeliefert (keine Freigabe).  Für die ausgelieferten CP/A-Treibersysteme (darunter das
+  GIDE-CP/A `OSBWS` mit dem Farb-BWS-Treiber) liegt keine ausdrückliche Freigabe in §9 vor.
 
 ## 8. Risiken
 

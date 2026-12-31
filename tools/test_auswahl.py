@@ -42,6 +42,7 @@ REGELN = [
     ("doc/EPROMS/K6313/**", ("fach_drucker",), "K6313 EPROM-Abzuege", False),
     ("doc/EPROMS/K6311/**", ("fach_drucker",), "K6311 EPROM-Abzuege", False),
     # ── nur Doku: nichts ────────────────────────────────────────────────
+    ("doc/EPROMS/BWS_Poppe/*.BIN", ("fach_a5120",), "Farb-BWS Zeichengenerator", True),
     ("**/*.md", (), "Doku", False),
     ("doc/**", (), "Doku", False),
     ("app/help/**", (), "Handbuch", False),
@@ -145,7 +146,6 @@ REGELN = [
     ("core/cards/k3521/**", ("fach_a5120",), "RAM", True),
     ("core/cards/k7024/**", ("fach_a5120",), "Bildschirm", True),
     ("core/cards/bws_poppe/**", ("fach_a5120",), "Farb-BWS", True),
-    ("doc/EPROMS/BWS_Poppe/*.BIN", ("fach_a5120",), "Farb-BWS Zeichengenerator", True),
     ("core/cards/k7023/**", ("fach_a5120",), "Bildschirm", True),
     ("core/cards/em/**", ("fach_a5120",), "Erweiterungsmodul", True),
     ("core/cards/em_netz/**", ("fach_a5120",), "Netzmodell EM1024/MMU", True),
@@ -177,6 +177,7 @@ REGELN = [
     ("tools/em256/**", ("fach_a5120",), "EM256-Programme", False),
     ("tools/bcu_a5120/**", ("fach_a5120",), "BCU", False),
     ("tools/bc25/**", ("fach_a5120", "fach_floppy"), "BC25-Startdisketten (K5126)", False),
+    ("tools/cpa_karten/**", ("fach_a5120",), "Startdiskette der K1520-Karten", False),
     ("tools/cpm_bau.py", ("fach_a5120", "fach_kermit", "fach_serial"), "CP/M-Bau", False),
     ("core/cards/sound_k1520/**", ("fach_sound",), "SOUND-Karte K1520", True),
     ("core/audio/**", ("fach_sound",), "Tonausgabe/WAV", True),

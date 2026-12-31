@@ -1,0 +1,39 @@
+CP/A fuer den A5120 - Startdiskette der K1520-Zusatzkarten
+==========================================================
+
+Diese Diskette bootet ein CP/A ohne Uhr (A:, B:, C: = K5601). Fuer jede
+Zusatzkarte liegt ein eigenes CP/A mit eingebautem Treiber daneben: erst die
+Karte im Emulator stecken (Einstellungen - Allgemein, das schaltet die Maschine
+aus und neu ein), dann am A> den Namen eingeben. Das neue System startet und
+meldet sich mit seinem Banner (die meisten zeigen auch das Verzeichnis). Ein Warmstart (^C) behaelt es, RESET laedt wieder das
+System der Diskette.
+
+  Karte (Einstellung im Emulator)                Aufruf   Ergebnis
+  RAM-Disk: NANOS-RAF, 1 Karte                   OSNAN1   M:, 256 KByte
+  RAM-Disk: NANOS-RAF, 1 bis 4 Karten            OSNAN4   M:, bis 1 MByte
+  RAM-Disk: MKD256 (256 oder 512 KByte)          OSMKD    M:
+  RAM-Disk: OSS 062-8471                         OSOSS    M:, 46 KByte
+  Bildschirmkarte: DSY5                          OSDSY5   inverse Zeichen
+  Bildschirmkarte: Farb-BWS                      OSBWS    Farbe (GIDE-CP/A)
+  Floppy-Controller: K5120                       OSK5120  Disketten A:-C:
+  Erweiterungskarten: XT-Adapter                 OSHDXT   Festplatte H:
+
+Kopieren wie gewohnt:  PIP M:=A:DATEI.EXT
+
+Hinweise
+--------
+- Ein CP/A kennt nur EINE RAM-Disk-Art. OSNAN1 benutzt eine NANOS-Karte,
+  OSNAN4 erkennt selbst, wie viele (bis vier) stecken.
+- M: wird beim ersten Start formatiert. Die OSS verliert den Inhalt bei RESET.
+- XT-Festplatte: eine neue Platte ist unformatiert. Sie wird EINMAL unter
+  SCPX 1.7 mit HDFORMAT eingerichtet (Diskette a5120_scpx17, dort LIESMICH).
+  Danach hier OSHDXT starten.
+- Farb-BWS: die Farben stellen die Programme SETCOLOR/FARBON ein, sie sind
+  nicht beigelegt. Das System setzt selbst gruen auf schwarz.
+- K5120: kein 8-Zoll-MFM.
+
+PROGRAMME
+---------
+  PIP, STAT     Dateien kopieren / Belegung
+  FORMAT        Disketten formatieren
+  POWER         Dienstprogramm (DIR, COPY, REN, ERA, TYPE ...)

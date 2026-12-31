@@ -670,9 +670,16 @@ k1520_add_test(drucker_text SRC test_drucker_text.cpp
                      LIBS k1520_printer k1520_serial k1520_logger
                      LABELS "${_lbl};fach_drucker" TIMEOUT 600 DEFS LOG_LEVEL=2)
 
+# Die ausgelieferten Startdisketten der K1520-Karten (Entwurf 55 K11): Kaltstart mit gesteckter Karte.
+k1520_add_test(karten_disketten SRC test_karten_disketten.cpp LIBS ${_libs} k1520_fs
+                                LABELS "${_lbl}" DEFS LOG_LEVEL=2
+                                "KARTEN_FIXTURE_DIR=\"${CMAKE_SOURCE_DIR}/tests/fixtures/karten\""
+                                "A5120_LIEFERDISKETTEN=\"${CMAKE_SOURCE_DIR}/disks\""
+                                TIMEOUT 600)
+
 # Floppy-Controller K5126 (Entwurf 55 K10): CP/M 2.2 des BC25 ueber Lade-ROM 3.
 k1520_add_test(k5126_cpm SRC test_k5126_cpm.cpp LIBS ${_libs} k1520_fs
                          LABELS "${_lbl}" DEFS LOG_LEVEL=2
-                         "KARTEN_FIXTURE_DIR=\"${CMAKE_SOURCE_DIR}/tests/fixtures/karten\""
+                         "A5120_LIEFERDISKETTEN=\"${CMAKE_SOURCE_DIR}/disks\""
                          "BC25_INHALT_DIR=\"${CMAKE_SOURCE_DIR}/tools/bc25/inhalt\""
                          TIMEOUT 300)

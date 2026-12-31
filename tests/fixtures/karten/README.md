@@ -1,8 +1,11 @@
 # CP/A-Testsysteme fuer die neuen K1520-Karten (Entwurf 55, AP K0)
 
-**Nutzungsrechte ungeklärt, nur Testeingaben, nicht im Paket.** Die Systeme enthalten CP/A (AdW/IIR), GIDE-CP/A (K. Wilfling,
+**Nutzungsrechte ungeklärt.** Die `OS*.COM` sind Testeingaben und liegen seit Entwurf 55 K11 zugleich auf der
+Kartendiskette, die bis zur Freigabe durch den Anwender nicht im Paket ist (`disks/a5120_cpa/a5120_cpa_k5601_karten.hfe`, `tools/cpa_karten/`); `SETCOLOR`/`FARBON` sind nur Testeingaben
+und nicht im Paket. Die Systeme enthalten CP/A (AdW/IIR), GIDE-CP/A (K. Wilfling,
 Farb-BWS-Treiber H. Poppe) und Treiber weiterer Autoren; `HDFORMAT`, `SETCOLOR`, `FARBON` sind fremde Programme.
-Ausnahme: `HDFORMAT.COM` und `HDPARAM.DAT` hat der Anwender am 2026-12-31 zur Weitergabe im Paket freigegeben.
+`HDFORMAT.COM` und `HDPARAM.DAT` hat der Anwender am 2026-12-31 zur Weitergabe im Paket freigegeben (sie liegen auf der
+SCPX-Diskette des A5120).
 
 ## Dateien
 
@@ -61,8 +64,9 @@ statt 1, also kein /HF).
 
 ## Startdisketten des BC25 (K5126)
 
-`bc25_cpm_k5126_eigenbau.cqm` (5,25", Lade-ROM 3) und `bc25_cpm8_k5126_eigenbau.imd` (8", Lade-ROM 1) sind **Eigenbauten** aus
-`tools/bc25/` (Herkunft je Datei dort); neu bauen: `python3 tools/bc25/build.py --tool build/k1520disktool`, Waechter `cli_bc25`.
+Sie liegen nicht hier, sondern unter `disks/a5120_bc25/` (Auslieferung und Testvorlage zugleich, Tests nur ueber `TempDisk`):
+**Eigenbauten** aus `tools/bc25/` (Herkunft je Datei dort); neu bauen: `python3 tools/bc25/build.py --tool build/k1520disktool`,
+Waechter `cli_bc25`.
 
 ## Bedienung und erwartete Meldungen
 

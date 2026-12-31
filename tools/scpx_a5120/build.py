@@ -40,6 +40,8 @@ def soll():
     d.update(db.karten('a5120_scpx'))
     d['RAFTEST.COM'] = db.raftest()
     d.update(db.aus_fixture(os.path.join('tests', 'fixtures', 'raf'), 'RAFQUICK.COM'))
+    # XT-Festplatte (Entwurf 55 K9/K11): HDFORMAT braucht mehr Arbeitsspeicher, als ein CP/A laesst
+    d.update(db.aus_fixture(os.path.join('tests', 'fixtures', 'karten'), 'HDFORMAT.COM', 'HDPARAM.DAT'))
     return d
 
 

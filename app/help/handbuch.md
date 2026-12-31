@@ -711,8 +711,8 @@ hat, nimmt eher die 80-Spur-Laufwerke. Das Modell **A5120 8″** (K5602) gibt es
 * **Farb-BWS (nach Reset 80x24 / 64x32)** — die Farbbildschirmkarte von Heiko Poppe
   (für ein CP/A mit `crt = bwshp`): 80×24 oder 64×32 Zeichen in 16 Farben, zwei
   Zeichensätze, Pseudografik.  Der Eintrag wählt die Brücke JP4, also das Format nach
-  einem Reset; das System darf es im Betrieb umschalten.  Farben stellt man im Gast mit
-  `SETCOLOR` ein (`FARBON` prüft, ob eine Farbkarte da ist).  Die *Farbe aktiv/inaktiv*
+  einem Reset; das System darf es im Betrieb umschalten.  Farben stellen im Gast die Programme
+  `SETCOLOR`/`FARBON` des GIDE-CP/A ein (nicht beigelegt).  Die *Farbe aktiv/inaktiv*
   im Reiter *Bildschirm* wirken dann nicht und sind ausgegraut; ohne
   Röhren-Nachbildung wirkt von den Bildreglern nur die Helligkeit.
 
@@ -828,8 +828,10 @@ Laufwerkstyp **MF6400-DS**. Die Ports 10H–17H und 60H–6FH sind dann belegt: 
 andere Karte auf 60H–6FH wird abgewiesen.
 
 Das BC25-CP/M liest die parallele Tastatur (Einstellung **K7636**). Es übersetzt
-deren Taste **ET1** nicht: Zeilen schließt man mit der Taste **↵** (LF) der
-Bildschirmtastatur ab. Das Formatierprogramm `FORM` verlangt beim Sektorversatz
+deren Taste **ENTER** (ET1, auch die Return-Taste des Rechners) nicht: Zeilen
+schließt man mit der Taste **←** der Bildschirmtastatur ab (untere Reihe, rechts
+neben ENTER). Startdisketten liegen unter `a5120_bc25` (Beispieldisketten), eine
+für 5,25″ und eine für 8″. Das Formatierprogramm `FORM` verlangt beim Sektorversatz
 genau den Wagenrücklauf, den die K7636 nicht erzeugen kann — `FORM` lässt sich
 deshalb am Bildschirm nicht zu Ende bedienen. Welche Tastatur das BC25 hatte, ist
 nicht belegt.
@@ -1427,6 +1429,37 @@ auf `cmd.td0` einlegen; die Hintergründe stehen in `doc/design/39_mutos8000.md`
 Genaueres und die Hintergründe (Laufwerkstypen, andere Bestückungen, Geometrie 8 × 512, Swap verlegen):
 `doc/design/39_mutos8000.md`.
 
+## Die neuen K1520-Zusatzkarten (A5120, A5130, K8924)
+
+Diese Karten lassen sich in den `a5120emu` stecken; ab Werk ist keine gesteckt.
+Jede Karte braucht Software, die sie kennt. Dafür liegt bei den Beispieldisketten
+die **CP/A-Startdiskette der Karten** (`a5120_cpa/a5120_cpa_k5601_karten.hfe`):
+sie bootet ein CP/A ohne Uhr und enthält je Karte ein CP/A mit eingebautem
+Treiber. So geht man vor:
+
+1. Karte unter *Einstellungen ▸ Allgemein* stecken (die Maschine startet neu).
+2. Die Kartendiskette in A: einlegen und booten.
+3. Am `A>` den Namen aus der Tabelle eingeben.
+
+| Karte | Wofür | Einstellung | Aufruf / Diskette | Grenzen |
+|---|---|---|---|---|
+| NANOS-RAF, 1–4 Karten | RAM-Disk M: | *RAM-Disk* | `OSNAN1` (eine Karte), `OSNAN4` (1–4) | Konflikt mit dem Netz |
+| OSS 062-8471 | RAM-Disk M:, 46 KByte | *RAM-Disk* | `OSOSS` | Inhalt geht bei RESET verloren |
+| MKD256 | RAM-Disk M: | *RAM-Disk* | `OSMKD` | nicht zusammen mit der RAF |
+| DSY5 | einzelne Zeichen invers | *Bildschirmkarte* | `OSDSY5` | |
+| Farb-BWS (H. Poppe) | 16 Farben, 80×24 oder 64×32 | *Bildschirmkarte* | `OSBWS` | ohne `SETCOLOR`/`FARBON` |
+| K5120 | älterer Floppy-Controller | *Floppy-Controller* | `OSK5120` | kein 8″-MFM |
+| K5126 | Floppy-Controller des BC25 | *Floppy-Controller* und *Lade-ROM* | `a5120_bc25/…` | siehe unten |
+| XT-Adapter | Festplatte H: | *Erweiterungskarten* | zuerst `HDFORMAT` (SCPX-Diskette), dann `OSHDXT` | siehe *XT-Festplatte* |
+
+Ein CP/A kennt immer nur eine Art RAM-Disk, eine Bildschirmkarte und einen
+Floppy-Controller. Die **K5126** passt nur zum BC25: Lade-ROM *BC25*, Tastatur
+*K7636*, für 5,25″ K5601-Laufwerke, für 8″ der Laufwerkstyp *MF6400-DS*, und die
+Diskette `a5120_bc25cpm_k5601_system.hfe` bzw. `a5120_bc25cpm_mf6400ds_system.hfe`.
+**Die Bedienung ist eingeschränkt**: Zeilen enden nur mit der Taste **←** der
+Bildschirmtastatur, `FORM` lässt sich nicht bedienen (siehe *Floppy-Controller
+K5126*). Die Festplatte des **K8915** hat einen eigenen Abschnitt weiter unten.
+
 ## RAM-Floppy RAF
 
 *Einstellungen ▸ Allgemein ▸ RAM-Disk* steckt eine RAM-Floppy des ZWG der AdW
@@ -1525,12 +1558,13 @@ OMTI) auf den E/A-Adressen **40H–43H**. Ein CP/A mit Festplattentreiber
   *Neue Platte* (306 bis 1024 Zylinder, 4 Köpfe, 17 Sektoren; Vorgabe 612),
   *Trennen* und *Schreibschutz*. Die Statuszeile zeigt die Leuchte **HD**.
 * Das Abbild ist eine Rohdatei (`.img`) oder gepackt (`.img.gz`). Eine neue
-  Platte ist **unformatiert**: erst `HDFORMAT` unter CP/A formatiert sie und
+  Platte ist **unformatiert**: erst `HDFORMAT` (unter SCPX 1.7, siehe unten) formatiert sie und
   schreibt den MasterBootRecord. Bis dahin meldet der Treiber `Kein
   MasterBootRecord auf der HardDisk oder fehlerhaft!`.
-* `HDFORMAT.COM` und seine Parameterdatei `HDPARAM.DAT` liegen dem Emulator bei.
-  `HDFORMAT` braucht viel Arbeitsspeicher: meldet es `Not enough memory` (so
-  unter CP/A), unter SCPX 1.7 starten; die Platte nutzt danach das CP/A.
+* `HDFORMAT.COM` und seine Parameterdatei `HDPARAM.DAT` liegen auf der
+  SCPX-Diskette (`a5120_scpx17`). `HDFORMAT` braucht viel Arbeitsspeicher: unter
+  CP/A meldet es `Not enough memory`, darum unter SCPX 1.7 starten. Benutzt wird
+  die Platte danach unter CP/A (`OSHDXT` auf der Kartendiskette).
 * Bei der Aufteilung mit `HDFORMAT` mindestens **einen** Zylinder für MS/DOS
   angeben. Sonst beginnt die CP/M-Partition auf der Spur des
   MasterBootRecords und ihr Verzeichnis überschreibt ihn.

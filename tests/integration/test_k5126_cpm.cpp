@@ -2,8 +2,8 @@
  * @file test_k5126_cpm.cpp
  * @brief Floppy-Controller K5126 (Entwurf 55 K10) am echten Gast: CP/M 2.2 des BC25.
  *
- * Start ueber das Lade-ROM 3 des BC25 (LR314, 5,25").  Die Startdiskette ist ein EIGENBAU
- * (`tools/bc25/README.md`): CCP+BDOS einer 8"-Diskette, das BIOS 3.14 aus den Quellen, FORM/PIP/STAT.
+ * Start ueber das Lade-ROM 3 des BC25 (LR314, 5,25").  Die Startdiskette ist die ausgelieferte,
+ * ein EIGENBAU (`disks/a5120_bc25/`, `tools/bc25/README.md`): CCP+BDOS einer 8"-Diskette, das BIOS 3.14 aus den Quellen, FORM/PIP/STAT.
  * Tastatur K7636 (das BIOS liest den parallelen Anschluss); Zeilenende ist Taste A15 (LF).
  */
 #include <gtest/gtest.h>
@@ -87,7 +87,8 @@ std::unique_ptr<A5120Machine> maschine() {
     return std::make_unique<A5120Machine>(cfg);
 }
 
-constexpr const char* kFixture = KARTEN_FIXTURE_DIR "/bc25_cpm_k5126_eigenbau.cqm";
+/// Die ausgelieferten Startdisketten (tools/bc25/build.py); nur ueber eine Kopie (TempDisk) benutzen.
+constexpr const char* kFixture = A5120_LIEFERDISKETTEN "/a5120_bc25/a5120_bc25cpm_k5601_system.hfe";
 
 }  // namespace
 
@@ -97,7 +98,7 @@ constexpr const char* kFixture = KARTEN_FIXTURE_DIR "/bc25_cpm_k5126_eigenbau.cq
  *        beide Fassungen sind bytegleich mit dem Original.
  */
 TEST(K5126Cpm, StartVerzeichnisKopieZurueck) {
-    TempDisk a = TempDisk::empty("k1520_k5126_a.cqm");
+    TempDisk a = TempDisk::empty("k1520_k5126_a.hfe");
     TempDisk b = TempDisk::empty("k1520_k5126_b.hfe");
     std::ofstream(a.path(), std::ios::binary) << std::ifstream(kFixture, std::ios::binary).rdbuf();
     {
@@ -155,7 +156,7 @@ TEST(K5126Cpm, StartVerzeichnisKopieZurueck) {
  * am Formatierweg aendert das nichts.
  */
 TEST(K5126Cpm, FormatierenUndBeschreiben) {
-    TempDisk a = TempDisk::empty("k1520_k5126_fa.cqm");
+    TempDisk a = TempDisk::empty("k1520_k5126_fa.hfe");
     TempDisk b = TempDisk::empty("k1520_k5126_fb.hfe");
     TempDisk formt = TempDisk::empty("k1520_k5126_formt.com");
     std::ofstream(a.path(), std::ios::binary) << std::ifstream(kFixture, std::ios::binary).rdbuf();
@@ -248,10 +249,11 @@ TEST(K5126Cpm, FormatierenUndBeschreiben) {
  */
 TEST(K5126Cpm, AchtZollStartUndKopie) {
     constexpr const char* kFs8 = "bc25_ds81_16x512_boot";
-    TempDisk a = TempDisk::empty("k1520_k5126_8a.imd");
+    TempDisk a = TempDisk::empty("k1520_k5126_8a.hfe");
     TempDisk b = TempDisk::empty("k1520_k5126_8b.hfe");
     std::ofstream(a.path(), std::ios::binary)
-        << std::ifstream(KARTEN_FIXTURE_DIR "/bc25_cpm8_k5126_eigenbau.imd", std::ios::binary).rdbuf();
+        << std::ifstream(A5120_LIEFERDISKETTEN "/a5120_bc25/a5120_bc25cpm_mf6400ds_system.hfe",
+                        std::ios::binary).rdbuf();
     {
         std::string err;
         auto vol = DiskVolume::create(b.path(), kFs8, "", formate(), dateisysteme(), err, "");
@@ -298,7 +300,7 @@ TEST(K5126Cpm, AchtZollStartUndKopie) {
  *        ohne die Karte laedt ebenfalls.
  */
 TEST(K5126Maschine, PortkonflikteUndSavestate) {
-    TempDisk a = TempDisk::empty("k1520_k5126_sa.cqm");
+    TempDisk a = TempDisk::empty("k1520_k5126_sa.hfe");
     std::ofstream(a.path(), std::ios::binary) << std::ifstream(kFixture, std::ios::binary).rdbuf();
     auto mp = maschine();
     A5120Machine& m = *mp;
