@@ -1,0 +1,335 @@
+°°°±°‰keypoll	equ	01H		;keyboard char ready flag port
+°°°²°‰keyin	equ	06H		;keyboard input port
+°°°³°‰keycon	equ	03H		;keyboard control port
+°°°´°‰ktype	equ	80H		;keyboard identifier
+°°°µ°‰bellon	equ	0B0H		;keyboard bell on
+°°°¶°‰pledon	equ	0E0H		;light print LED
+°°°·°‰pledoff	equ	0F0H		;put print LED out
+°°°¸°‰;
+°°°¹°‰CONIN:	;Returns typed character in A
+°°±°°‰	call	const		;chr ready ?
+°°±±°‰	jr	z,conin		;if not
+°°±²°‰	in	a,(keyin)	;get the typed chr
+°°±³°‰	ret
+°°±´°‰;
+°°±µ°‰CONST:	;Returns A=0 (not ready) / A=FF (ready)
+°°±¶°‰	in	a,(keypoll)	;bit 3 on = not ready
+°°±·°‰	cpl
+°°±¸°‰	and	08H
+°°±¹°‰	ret	z		;A=0
+°°²°°‰	ld	a,0FFH
+°°²±°‰	ret			;else A=FF
+°°²²°‰;
+°°²³°‰keyinit: ;Keyboard initialization
+°°²´°‰	ld	bc,0
+°°²µ°‰keyl1:	call	const
+°°²¶°‰	call	nz,conin
+°°²·°‰	dec	bc
+°°²¸°‰	ld	a,b
+°°²¹°‰	or	c
+°°³°°‰	jr	nz,keyl1
+°°³±°‰	ret
+°°³²°‰;
+°°³³°‰keyrst:  ;Keyboard reset
+°°³´°‰	xor	a		;keyboard initializing
+°°³µ°‰	jr	keyfunc
+°°³¶°‰;
+°°³·°‰keybell: ;Keyboard bell on function
+°°³¸°‰	ld	a,bellon
+°°³¹°‰	jr	keyfunc
+°°´°°‰;
+°°´±°‰keyledon: ;Keyboard printer error LED on function
+°°´²°‰	ld	a,pledon
+°°´³°‰	jr	keyfunc
+°°´´°‰;
+°°´µ°‰keyledoff: ;Keyboard printer error LED off function
+°°´¶°‰	ld	a,pledoff
+°°´·°‰;
+°°´¸°‰keyfunc:out	(keycon),a
+°°´¹°‰keywait:call	conin
+°°µ°°‰	cp	ktype
+°°µ±°‰	jr	nz,keywait
+°°µ²°‰	ret
+°°µ³°‰
+°°µ´°‰
+°°µµ°‰CONOUT:	;Character in C to screen
+°°µ¶°‰	jr	conout1
+°°µ·°‰;
+°°µ¸°‰contab:	db	0DH,0AH,08H,0CH	; CR      LF       BS       CLEAR
+°°µ¹°‰	db	01H,1AH,7FH,14H	; HOME    UP       DEL      EOS
+°°¶°°‰	db	15H,16H,18H,1BH ; RIGHT   del.EOL  del.LINE XY
+°°¶±°‰	db	07H,82H,83H	; BELL    KON      KOF
+°°¶²°‰contablen equ $-contab
+°°¶³°‰;
+°°¶´°‰linmb	equ	24		; number of lines
+°°¶µ°‰scend	equ	linmb*80+vdu	; screen (map) end +1
+°°¶¶°‰escmark:db	0		; ESC (YX) marker
+°°¶·°‰sckmark:db	80H		; cursor on/off marker
+°°¶¸°‰;
+°°¶¹°‰conadr:	dw	sccr,sclf
+°°·°°‰	dw	scbs,scclear
+°°·±°‰	dw	schome,scup
+°°·²°‰	dw	scdel,sceos
+°°·³°‰	dw	scright,sceol
+°°·´°‰	dw	sclinedel,scesc
+°°·µ°‰	dw	keybell,sckon
+°°·¶°‰	dw	sckoff
+°°··°‰conadre equ	$
+°°·¸°‰;
+°°·¹°‰conout1:ld	hl,scexit
+°°¸°°‰	push	hl		;prepare a common exit
+°°¸±°‰	ld	hl,(cpos)	;current cursor (map pointer) to HL
+°°¸²°‰	res	7,m		;cursor off
+°°¸³°‰	ld	a,(escmark)	;ESC (XY) marker
+°°¸´°‰	or	a
+°°¸µ°‰	jr	nz,scxy		;XY pos. if A= 2 or 1
+°°¸¶°‰	ld	a,c
+°°¸·°‰	cp	20H		;printable character ?
+°°¸¸°‰	jr	c,sccon
+°°¸¹°‰	cp	7FH
+°°¹°°‰	jr	nc,sccon
+°°¹±°‰;
+°°¹²°‰scprint:ld	m,a
+°°¹³°‰	ex	de,hl
+°°¹´°‰;
+°°¹µ°‰scright:inc	de		;----- RIGHT (15H) -----------
+°°¹¶°‰	ld	hl,-scend
+°°¹·°‰	add	hl,de		;already last position ?
+°°¹¸°‰	ex	de,hl
+°°¹¹°‰	ret	nc
+°±°°°‰	ld	de,scend-80	;last line start
+°±°±°‰;
+°±°²°‰scroll:	push	de		;save current position
+°±°³°‰	ld	hl,vdu+80	;source start
+°±°´°‰	ld	de,vdu		;destination start
+°±°µ°‰	ld	bc,scend-vdu-80	;number
+°±°¶°‰	ldir			;scroll up
+°±°·°‰	dec	hl
+°±°¸°‰	ld	m,0		;erase last line to 00H
+°±°¹°‰	ld	de,scend-2
+°±±°°‰	ld	bc,79
+°±±±°‰	lddr
+°±±²°‰	pop	hl		;old position to HL
+°±±³°‰	ret
+°±±´°‰;
+°±±µ°‰scexit:	ld	(cpos),hl	;cursor setting & exit
+°±±¶°‰	ld	a,(sckmark)
+°±±·°‰	or	m		;there may be a character
+°±±¸°‰	ld	m,a
+°±±¹°‰	ret
+°±²°°‰;
+°±²±°‰scxy:	res	7,c		;X & Y with offset 80H
+°±²²°‰	dec	a
+°±²³°‰	ld	(escmark),a
+°±²´°‰	jr	z,scx		;X if escmark = 1
+°±²µ°‰	ld	a,23		;default Y if exceeding
+°±²¶°‰	cp	c
+°±²·°‰	jr	c,scy
+°±²¸°‰	ld	a,c
+°±²¹°‰scy:	ld	hl,vdu
+°±³°°‰	or	a
+°±³±°‰	ret	z
+°±³²°‰	ld	de,80
+°±³³°‰	ld	b,a
+°±³´°‰scy1:	add	hl,de
+°±³µ°‰	djnz	scy1
+°±³¶°‰	ret
+°±³·°‰;
+°±³¸°‰scx:	ld	a,79		;default X if exceeding
+°±³¹°‰	cp	c
+°±´°°‰	jr	nc,scx1
+°±´±°‰	ld	c,a
+°±´²°‰scx1:	ld	b,0
+°±´³°‰	add	hl,bc
+°±´´°‰	ret
+°±´µ°‰;
+°±´¶°‰sccon:	ex	de,hl		;save current cursor position to DE
+°±´·°‰	ld	hl,contab
+°±´¸°‰	ld	bc,contablen
+°±´¹°‰	cpir			;search for control code
+°±µ°°‰	jr	z,sccon1
+°±µ±°‰;
+°±µ²°‰	ex	de,hl
+°±µ³°‰	cp	84H
+°±µ´°‰	ret	c		;ignore lower then 84H
+°±µµ°‰	cp	88H
+°±µ¶°‰	jr	c,scconp	;pass 84H-87H as 04H-07H
+°±µ·°‰	cp	0B0H
+°±µ¸°‰	ret	c		;pass B0H & upward with msb off
+°±µ¹°‰scconp:	res	7,a
+°±¶°°‰	jr	scprint
+°±¶±°‰;
+°±¶²°‰sccon1:	ld	hl,conadre-1	;compute control routine address
+°±¶³°‰	xor	a
+°±¶´°‰	sbc	hl,bc
+°±¶µ°‰	sbc	hl,bc
+°±¶¶°‰	ld	b,m
+°±¶·°‰	dec	hl
+°±¶¸°‰	ld	c,m
+°±¶¹°‰	push	bc
+°±·°°‰nocon:	ld	l,e		;current position in DE & HL
+°±·±°‰	ld	h,d
+°±·²°‰	ret			;branch to control processing
+°±·³°‰;
+°±·´°‰sccr:	ld	bc,80		;----- CR (0DH) --------------
+°±·µ°‰	ld	hl,scend-1
+°±·¶°‰sccr1:	sbc	hl,bc		;find the next lower or equal line start
+°±··°‰	push	hl
+°±·¸°‰	sbc	hl,de		;is it the next lower or equal ?
+°±·¹°‰	pop	hl
+°±¸°°‰	jr	nc,sccr1
+°±¸±°‰	inc	hl
+°±¸²°‰	ret
+°±¸³°‰;
+°±¸´°‰sclf:	ld	hl,scend-81	;----- LF (0AH) --------------
+°±¸µ°‰	sbc	hl,de		;already last line ?
+°±¸¶°‰	jp	c,scroll
+°±¸·°‰	ld	hl,80
+°±¸¸°‰	add	hl,de
+°±¸¹°‰	ret
+°±¹°°‰;
+°±¹±°‰scdel:	ld	(de),a		;----- DEL (7FH) -------------
+°±¹²°‰;
+°±¹³°‰scbs:	ld	hl,vdu		;----- BS (08H) --------------
+°±¹´°‰	sbc	hl,de		;already first screen position ?
+°±¹µ°‰	ex	de,hl
+°±¹¶°‰	ret	z
+°±¹·°‰	dec	hl
+°±¹¸°‰	ret
+°±¹¹°‰;
+°²°°°‰scclear:ld	de,vdu		;----- CLEAR & HOME (0CH) ----
+°²°±°‰;
+°²°²°‰sceos:	ld	hl,scend-1	;----- CLEAR to EOS (14H) ----
+°²°³°‰	sbc	hl,de		;last screen position ?
+°²°´°‰	ex	de,hl
+°²°µ°‰	ld	m,a		;A was 00H
+°²°¶°‰	ret	z
+°²°·°‰	push	hl		;save current cursor
+°²°¸°‰	ld	b,d
+°²°¹°‰	ld	c,e
+°²±°°‰	ld	d,h
+°²±±°‰	ld	e,l
+°²±²°‰	inc	de
+°²±³°‰	ldir			;erase from out cursor to 00H
+°²±´°‰	pop	hl		;reload old cursor
+°²±µ°‰	ret
+°²±¶°‰;
+°²±·°‰schome:	ld	hl,vdu		;----- HOME (01H) ------------
+°²±¸°‰	ret
+°²±¹°‰;
+°²²°°‰scup:	ld	hl,vdu+79	;----- UP (1AH) --------------
+°²²±°‰	sbc	hl,de		;already first line ?
+°²²²°‰	ex	de,hl
+°²²³°‰	ret	nc
+°²²´°‰	ld	de,-80
+°²²µ°‰	add	hl,de
+°²²¶°‰	ret
+°²²·°‰;
+°²²¸°‰sclinedel:			;----- DEL LINE (18H) --------
+°²²¹°‰	call	sccr		;find current line start
+°²³°°‰	ex	de,hl
+°²³±°‰;
+°²³²°‰sceol:	push	de		;----- CLEAR to EOL (16H) ----
+°²³³°‰	call	sccr
+°²³´°‰	add	hl,bc		;find current line end
+°²³µ°‰	xor	a
+°²³¶°‰	sbc	hl,de		;erasing length in L
+°²³·°‰sceol1:	ld	(de),a
+°²³¸°‰	inc	de
+°²³¹°‰	dec	l
+°²´°°‰	jr	nz,sceol1
+°²´±°‰	pop	hl
+°²´²°‰	ret
+°²´³°‰;
+°²´´°‰scesc:	ld	a,2
+°²´µ°‰	ld	(escmark),a
+°²´¶°‰	ret
+°²´·°‰;
+°²´¸°‰sckon:	ld	a,80H
+°²´¹°‰	jr	sckoff1
+°²µ°°‰sckoff:	xor	a
+°²µ±°‰sckoff1:ld	(sckmark),a
+°²µ²°‰	ret
+°²µ³°‰
+°²µ´°‰
+°²µµ°‰	dw	pready		;patch area
+°²µ¶°‰LIST:	;Character in C to list device
+°²µ·°‰	ld	e,c		;character to print to E too
+°²µ¸°‰	ld	hl,prmark	;test for first use
+°²µ¹°‰	ld	a,m
+°²¶°°‰	ld	m,1
+°²¶±°‰	or	a
+°²¶²°‰	call	z,prini		;port & printer init. on first use
+°²¶³°‰	ld	bc,0		;set a loop counter
+°²¶´°‰lwait:	dec	bc
+°²¶µ°‰	call	pready
+°²¶¶°‰	or	a
+°²¶·°‰	jr	nz,lwait2
+°²¶¸°‰	ld	a,b
+°²¶¹°‰	or	c
+°²·°°‰	jr	nz,lwait
+°²·±°‰	call	keyledon
+°²·²°‰	inc	bc
+°²·³°‰	jr	lwait
+°²·´°‰;
+°²·µ°‰lwait2:	ld	a,b		;was counter zero ?
+°²·¶°‰	or	c
+°²··°‰	call	z,keyledoff	;then put LED out
+°²·¸°‰	ld	hl,prmark	;prepare a fix address
+°²·¹°‰	jr	print
+°²¸°°‰;
+°²¸±°‰LISTST:	;Returns A=0 (not ready) / A=1 (ready)
+°²¸²°‰	ld	a,(prmark)
+°²¸³°‰	xor	1		;printer always ready before first use
+°²¸´°‰	ret	nz
+°²¸µ°‰;
+°²¸¶°‰; The following part is prepared for patching a relocatable routine
+°²¸·°‰pready:	jr	prdy		;JR vector for patch connection
+°²¸¸°‰prini:	jr	pri
+°²¸¹°‰print:	jr	pr
+°²¹°°‰;
+°²¹±°‰ctc0	equ	0CH
+°²¹²°‰sioad	equ	50H
+°²¹³°‰sioac	equ	51H
+°²¹´°‰siobd	equ	52H
+°²¹µ°‰siobc	equ	53H
+°²¹¶°‰;
+°²¹·°‰prmark:	db	00H		;first use marker
+°²¹¸°‰baud:	db	01H		;9600 default
+°²¹¹°‰;
+°³°°°‰siotab:	db	00H		;NOP or RR0/WR0 address
+°³°±°‰	db	19H		;channel reset
+°³°²°‰	db	00H		;no int's
+°³°³°‰	db	04H		;WR4 address
+°³°´°‰	db	44H		;clk/16,1stopbit,no parity
+°³°µ°‰	db	05H		;WR5 address
+°³°¶°‰	db	68H		;tx 8 bit, enable
+°³°·°‰siotablen equ	$-siotab
+°³°¸°‰;
+°³°¹°‰prdy:	ld	a,10H		;reset EXT/STAT
+°³±°°‰	out	(sioac),a
+°³±±°‰	in	a,(sioac)
+°³±²°‰	and	24H		;RR0/A: CTS (B6) gated by DSR (A7)
+°³±³°‰	cp	24H		;      ... & TX empty ?
+°³±´°‰	ld	a,0
+°³±µ°‰	ret	nz		;no - not ready
+°³±¶°‰	inc	a		;mark 'ready'
+°³±·°‰	ret
+°³±¸°‰;
+°³±¹°‰pri:	ld	a,5		;no int's,timer,16:1,const.foll
+°³²°°‰	out	(ctc0),a
+°³²±°‰	ld	c,ctc0
+°³²²°‰	inc	hl
+°³²³°‰	outi			;HL addresses 'baud'
+°³²´°‰	ld	c,sioac
+°³²µ°‰	ld	b,siotablen
+°³²¶°‰	otir			;init sio A
+°³²·°‰	ret
+°³²¸°‰;
+°³²¹°‰pr:	ld	a,e
+°³³°°‰	out	(sioad),a	;chr to print out
+°³³±°‰	ret
+°³³²°‰;
+°³³³°‰	ds	pready+0E0H-$,0C7H	;patch reserve
+°³³´°‰;
+                                         

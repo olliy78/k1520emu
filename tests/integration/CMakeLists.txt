@@ -663,3 +663,10 @@ k1520_add_test(gide_austausch SRC test_gide_austausch.cpp
 k1520_add_test(drucker_text SRC test_drucker_text.cpp
                      LIBS k1520_printer k1520_serial k1520_logger
                      LABELS "${_lbl};fach_drucker" TIMEOUT 600 DEFS LOG_LEVEL=2)
+
+# Floppy-Controller K5126 (Entwurf 55 K10): CP/M 2.2 des BC25 ueber Lade-ROM 3.
+k1520_add_test(k5126_cpm SRC test_k5126_cpm.cpp LIBS ${_libs} k1520_fs
+                         LABELS "${_lbl}" DEFS LOG_LEVEL=2
+                         "KARTEN_FIXTURE_DIR=\"${CMAKE_SOURCE_DIR}/tests/fixtures/karten\""
+                         "BC25_INHALT_DIR=\"${CMAKE_SOURCE_DIR}/tools/bc25/inhalt\""
+                         TIMEOUT 300)

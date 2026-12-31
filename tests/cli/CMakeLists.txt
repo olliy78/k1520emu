@@ -243,6 +243,14 @@ add_test(NAME cli_scpx_k8915
 set_tests_properties(cli_scpx_k8915 PROPERTIES
     TIMEOUT 180 LABELS "cli;fast")
 
+# Waechter „die BC25-Startdiskette (Eigenbau, Entwurf 55 K10) ist der Inhalt von tools/bc25/“.
+# Neu bauen: python3 tools/bc25/build.py --tool build/k1520disktool
+add_test(NAME cli_bc25
+    COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tools/bc25/build.py"
+            --check --tool "$<TARGET_FILE:k1520disktool>" ${_beigaben_emulator})
+set_tests_properties(cli_bc25 PROPERTIES
+    TIMEOUT 180 LABELS "cli;fast")
+
 # Waechter „die SCPX-Systemdisketten des PRG 710 und 710-1 in disks/ ist der Inhalt von tools/scpx_prg/“ (doc/scp_inventur.md).
 # Neu bauen: python3 tools/scpx_prg/build.py --tool build/k1520disktool
 add_test(NAME cli_scpx_prg

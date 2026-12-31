@@ -111,7 +111,8 @@ K1520_API int k1520_a5120_ausfuehrung(K1520Handle h);
  * Wie k1520_create_a5120_ausfuehrung, dazu die beiden Groessen, die bisher nur die Werkzeuge
  * waehlen konnten (`A5120Machine::Config::laderom`/`tastatur`):
  * @param laderom   0 = V0.9_2 (`zre.rom`, Vorgabe aller Ausfuehrungen), 1 = V0.9_1,
- *                  2 = V0.6 (liest Zylinder 1 — BCU 880 von den Disketten „SYL auf Spur 1“).
+ *                  2 = V0.6 (liest Zylinder 1 — BCU 880 von den Disketten „SYL auf Spur 1“),
+ *                  3 = UL4 (GIDE), 4/5 = BC25-Lade-ROM fuer die K5126 (5,25" bzw. 8").
  * @param tastatur  0 = Vorgabe der Ausfuehrung (neu: K7637, alt/KMBG: K7636), 1 = K7637
  *                  (seit Entwurf 33 N1 auch am alt/KMBG: K7023 + K7637 an der K8025),
  *                  2 = K7636 (am „neu“: K7024 80×24 + K7636).
@@ -128,13 +129,14 @@ K1520_API K1520Handle k1520_create_a5120_konfig(int ausfuehrung, int laderom, in
  *               NULL/"" = Vorgabe (wie k1520_create).  Schluessel:
  *               - `ausfuehrung` neu|alt|kmbg — Huelle, wird zuerst ausgewertet, der Rest ueberschreibt
  *               - `afs`        k5122 (Vorgabe) | k5120 (Floppy-Controller, 250 kbit/s, kein 8"-MFM)
+ *                              | k5126 (U8272 + DMA 8257 wie im BC25; Lade-ROM bc25_lr3/bc25_lr1)
  *               - `ram`        k3526 (Vorgabe) | k3525_1 | k3525_2 | k3525_4 (16/32/64 KB K3525)
  *               - `bildschirm` k7024 (Vorgabe) | k7023 | beide (zwei Karten + Umschalter,
  *                              k1520_screen_select) | dsy5 (K7024 mit Invers durch Bit 7)
  *                              | bws | bws64 (Farb-BWS 80x24 bzw. mit 64x32 nach Reset, k1520_fb_palette)
  *               - `schalter`   k7024 | k7023 — Anfangsstellung, nur mit bildschirm=beide
  *               - `tastatur`   k7637 | k7636
- *               - `laderom`    v09_2 | v09_1 | v06
+ *               - `laderom`    v09_2 | v09_1 | v06 | ul4 | bc25_lr3 | bc25_lr1
  *               - `kassette`   0 | 1 (K5020 fest gesteckt)
  *               - `em`         none | em064 | em256 | em1024 | em1024+mapper | em1024+mapper+4m (4 MB; Neuentwicklung;
  *                              nur mit ram=k3526)
@@ -155,7 +157,7 @@ K1520_API K1520Handle k1520_create_a5120_text(const char* konfig,
 /** @brief Bildschirmbestueckung eines A5120: 0 = K7024, 1 = K7023, 2 = beide, 3 = DSY5, 4 = Farb-BWS;
  *         -1 bei einer anderen Maschine. */
 K1520_API int k1520_a5120_bildschirm(K1520Handle h);
-/** @brief Floppy-Controller eines A5120: 0 = K5122, 1 = K5120; -1 bei einer anderen Maschine. */
+/** @brief Floppy-Controller eines A5120: 0 = K5122, 1 = K5120, 2 = K5126; -1 bei einer anderen Maschine. */
 K1520_API int k1520_a5120_afs(K1520Handle h);
 /**
  * @brief Umschalter K7024/K7023 (nur bei bildschirm=beide) umlegen: 0 = K7024, 1 = K7023.
@@ -167,7 +169,7 @@ K1520_API int k1520_screen_select(K1520Handle h, int karte);
 /** @brief Angezeigte Karte: 0 = K7024, 1 = K7023; -1 bei einer anderen Maschine.  Nach einem
  *         Zwischenstand laden (k1520_state_load/loadState) neu lesen — er setzt den Schalter. */
 K1520_API int k1520_screen_selected(K1520Handle h);
-/** @brief Gestecktes Lade-ROM eines A5120 (0 V0.9_2, 1 V0.9_1, 2 V0.6); -1 bei einer anderen Maschine. */
+/** @brief Gestecktes Lade-ROM eines A5120 (0 V0.9_2, 1 V0.9_1, 2 V0.6, 3 UL4, 4/5 BC25); -1 bei einer anderen Maschine. */
 K1520_API int k1520_a5120_laderom(K1520Handle h);
 /** @brief Tastatur eines A5120, wie gebaut: 1 = K7637, 2 = K7636; -1 bei einer anderen Maschine. */
 K1520_API int k1520_a5120_tastatur(K1520Handle h);

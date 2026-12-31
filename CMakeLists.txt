@@ -437,6 +437,13 @@ if(BUILD_K1520)
     target_link_libraries(k1520_xt_adapter PUBLIC k1520_bus k1520_logger k1520_ata)
     target_include_directories(k1520_xt_adapter PUBLIC ${CMAKE_SOURCE_DIR})
 
+    # Floppy-Controller K5126 (Entwurf 55 K10): DMA 8257 + U8272 + PIO
+    add_library(k1520_i8257 STATIC core/primitives/i8257.cpp)
+    target_include_directories(k1520_i8257 PUBLIC ${CMAKE_SOURCE_DIR})
+    add_library(k1520_k5126 STATIC core/cards/k5126/k5126.cpp)
+    target_link_libraries(k1520_k5126 PUBLIC k1520_i8257 k1520_upd765 k1520_pio k1520_floppy2 k1520_bus k1520_logger)
+    target_include_directories(k1520_k5126 PUBLIC ${CMAKE_SOURCE_DIR})
+
     # GIDE: IDE-Karte mit ATA-Platte (Entwurf 50)
     add_library(k1520_gide STATIC core/cards/gide/gide.cpp)
     target_link_libraries(k1520_gide PUBLIC k1520_bus k1520_logger k1520_ata k1520_p8000_rtc)
@@ -473,7 +480,7 @@ if(BUILD_K1520)
     )
     target_link_libraries(k1520_a5120 PUBLIC
         k1520_z80
-        k1520_k2526 k1520_k3526 k1520_k7024 k1520_k8025 k1520_k5122 k1520_laufwerke k1520_em k1520_raf k1520_ramfloppy k1520_gide k1520_xt_adapter k1520_gun_usb k1520_gun_net k1520_sound_k1520 k1520_k6022 k1520_k5020
+        k1520_k2526 k1520_k3526 k1520_k7024 k1520_k8025 k1520_k5122 k1520_k5126 k1520_laufwerke k1520_em k1520_raf k1520_ramfloppy k1520_gide k1520_xt_adapter k1520_gun_usb k1520_gun_net k1520_sound_k1520 k1520_k6022 k1520_k5020
         k1520_k3525 k1520_k3521 k1520_aup k1520_k7023 k1520_bws_poppe k1520_k7636
         k1520_k7637 k1520_floppy k1520_floppy2 k1520_geometry k1520_bus k1520_logger k1520_serial
     )

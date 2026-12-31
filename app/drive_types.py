@@ -23,6 +23,7 @@ DRIVE_TYPES = [
     ("K5600.20", "K5600.20", '5,25" SS 80 Spuren, MFM, 400K'),
     ("MF3200",   "MF3200",   '8" SS 77 Spuren, nur FM, 300K'),
     ("MF6400",   "MF6400",   '8" SS 77 Spuren, FM+MFM, 600K'),
+    ("MF6400-DS", "MF6400-DS", '8" DS 81 Spuren, FM+MFM, BC25 (K5126)'),
 ]
 
 # Frueher benutzte technische Profilnamen -> heutige Namen.  Gespeicherte
@@ -50,6 +51,7 @@ GEOMETRIE = {
     "K5600.20": (80, 1, 250, 300),
     "MF3200":   (77, 1, 250, 360),   # 8" FM
     "MF6400":   (77, 1, 500, 360),   # 8" MFM
+    "MF6400-DS": (81, 2, 500, 360),  # 8" MFM doppelseitig (BC25)
 }
 
 

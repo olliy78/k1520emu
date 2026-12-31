@@ -347,6 +347,7 @@ class SettingsWidget(QWidget):
         # Hardwarevarianten des Programms (Profil.hardware, z. B. PC 1715: Zeichensatz, Tastatur)
         self.hardware_combos = {}
         self.bildschirm_schalter = None        # nur mit dem Hardwarefeld „bildschirm“
+        self.afs_hinweis = None                # nur mit dem Hardwarefeld „afs“
         for schluessel, beschriftung, tipp, werte, _modelle in self.profil.hardware:
             box = QComboBox(inner)
             for wert, anzeige in werte:
@@ -358,6 +359,13 @@ class SettingsWidget(QWidget):
             if self.profil.rtc_wahl and schluessel in (rtc.SCHLUESSEL_TYP, rtc.SCHLUESSEL_VERSATZ):
                 continue                       # steht in der Gruppe „RTC“ (unten)
             form.addRow(beschriftung, box)
+            if schluessel == "laderom" and "afs" in self.hardware_combos:
+                # Hinweis (keine Sperre), wenn Lade-ROM und Floppy-Controller nicht zusammenpassen.
+                self.afs_hinweis = QLabel("", inner)
+                self.afs_hinweis.setStyleSheet("color: #c00;")
+                self.afs_hinweis.setWordWrap(True)
+                self.afs_hinweis.setVisible(False)
+                form.addRow("", self.afs_hinweis)
             if schluessel == "bildschirm":
                 # Entwurf 33 §3.3: der Schiebeschalter sitzt unter der Kartenwahl.
                 self.bildschirm_schalter = BildschirmSchalter(inner)
@@ -657,6 +665,7 @@ class SettingsWidget(QWidget):
         modell = self.model_value()
         for k, box in self.hardware_combos.items():
             box.setEnabled(self.profil.hardware_wirkt(k, modell, self.hardware_value()))
+        self._afs_hinweis_aktualisieren()
         # Der Schiebeschalter ist nur mit BEIDEN Bildschirmkarten aktiv.
         if self.bildschirm_schalter is not None:
             box = self.hardware_combos["bildschirm"]
@@ -666,6 +675,23 @@ class SettingsWidget(QWidget):
             typ = self.hardware_combos[rtc.SCHLUESSEL_TYP]
             self.rtc_stellen_button.setEnabled(
                 typ.isEnabled() and typ.currentData() != rtc.KEINE)
+
+    def _afs_hinweis_aktualisieren(self):
+        """K5126 braucht das Lade-ROM des BC25 und umgekehrt."""
+        if self.afs_hinweis is None:
+            return
+        wert = self.hardware_value()
+        k5126 = wert.get("afs") == "k5126"
+        bc25 = str(wert.get("laderom", "")).startswith("bc25_")
+        if k5126 and not bc25:
+            text = ("Dieses Lade-ROM spricht die K5126 nicht an: ohne ein Lade-ROM des BC25 "
+                    "bootet die Maschine nicht von Diskette.")
+        elif bc25 and not k5126:
+            text = "Die Lade-ROMs des BC25 brauchen den Floppy-Controller K5126."
+        else:
+            text = ""
+        self.afs_hinweis.setText(text)
+        self.afs_hinweis.setVisible(bool(text))
 
     # ── K3521 (batteriegepuffertes RAM) ──────────────────────────────────────
 

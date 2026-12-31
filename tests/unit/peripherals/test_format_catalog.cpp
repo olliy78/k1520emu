@@ -105,6 +105,7 @@ TEST(FormatCatalog, Formatnamen_SindEinStabilerVertrag) {
         "ss40_16x256_dstep", "ss40_15x256_dstep", "ss40_1t26x128-15x256", "ds40_5x1024_dstep", "ds40_26x128_dstep",
         "ds40_16x256_dstep", "ds40_17x256_dstep", "ds40_8x512", "ds40_9x512", "ds80_8x512",
         "ds80_15x512_hd", "ds80_18x512_hd", "ds80_36x512_ed",
+        "ds81_1t26x128fm-1t26x256-16x512",
     };
 
     for (const auto& name : expected)

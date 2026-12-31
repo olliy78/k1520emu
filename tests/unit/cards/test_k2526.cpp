@@ -855,6 +855,38 @@ TEST_F(K2526Protection, SpsEsr_SchaltetScharf)
 }
 
 /**
+ * @test K2526Protection/B2AlsEingang_BleibtUnscharf
+ * @brief Ist B2 als Eingang programmiert, treibt die PIO /SPS-ESR nicht (Lade-ROM 3 des BC25:
+ *        Maske FEH, Datum 10H): der Schutz bleibt unwirksam, E/A loest keinen NMI aus.
+ */
+TEST_F(K2526Protection, B2AlsEingang_BleibtUnscharf)
+{
+    bus.ioWrite(0x0B, 0xCF);                    // Tor B Modus 3
+    bus.ioWrite(0x0B, 0xFE);                    // nur B0 Ausgang
+    bus.ioWrite(BSPIO_PORTB_DATA, 0x10);        // B2 = 0 im Ausgaberegister
+    EXPECT_TRUE(zre.spa().programmieren());
+    bus.ioWrite(0x0B, 0xCF);
+    bus.ioWrite(0x0B, 0x00);                    // alle Ausgaenge
+    bus.ioWrite(BSPIO_PORTB_DATA, 0x10);
+    EXPECT_TRUE(zre.spa().scharf());
+}
+
+/**
+ * @test K2526Protection/B2ImAusgabemodus_Scharf
+ * @brief Im Modus 0 treibt die PIO alle Bits; eine alte Richtungsmaske zaehlt dort nicht.
+ */
+TEST_F(K2526Protection, B2ImAusgabemodus_Scharf)
+{
+    bus.ioWrite(0x0B, 0xCF);
+    bus.ioWrite(0x0B, 0xFE);                    // Modus 3, B2 Eingang
+    bus.ioWrite(0x0B, 0x0F);                    // Modus 0
+    bus.ioWrite(BSPIO_PORTB_DATA, 0x10);
+    EXPECT_TRUE(zre.spa().scharf());
+    bus.ioWrite(BSPIO_PORTB_DATA, 0x14);
+    EXPECT_TRUE(zre.spa().programmieren());
+}
+
+/**
  * @test K2526Protection/B2Eins_ProgrammiertUeberAB0
  * @brief Bei B2 = 1 schreibt jeder ZVE1-Speicherzugriff AB0 an Schutz-RAM[A>>6]; Speicher normal.
  */

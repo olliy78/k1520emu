@@ -1,0 +1,678 @@
+°°°±°‰;*********************************************************************
+°°°²°‰;*								     *
+°°°³°‰;*              M I C R O C O M P U T E R    B C  2 5                *
+°°°´°‰;*								     *
+°°°µ°‰;*   BIOS114   Vers.1.4   31.08.83     (CP/M 2.2)                    *
+°°°¶°‰;*                                                                   *
+°°°·°‰;*   Zeichn.-Nr. 083-3-101-002/74                                    *
+°°°¸°‰;*               1.62.100311.1/68                                    *
+°°°¹°‰;*		                                                     *
+°°±°°‰;*    fuer die Geraete:  2 * 8" Thin Line Floppy Disk                *
+°°±±°‰;*								     *
+°°±²°‰;*********************************************************************
+°°±³°‰;
+°°±´°‰title BIOS114    Vers.1.4  31.08.83
+°°±µ°‰;
+°°±¶°‰;
+°°±·°‰;
+°°±¸°‰msize	equ	57	;cp/m version memory size in kilobytes
+°°±¹°‰;
+°°²°°‰bias	equ	(msize-20)*1024
+°°²±°‰ccp	equ	3400h+bias	;base of ccp
+°°²²°‰bdos	equ	ccp+806h	;base of bdos
+°°²³°‰bios	equ	ccp+1600h	;base of bios
+°°²´°‰cdisk	equ	0004h		;current disk number 0=A,...,15=P
+°°²µ°‰iobyte	equ	0003h		;intel i/o byte
+°°²¶°‰hstsiz	equ	2048		;host block size for all DD access
+°°²·°‰bufmsk	equ	(hstsiz/128)-1	;buffer mask
+°°²¸°‰vdu	equ	0f800h
+°°²¹°‰;
+°°³°°‰	aseg
+°°³±°‰	org	100h		;origin of this program
+°°³²°‰	.phase	bios
+°°³³°‰	.z80
+°°³´°‰;
+°°³µ°‰	page	92
+°°³¶°‰;	jump vector for individual subroutines
+°°³·°‰	jp	boot		;cold start
+°°³¸°‰wboote:	jp	wboot		;warm start
+°°³¹°‰	jp	const		;console status
+°°´°°‰	jp	conin		;console character in
+°°´±°‰	jp	conout		;console character out
+°°´²°‰	jp	list		;list character out
+°°´³°‰	jp	punch		;punch character out
+°°´´°‰	jp     	reader		;reader character out
+°°´µ°‰	jp	home		;move head to home position
+°°´¶°‰	jp	seldsk		;select disk
+°°´·°‰	jp	settrk		;set track number
+°°´¸°‰	jp	setsec		;set sector number
+°°´¹°‰	jp	setdma		;set dma-adress
+°°µ°°‰	jp	read		;read disk
+°°µ±°‰	jp	write		;write disk
+°°µ²°‰	jp	listst		;return list status
+°°µ³°‰	jp	sectran		;sectortranslate
+°°µ´°‰;
+°°µµ°‰sign:	db	'BW'		;BWK signon
+°°µ¶°‰vers:	db	' 14'		;vers.nr. = 1.4
+°°µ·°‰count03:db	0		;recalibration marker for K5126
+°°µ¸°‰	db	0		;reserve
+°°µ¹°‰cpos:	dw	vdu		;current vdu pointer
+°°¶°°‰errad:	dw	di09		;ad error routine BContr.
+°°¶±°‰errc:	db	8		;number of retries if r/w errors
+°°¶²°‰reserv:	db	0
+°°¶³°‰tranad:	dw	trand
+°°¶´°‰cdbbc:	ds	9		;BUMA controler cdb
+°°¶µ°‰cdb:	ds	6		;SMS controler cdb
+°°¶¶°‰saf:	ds	1		;format marker for SA1403D
+°°¶·°‰dmabl:	ds	4		;DMA controler cdb
+°°¶¸°‰bufad:	dw	hstbuf
+°°¶¹°‰dmaad:	ds	2
+°°·°°‰	include VAR0100
+°°·±°‰;
+°°·²°‰trand:	;sector translate vector for DD Floppy & Winchester
+°°·³°‰	dw	0		;only marker
+°°·´°‰;
+°°·µ°‰trans:	;sector translate vector for SD Floppy
+°°·¶°‰	db	1,7,13,19
+°°··°‰	db	25,5,11,17
+°°·¸°‰	db	23,3,9,15
+°°·¹°‰	db	21,2,8,14
+°°¸°°‰	db	20,26,6,12
+°°¸±°‰	db	18,24,4,10
+°°¸²°‰	db	16,22
+°°¸³°‰;
+°°¸´°‰;
+°°¸µ°‰;	individual subroutines to perform each function
+°°¸¶°‰boot:	;simplest case is to just perform parameter initialization 
+°°¸·°‰;	this has been done by the load rom (LDROM) - vdu...0ffh = 00
+°°¸¸°‰	ld	sp,100h		;set stack pointer
+°°¸¹°‰	xor	a
+°°¹°°‰	ld	(prmark),a	;init "markers" by 00H
+°°¹±°‰	ld	b,cpos-count03
+°°¹²°‰	ld	hl,count03
+°°¹³°‰initzyc:ld	m,a
+°°¹´°‰	inc	hl
+°°¹µ°‰	djnz	initzyc
+°°¹¶°‰	ld	m,50h
+°°¹·°‰	inc	hl
+°°¹¸°‰	ld	m,0f8h		;init cpos with F850H
+°°¹¹°‰;
+°±°°°‰	ld	a,(var)
+°±°±°‰	add	a,30h		;put var. nr. to string
+°±°²°‰	ld	(varmsg),a
+°±°³°‰;
+°±°´°‰	call	keyinit		;keyboard initialization
+°±°µ°‰;
+°±°¶°‰	ld	hl,msg
+°±°·°‰prints:	ld	a,m		;print bios signon msg
+°±°¸°‰	or	a
+°±°¹°‰	jp	z,gocpm		;00H is end marker
+°±±°°‰	ld	c,a
+°±±±°‰	push	hl
+°±±²°‰	call	conout
+°±±³°‰	pop	hl
+°±±´°‰	inc	hl
+°±±µ°‰	jr	prints
+°±±¶°‰;
+°±±·°‰msg:	db	14H,'57K CP/M 2.2 with BIOS '
+°±±¸°‰varmsg:	db	0FFH		;default entry
+°±±¹°‰	db	'.14',0DH,0AH,00H
+°±²°°‰;
+°±²±°‰string:	db 'DIR ERA TYPESAVEREN USER' ;compare string for cpm verification 
+°±²²°‰;
+°±²³°‰wboot:	;load ccp & bdos from disk 1  (if error from disk 2)
+°±²´°‰	ld	sp,80h
+°±²µ°‰	ld	hl,cdbw1	;disk 1 part 1
+°±²¶°‰	ld	de,dmabl1
+°±²·°‰	call	diskio
+°±²¸°‰	ld	a,b		;any error ?
+°±²¹°‰	or	c
+°±³°°‰	and	22h		;mask DR & ER
+°±³±°‰	cp	20h		;no error if DR & /ER
+°±³²°‰	jr	nz,disk2	;if error to disk 2
+°±³³°‰	ld	hl,cdbw2	;disk 1 part 2
+°±³´°‰	ld	de,dmabl2
+°±³µ°‰	call	diskio
+°±³¶°‰	ld	a,b		;any error ?
+°±³·°‰	or	c
+°±³¸°‰	and	22h		;mask DR & ER
+°±³¹°‰	cp	20h
+°±´°°‰	call	z,syschk
+°±´±°‰	jr	z,gocpm		;if system o.k.
+°±´²°‰;
+°±´³°‰disk2:	ld	hl,cdbw3	;if error get it from disk 2
+°±´´°‰	ld	de,dmabl3 	;disk 2 part 1
+°±´µ°‰	call	diskio
+°±´¶°‰	ld	a,b
+°±´·°‰	or	c
+°±´¸°‰	and	22h
+°±´¹°‰	cp	20h		;no error if DR & /ER
+°±µ°°‰	jr	nz,wboot	;if yes loop
+°±µ±°‰	ld	hl,cdbw4	;disk 2 part 2
+°±µ²°‰	ld	de,dmabl4
+°±µ³°‰	call	diskio
+°±µ´°‰	ld	a,b
+°±µµ°‰	or	c
+°±µ¶°‰	and	22h
+°±µ·°‰	cp	20h		;DR & /ER ?
+°±µ¸°‰	call	z,syschk	;if no error verify system
+°±µ¹°‰	jr	z,gocpm		;if system o.k.
+°±¶°°‰	jr	wboot		;if error loop
+°±¶±°‰;
+°±¶²°‰syschk:	;test by string compare if ccp has been load
+°±¶³°‰	ld	hl,ccp+310h
+°±¶´°‰	ld	de,string
+°±¶µ°‰	ld	b,24
+°±¶¶°‰cocyc:	ld	a,(de)
+°±¶·°‰	cp	m
+°±¶¸°‰	ret	nz		;"nz" flags error
+°±¶¹°‰	inc	hl
+°±·°°‰	inc	de
+°±·±°‰	djnz	cocyc
+°±·²°‰	ld	hl,(ccp+1)	;check system link add.
+°±·³°‰	ld	de,ccp+35ch
+°±·´°‰	or	a		;clear carry
+°±·µ°‰	sbc	hl,de		;set z-flag
+°±·¶°‰	ret			;"z" flags o.k.
+°±··°‰;
+°±·¸°‰;	end of load operation, now set parameters and go to cp/m
+°±·¹°‰gocpm:	ld	a,0c3h		;c3 is a jmp instruction
+°±¸°°‰	ld	(0),a		;for jmp to wboote
+°±¸±°‰	ld	hl,wboote		;wboote entry point
+°±¸²°‰	ld	(1),hl		;set address field for jmp at 0
+°±¸³°‰	;
+°±¸´°‰	ld	(5),a		;for jmp to bdos
+°±¸µ°‰	ld	hl,bdos		;bdos entry point
+°±¸¶°‰	ld	(6),hl		;address field of jmp at 5 to bdos
+°±¸·°‰;
+°±¸¸°‰	ld	bc,80h		;default dma address is 80h
+°±¸¹°‰	call	setdma		;
+°±¹°°‰;
+°±¹±°‰	call	keyrst		;keyboard reset
+°±¹²°‰;
+°±¹³°‰	xor	a
+°±¹´°‰	ld	(hstact),a	;host buffer inactiv
+°±¹µ°‰	ld	(unacnt),a	;clear unalloc count
+°±¹¶°‰;
+°±¹·°‰	ld	a,(cdisk)	;get current disk number
+°±¹¸°‰	ld	c,a		;send to the ccp
+°±¹¹°‰	jp	ccp		;go to cp/m for further processing
+°²°°°‰;
+°²°±°‰	include	KVP14
+°²°²°‰;
+°²°³°‰	;punch character from register c
+°²°´°‰punch:	ld	a,c		;character to register a
+°²°µ°‰	ret			;nul subroutine
+°²°¶°‰	;
+°²°·°‰	;read character into register a from reader device
+°²°¸°‰reader:	ld	a,1ah		;end of file
+°²°¹°‰	and	7fh		;strip parity bit
+°²±°°‰	ret
+°²±±°‰	;
+°²±²°‰	;move to the track 00 position of current drive 
+°²±³°‰	;translate this call into a settrk call with parameter 00
+°²±´°‰home:	ld	bc,0		;select track 0
+°²±µ°‰	call	settrk		
+°²±¶°‰	ld	a,(hstwrt)	;check for pending write
+°²±·°‰	or	a
+°²±¸°‰	ret	nz		
+°²±¹°‰	ld	(hstact),a	;clear host active flag
+°²²°°‰	ret
+°²²±°‰	;
+°²²²°‰	;SELECT DISK
+°²²³°‰seldsk:	ld	hl,dsknum	;max. disk number
+°²²´°‰	ld	a,c		;selected disk to A
+°²²µ°‰	cp	m
+°²²¶°‰	ld	hl,0		;HL = 0 for error on disk number
+°²²·°‰	ret	nc
+°²²¸°‰	ld	(sekdsk),a	;disk number correctly selected
+°²²¹°‰	ld	l,a		;disk number to hl
+°²³°°‰	add	hl,hl		;x2
+°²³±°‰	add	hl,hl		;x4
+°²³²°‰	add	hl,hl		;x8
+°²³³°‰	add	hl,hl		;x16
+°²³´°‰	ld	de,dpbase	;base of parm block
+°²³µ°‰	add	hl,de		;hl=dpb (CURDSK)
+°²³¶°‰	ret
+°²³·°‰	;
+°²³¸°‰	;set track given by register bc
+°²³¹°‰settrk:	ld	h,b		
+°²´°°‰	ld	l,c		
+°²´±°‰	ld	(sektrk),hl	;track to seek
+°²´²°‰	ret
+°²´³°‰	;
+°²´´°‰	;set sector given by register C
+°²´µ°‰setsec:	ld	a,c		
+°²´¶°‰	ld	(seksec),a	;sector to seek
+°²´·°‰	ret
+°²´¸°‰	;
+°²´¹°‰sectran:ex	de,hl		;hl=.transvector
+°²µ°°‰	ld	a,m
+°²µ±°‰	inc	hl
+°²µ²°‰	or	m
+°²µ³°‰	dec	hl
+°²µ´°‰	jr	z,sectdd
+°²µµ°‰	add	hl,bc
+°²µ¶°‰	ld	l,m
+°²µ·°‰	ld	h,0
+°²µ¸°‰	ret
+°²µ¹°‰sectdd:	ld	h,b
+°²¶°°‰	ld	l,c
+°²¶±°‰	ret
+°²¶²°‰	;
+°²¶³°‰	;set dma address given by registers b and c
+°²¶´°‰setdma:	ld	l,c		;low order address
+°²¶µ°‰	ld	h,b		;high order address
+°²¶¶°‰	ld	(dmaad),hl	;save the address
+°²¶·°‰	ret
+°²¶¸°‰	;
+°²¶¹°‰	;read the selected cp/m sector
+°²·°°‰	;
+°²·±°‰wrall	equ	0		;write to allocated
+°²·²°‰wrdir	equ	1		;write to directory
+°²·³°‰wrual	equ	2		;write to unallocated
+°²·´°‰	;
+°²·µ°‰read:	call	logvec
+°²·¶°‰	bit	0,(ix+20)
+°²··°‰	jr	nz,readd	;if DEBlocking
+°²·¸°‰	ld	(hstvec),a	;for SD
+°²·¹°‰	ld	(hstvec+1),hl
+°²¸°°‰	ld	a,(sekdsk)
+°²¸±°‰	ld	(hstdsk),a
+°²¸²°‰	jp	readhst
+°²¸³°‰;
+°²¸´°‰readd:	ld	(sekvec),a
+°²¸µ°‰	ld	(sekvec+1),hl
+°²¸¶°‰	xor	a
+°²¸·°‰	ld	(unacnt),a	
+°²¸¸°‰	ld	a,1		
+°²¸¹°‰	ld	(readop),a	;read operation
+°²¹°°‰	ld	(rsflag),a	;must read data
+°²¹±°‰	ld	a,wrual		
+°²¹²°‰	ld	(wrtype),a	;treat as unalloc
+°²¹³°‰	jp	rwoper		;to perform the read
+°²¹´°‰	;
+°²¹µ°‰	;write the selected cp/m sector
+°²¹¶°‰	;
+°²¹·°‰write:	ld	hl,wrtype
+°²¹¸°‰	ld	m,c
+°²¹¹°‰	call	logvec
+°³°°°‰	bit	0,(ix+20)	;deblocking marked ?
+°³°±°‰	jr	nz,writed	;if yes
+°³°²°‰	ld	(hstvec),a
+°³°³°‰	ld	(hstvec+1),hl
+°³°´°‰	ld	a,(sekdsk)
+°³°µ°‰	ld	(hstdsk),a
+°³°¶°‰	jp	writehst
+°³°·°‰;
+°³°¸°‰writed:	ld	(sekvec),a
+°³°¹°‰	ld	(sekvec+1),hl
+°³±°°‰	xor	a
+°³±±°‰	ld	(readop),a	;not a read operation
+°³±²°‰	ld	a,(wrtype)	;write type in (wrtype)
+°³±³°‰	cp	wrual		;write unallocated?
+°³±´°‰	jp	nz,chkuna	;check for unalloc
+°³±µ°‰	;	
+°³±¶°‰	;write to unallocted, set parameters
+°³±·°‰	ld	a,(ix+3)	;next unallocated recs
+°³±¸°‰	inc	a
+°³±¹°‰	ld	(unacnt),a	
+°³²°°‰	ld	a,(sekdsk)	;disk to seek
+°³²±°‰	ld	(unadsk),a	;unadsk=sekdsk
+°³²²°‰	ld	a,(sekvec)
+°³²³°‰	ld	hl,(sekvec+1)
+°³²´°‰	ld	(unavec),a	;unavec = sekvec
+°³²µ°‰	ld	(unavec+1),hl
+°³²¶°‰	;
+°³²·°‰	;check for write to unallocated sector
+°³²¸°‰chkuna:	ld	a,(unacnt)	;any unalloc remain?
+°³²¹°‰	or	a		
+°³³°°‰	jp	z,alloc		;skip of not
+°³³±°‰	;
+°³³²°‰	;more unallocted records remain
+°³³³°‰	dec	a		;unacnt=unacnt-1
+°³³´°‰	ld	(unacnt),a	
+°³³µ°‰	ld	a,(sekdsk)	;same disk?
+°³³¶°‰	ld	hl,unadsk	
+°³³·°‰	cp	m		;sekdsk=unadsk?
+°³³¸°‰	jp	nz,alloc	;skip if not
+°³³¹°‰	;
+°³´°°‰	;disks are the same
+°³´±°‰	ld	a,(unavec)
+°³´²°‰	ld	hl,sekvec
+°³´³°‰	cp	m
+°³´´°‰	jr	nz,alloc	;skip if not same hh(vec)
+°³´µ°‰	ld	hl,(sekvec+1)
+°³´¶°‰	ld	de,(unavec+1)
+°³´·°‰	or	a
+°³´¸°‰	sbc	hl,de
+°³´¹°‰	jr	nz,alloc	;skip if not same h,l(vec)
+°³µ°°‰	;
+°³µ±°‰	;match, move to next sector for future ref
+°³µ²°‰	ld	hl,1
+°³µ³°‰	add	hl,de		;unavec = unavec + 1
+°³µ´°‰	adc	a,0
+°³µµ°‰	ld	(unavec),a
+°³µ¶°‰	ld	(unavec+1),hl
+°³µ·°‰	;
+°³µ¸°‰	;match found, mark as unnecessary read
+°³µ¹°‰noovf:	xor	a		;0 to accumulator
+°³¶°°‰	ld	(rsflag),a	;rsflag=0
+°³¶±°‰	jr	rwoper		;to perform the write
+°³¶²°‰	;
+°³¶³°‰	;not an unallocated record, requires pre-read
+°³¶´°‰alloc:	xor	a		;0 to accum
+°³¶µ°‰	ld	(unacnt),a	;unacnt=0
+°³¶¶°‰	inc	a		;1 to accum
+°³¶·°‰	ld	(rsflag),a	;rsflag=1
+°³¶¸°‰	;
+°³¶¹°‰	;enter here to perform the read/write
+°³·°°‰rwoper:	xor	a		;zero to accum
+°³·±°‰	ld	(erflag),a	;no errors (yet)
+°³·²°‰	ld	hl,(sekvec+1)
+°³·³°‰	ld	a,bufmsk	;buffer mask to A
+°³·´°‰	cpl			;complement
+°³·µ°‰	and	l		;mask l byte of secvec
+°³·¶°‰	ld	l,a
+°³··°‰	ld	b,(ix+15)	;load right shifts number
+°³·¸°‰	ld	a,(sekvec)
+°³·¹°‰sphshft:srl	a		;shift sekvec SPH times right
+°³¸°°‰	rr	h
+°³¸±°‰	rr	l
+°³¸²°‰	djnz	sphshft
+°³¸³°‰	ld	(sekhst),a
+°³¸´°‰	ld	(sekhst+1),hl	;store host seek vector
+°³¸µ°‰	;
+°³¸¶°‰	;active host sector?
+°³¸·°‰	ld	hl,hstact	;host active flag
+°³¸¸°‰	ld	a,m		
+°³¸¹°‰	ld	m,1		;always becomes 1
+°³¹°°‰	or	a		;was it already?
+°³¹±°‰	jr	z,filhst	;fill host if not
+°³¹²°‰	;
+°³¹³°‰	;host buffer active, same aq seek buffer
+°³¹´°‰	ld	a,(sekdsk)	
+°³¹µ°‰	ld 	hl,hstdsk	;same disk?
+°³¹¶°‰	cp	m		;sekdsk=hstdsk?
+°³¹·°‰	jr	nz,nomatch	
+°³¹¸°‰	;
+°³¹¹°‰	;same disk, same vec?
+°´°°°‰	ld	a,(sekhst)
+°´°±°‰	ld	hl,hstvec
+°´°²°‰	cp	m
+°´°³°‰	jr	nz,nomatch	;skip if not
+°´°´°‰	ld	de,(sekhst+1)
+°´°µ°‰	ld	hl,(hstvec+1)
+°´°¶°‰	or	a
+°´°·°‰	sbc	hl,de
+°´°¸°‰	jr	z,match		;skip if match
+°´°¹°‰	;
+°´±°°‰	;proper disk, but not correct vector
+°´±±°‰nomatch:ld	a,(hstwrt)	;host written
+°´±²°‰	or	a		
+°´±³°‰	call	nz,writehst	;clear host buff
+°´±´°‰	;
+°´±µ°‰	;may have to fill the host buffer
+°´±¶°‰filhst:	ld	a,(sekdsk)	
+°´±·°‰	ld	(hstdsk),a	
+°´±¸°‰	ld	a,(sekhst)
+°´±¹°‰	ld	hl,(sekhst+1)
+°´²°°‰	ld	(hstvec),a
+°´²±°‰	ld	(hstvec+1),hl	;host seek to host address vec
+°´²²°‰	ld	a,(rsflag)	;need to read?
+°´²³°‰	or	a		
+°´²´°‰	call	nz,readhst	;yes, if 1
+°´²µ°‰	xor	a		;0 to accum
+°´²¶°‰	ld	(hstwrt),a	;no pending write
+°´²·°‰	;
+°´²¸°‰	;copy data to or from buffer
+°´²¹°‰match:	ld	a,(sekvec+1)	;l byte of seek vector
+°´³°°‰	and	bufmsk		;buffer mask
+°´³±°‰	rra			;same as *128
+°´³²°‰	ld	h,a
+°´³³°‰	ld	l,0
+°´³´°‰	rr	l
+°´³µ°‰	;
+°´³¶°‰	;HL has relative host buffer address
+°´³·°‰	ld	de,hstbuf	
+°´³¸°‰	add	hl,de		;hl=host address
+°´³¹°‰	ld	de,(dmaad)	;get/put cp/m data
+°´´°°‰	ld	bc,128		;length of move
+°´´±°‰	ld	a,(readop)	;wich way?
+°´´²°‰	or	a		
+°´´³°‰	jr	nz,rwmove	;skip if read
+°´´´°‰	;
+°´´µ°‰	;write operation, mark and switch direction
+°´´¶°‰	ld	a,1		
+°´´·°‰	ld	(hstwrt),a	;hstwrt=1
+°´´¸°‰	ex	de,hl		;source /dest swap
+°´´¹°‰	;
+°´µ°°‰rwmove:	ldir
+°´µ±°‰	;
+°´µ²°‰	;data has been moved to/from host buffer
+°´µ³°‰	ld	a,(wrtype)	;write type
+°´µ´°‰	cp	wrdir		;to directory?
+°´µµ°‰	ld	a,(erflag)	;in case of errors
+°´µ¶°‰	ret	nz		;no further processing
+°´µ·°‰	;
+°´µ¸°‰	;clear host buffer for directory write
+°´µ¹°‰	or	a		;errors?
+°´¶°°‰	ret	nz		;skip if so
+°´¶±°‰	xor	a		;0 to accum
+°´¶²°‰	ld	(hstwrt),a	;buffer written
+°´¶³°‰	call	writehst	
+°´¶´°‰	ld	a,(erflag)	
+°´¶µ°‰	ret
+°´¶¶°‰	;
+°´¶·°‰	;addressing the disk (in a) characteristics by IX reg.
+°´¶¸°‰dpbix:	ld	hl,dpbase+10-16	;compute addr of according dph
+°´¶¹°‰	ld	de,16
+°´·°°‰dsearch:add	hl,de
+°´·±°‰	sub	1
+°´·²°‰	jr	nc,dsearch
+°´·³°‰dfound:	ld	e,m
+°´·´°‰	inc	hl
+°´·µ°‰	ld	d,m
+°´·¶°‰	ld	ix,0
+°´··°‰	add	ix,de		;addr of actual dpb (a) to IX
+°´·¸°‰	ret
+°´·¹°‰;
+°´¸°°‰	;changes sektrk,seksec	to a log SMS vect
+°´¸±°‰logvec:	ld	a,(sekdsk)
+°´¸²°‰	call	dpbix		;address drive characteristics by IX
+°´¸³°‰	ld	a,(ix+17)	;are track's to corrigate ?
+°´¸´°‰	or	a
+°´¸µ°‰	ld	hl,(sektrk)	;seek track to HL
+°´¸¶°‰	jr	z,nocorr	;if not
+°´¸·°‰	ld	e,(ix+13)	;OFF to DE
+°´¸¸°‰	ld	d,(ix+14)
+°´¸¹°‰	sbc	hl,de		;correction
+°´¹°°‰nocorr:	ex	de,hl		;corrected (or not) seek track's to DE
+°´¹±°‰	ld	b,(ix+0)	;cpm sectors per track
+°´¹²°‰	xor	a
+°´¹³°‰	ld	h,a
+°´¹´°‰	ld	l,a
+°´¹µ°‰	ld	c,a		;zero to 3 byte accumulator
+°´¹¶°‰bshft:	srl	b		;how ls bit of 1st factor ?
+°´¹·°‰	jr	nc,deshft	;if low
+°´¹¸°‰	add	hl,de
+°´¹¹°‰	adc	a,c		;3rd byte and carry add
+°µ°°°‰deshft:	sla	e		;prepare 2nd factor for next digit proc
+°µ°±°‰	rl	d
+°µ°²°‰	rl	c
+°µ°³°‰	inc	b		;1st factor 0 ?
+°µ°´°‰	dec	b
+°µ°µ°‰	jr	nz,bshft	;if not
+°µ°¶°‰	ld	de,(seksec)	;A=hh(logsec), H=h(logsec), L=l(logsec)
+°µ°·°‰	ld	d,0		;of previous tracks
+°µ°¸°‰	bit	0,(ix+20)	;DEB = 1 ?
+°µ°¹°‰	jr	nz,nocorr1	;no sector-1 computation for deblocked
+°µ±°°‰	dec	de
+°µ±±°‰nocorr1:add	hl,de		;add isolated sectors
+°µ±²°‰	adc	a,0		;involve carry
+°µ±³°‰	ret
+°µ±´°‰;
+°µ±µ°‰readhst:ld	a,8		;READ to SMS
+°µ±¶°‰	jr	waitio
+°µ±·°‰;
+°µ±¸°‰writehst:ld	a,0ah		;WRITE to SMS
+°µ±¹°‰;
+°µ²°°‰waitio:	ld	(cdb),a		;store cdb byte	1 **********
+°µ²±°‰	ld	a,(hstdsk)
+°µ²²°‰	call	dpbix		;address hst disk characteristics by ix
+°µ²³°‰	ld	hl,(hstvec+1)	;h & l
+°µ²´°‰	ld	a,(hstvec)	;hh
+°µ²µ°‰	ld	e,(ix+17)
+°µ²¶°‰	ld	d,0
+°µ²·°‰	add	hl,de
+°µ²¸°‰	adc	a,0
+°µ²¹°‰	ex	de,hl
+°µ³°°‰	or	(ix+16)
+°µ³±°‰	ld	hl,cdb+1
+°µ³²°‰	ld	m,a		;store cdb byte 2 **********
+°µ³³°‰	inc	hl
+°µ³´°‰	ld	m,d		;store cdb byte 3 **********
+°µ³µ°‰	inc	hl
+°µ³¶°‰	ld	m,e		;store cdb byte 4 **********
+°µ³·°‰	inc	hl
+°µ³¸°‰	ld	a,(ix+18)	;sector number per one access
+°µ³¹°‰	ld	m,a		;store cdb byte 5 **********
+°µ´°°‰	ld	a,(ix+19)	;get format const
+°µ´±°‰	inc	hl
+°µ´²°‰	ld	m,a		;store cdb byte 6 **********
+°µ´³°‰;
+°µ´´°‰	ld	a,(ix+23)	;format marker for SA1403D compatibility
+°µ´µ°‰	inc	hl
+°µ´¶°‰	ld	m,a		;store SA1403D marker ********
+°µ´·°‰;
+°µ´¸°‰part2:	ld	a,(var)		;test variante
+°µ´¹°‰	cp	2		;var2 ?
+°µµ°°‰	jp	z,nobc		;make no CDB for BC
+°µµ±°‰	ld	a,(ix+23)	;test SAF
+°µµ²°‰	inc	a		;is it HD
+°µµ³°‰	ld	(cdbbc),a	;prepare CDB for HD
+°µµ´°‰	jp	z,nobc		;if HD make no CDB for BC
+°µµµ°‰;
+°µµ¶°‰phyvec:	xor	a		;now compute TR a. SEC for BC
+°µµ·°‰	ld	e,a
+°µµ¸°‰	ld	c,0ffh
+°µµ¹°‰	ld	d,(ix+32)	;number of phy. sec/track to D
+°µ¶°°‰	ld	hl,(hstvec+1)
+°µ¶±°‰	ld	b,8
+°µ¶²°‰comzyc:	rlc	c
+°µ¶³°‰	srl	d
+°µ¶´°‰	rr	e
+°µ¶µ°‰	sbc	hl,de
+°µ¶¶°‰	jr	nc,endtest
+°µ¶·°‰	res	0,c
+°µ¶¸°‰	add	hl,de
+°µ¶¹°‰endtest:djnz	comzyc
+°µ·°°‰	ld	d,l
+°µ·±°‰	ld	hl,cdbbc+2
+°µ·²°‰	ld	m,c		;save the tracknr.
+°µ·³°‰	ld	a,(ix+17)	;are track's to corrigate
+°µ·´°‰	or	a
+°µ·µ°‰	jr	z,nocor		;if not
+°µ·¶°‰	ld	a,(ix+13)	;OFF
+°µ··°‰	add	a,c		;correct the tracknumber
+°µ·¸°‰	ld	m,a
+°µ·¹°‰nocor:	inc	d		;correct the sec.nr
+°µ¸°°‰	ld	a,e		;phy.sec/track to a
+°µ¸±°‰	bit	0,(ix+23)	;twosided disk ?
+°µ¸²°‰	jr	z,oneside	;if not
+°µ¸³°‰	rra			;phy.sec.nr / 2
+°µ¸´°‰	cp	d		;haed 1 ?
+°µ¸µ°‰	jr	nc,oneside	;if not
+°µ¸¶°‰	inc	b		;b=1
+°µ¸·°‰	sub	d		;compute sec.nr. for haed1
+°µ¸¸°‰	neg
+°µ¸¹°‰	ld	d,a
+°µ¹°°‰oneside:inc	hl
+°µ¹±°‰	ld	m,b		;save haednr. in cdb
+°µ¹²°‰	ld	c,b
+°µ¹³°‰	inc	hl
+°µ¹´°‰	ld	m,d		;save sec.nr. in cdb
+°µ¹µ°‰	ld	b,4		;now store N,EOT,GPL,DTL in cdb
+°µ¹¶°‰lodzyc:	inc	hl
+°µ¹·°‰	inc	ix
+°µ¹¸°‰	ld	a,(ix+25)
+°µ¹¹°‰	ld	m,a
+°¶°°°‰	djnz	lodzyc
+°¶°±°‰	ld	a,(hstdsk)
+°¶°²°‰	call	dpbix
+°¶°³°‰	ld	a,(cdb)
+°¶°´°‰	cp	8		;read ?
+°¶°µ°‰	ld	b,40h		;prepare b for dmabl
+°¶°¶°‰	ld	a,(ix+24)	;BC read com.byte
+°¶°·°‰	jr	z,nowrite
+°¶°¸°‰	dec	a		;make BC write com.byte
+°¶°¹°‰	sla	b		;make b to 8
+°¶±°°‰nowrite:ld	(cdbbc),a	;store com.byte 
+°¶±±°‰	ld	a,(ix+25)	;BCLUN
+°¶±²°‰	bit	0,c		;haed1 active ?
+°¶±³°‰	jr	z,haed0		;no
+°¶±´°‰	or	4		;set haed1 in 2.byte for BC CDB
+°¶±µ°‰haed0:	ld	(cdbbc+1),a	;store it
+°¶±¶°‰	ld	a,(ix+31)	;now prepare DMABL
+°¶±·°‰	or	b		;DMA-counter + command
+°¶±¸°‰	ld	l,(ix+30)
+°¶±¹°‰	ld	h,a
+°¶²°°‰	ld	(dmabl+2),hl	;store it in dmabl
+°¶²±°‰;
+°¶²²°‰;
+°¶²³°‰nobc:	ld	l,(ix+21)	;load dma address
+°¶²´°‰	ld	h,(ix+22)
+°¶²µ°‰	ld	e,m
+°¶²¶°‰	inc	hl
+°¶²·°‰	ld	d,m
+°¶²¸°‰	ld	(dmabl),de	;store it in DMABL
+°¶²¹°‰nready:	ld	de,dmabl
+°¶³°°‰	ld	hl,cdbbc
+°¶³±°‰	call	diskio
+°¶³²°‰	bit	5,c		;drive ready ?
+°¶³³°‰	jr	z,nready	;if drive not ready
+°¶³´°‰	ld	a,b
+°¶³µ°‰	rrca
+°¶³¶°‰	and	1		;ER in (A)
+°¶³·°‰erradr:	ld	(erflag),a
+°¶³¸°‰	ret
+°¶³¹°‰;
+°¶´°°‰	include	D14
+°¶´±°‰	;
+°¶´²°‰	;the remainder of the CBIOS is reserved uninitialized
+°¶´³°‰	;data area, and does not need to be a part of the system
+°¶´´°‰	;memory image (the space must be available, however,
+°¶´µ°‰	;between "begdat" and "enddat").
+°¶´¶°‰	;
+°¶´·°‰sekdsk:	ds	1		;seek disk number
+°¶´¸°‰sektrk:	ds	2		;seek track number
+°¶´¹°‰seksec: ds	1		;seek sector number
+°¶µ°°‰	;
+°¶µ±°‰sekvec:	ds	3		;log SMS vector get from sektrk & seksec
+°¶µ²°‰	;
+°¶µ³°‰hstact: ds	1		;host active flag
+°¶µ´°‰hstwrt: ds	1		;host written flag
+°¶µµ°‰	;
+°¶µ¶°‰unacnt: ds	1		;unallocated record count
+°¶µ·°‰unadsk: ds	1		;last unallocated disk number
+°¶µ¸°‰unavec:	ds	3		;last unallocated records
+°¶µ¹°‰	;
+°¶¶°°‰hstdsk:	ds	1		;host disk number
+°¶¶±°‰sekhst:	ds	3		;log SMS vector for host to seek
+°¶¶²°‰hstvec:	ds	3		;log SMS vector for read/write
+°¶¶³°‰	;
+°¶¶´°‰erflag: ds	1		;error flag
+°¶¶µ°‰rsflag: ds	1		;read sector flag
+°¶¶¶°‰readop: ds	1		;perform read operation if 1
+°¶¶·°‰wrtype: ds	1		;write operation type
+°¶¶¸°‰hstbuf: ds	hstsiz		;host buffer 
+°¶¶¹°‰	;
+°¶·°°‰	;scratch ram area for BDOS use
+°¶·±°‰begdat	equ	$		;beginning of data area
+°¶·²°‰dirbf:  ds	128		;scratch directory area
+°¶·³°‰	;
+°¶·´°‰enddat	equ	$		;end of data area
+°¶·µ°‰biosend equ	ramend
+°¶·¶°‰datsiz	equ	biosend-begdat	;size of data area
+°¶··°‰	end
+                                    

@@ -89,6 +89,19 @@ const DriveProfile& builtinDriveProfile(const std::string& name) {
         /*supports_mfm=*/true
     };
 
+    // MF6400-DS — 8″, ZWEISEITIG, FM und MFM, fuer die K5126 des BC25 (Entwurf 55 K10).  81 Zylinder,
+    // weil die vorhandenen BC25-Disketten die Zylinder 0..80 tragen (gemessen); welches Laufwerk im
+    // BC25 steckte, ist nicht belegt [?].  MF3200/MF6400 bleiben einseitig mit 77 Spuren.
+    static const DriveProfile mf6400_ds = {
+        "MF6400-DS",
+        /*num_cyls=*/    81,
+        /*num_heads=*/    2,
+        /*rpm=*/        360,
+        /*medium_inch=*/  8,
+        /*supports_fm=*/ true,
+        /*supports_mfm=*/true
+    };
+
     // ── Leerer Slot ──────────────────────────────────────────────────────────
 
     // "none" — kein Laufwerk gesteckt.  Geometrie bleibt auf sinnvollen Defaults
@@ -112,6 +125,7 @@ const DriveProfile& builtinDriveProfile(const std::string& name) {
     if (name == "K5600.20") return k5600_20;
     if (name == "MF3200")   return mf3200;
     if (name == "MF6400")   return mf6400;
+    if (name == "MF6400-DS") return mf6400_ds;
 
     // ── Alias: fruehere technische Profilnamen ────────────────────────────────
     // Gespeicherte GUI-Konfigurationen (app/config_io.py) und aeltere Skripte tragen
@@ -133,7 +147,7 @@ const std::vector<std::string>& knownDriveProfileNames() {
     // Nur die REALEN Laufwerksnamen — Aliase gehoeren bewusst nicht dazu, damit
     // data/formats.yaml auf die aktuellen Namen festgelegt ist (Validierung V3).
     static const std::vector<std::string> names = {
-        "K5601", "K5600.10", "K5600.20", "MF3200", "MF6400", "none"
+        "K5601", "K5600.10", "K5600.20", "MF3200", "MF6400", "MF6400-DS", "none"
     };
     return names;
 }

@@ -356,7 +356,10 @@ TEST(DiskVolume, JedesKatalogformatHatNormspurenMitEinerUmdrehung) {
                 // K5601 anbietet (Combo-BIOS), eine 8″-Umdrehung — 5,25″ fasst sie nicht.
                 const auto   sek = TrackCodec::parseTrack(t);
                 const bool dd8 = !fm && TrackCodec::nominalTrackBytes(sek, t.encoding) > 6250;
-                const size_t rev = dd8 ? 166667 : !acht_zoll ? 100000 : (fm ? 83334 : 166667);
+                // Gemischter 8"-Zylinder (BC25: Seite 0 FM, Seite 1 MFM): die FM-Seite steht im
+                // 500-kbit/s-Raster des Mediums (cell_factor 2), eine Umdrehung sind 166667 Zellen.
+                const bool fm_im_dd_raster = acht_zoll && fm && t.cell_factor == 2;
+                const size_t rev = dd8 || fm_im_dd_raster ? 166667 : !acht_zoll ? 100000 : (fm ? 83334 : 166667);
                 const size_t zellen = t.bitcells * (t.cell_factor ? t.cell_factor : 1);
                 EXPECT_GE(zellen, rev) << "Spur " << int(c) << "/" << int(h) << " kuerzer als eine Umdrehung";
                 EXPECT_LE(zellen, rev + 2048) << "Spur " << int(c) << "/" << int(h) << " laenger als eine Umdrehung";

@@ -425,7 +425,11 @@ void K2526::onBSPIOPortBOut(uint8_t data)
     // ── B2: /SPS-ESR – Q240 ─────────────────────────────────────────────
     // B2=1: Schutz-RAM beschreibbar (ueber AB0 der Speicherzugriffe), Schutz
     // unwirksam.  B2=0: Speicher- und E/A-Schutz scharf (Abschn. 6.10.2, 6.11).
-    const bool b2_high = (data & 0x04) != 0;
+    // Ist B2 als EINGANG programmiert, treibt die PIO die Leitung nicht: sie bleibt high
+    // [Schluss, wie /LD-ROM nach Netz-Ein].  Das Lade-ROM 3 des BC25 (Entwurf 55 K10)
+    // programmiert nur B0 als Ausgang und schreibt 10H - ohne das waere der Schutz scharf.
+    // pinsB beachtet die Betriebsart (die Richtungsmaske gilt nur in Modus 3).
+    const bool b2_high = (bs_pio_.pinsB(0xFF) & 0x04) != 0;
     if (spa_.programmieren() != b2_high) {
         spa_.setProgrammieren(b2_high);
         LOG_INFO("K2526", "Q240 /SPS-ESR=%d: Schutz %s (PortB=0x%02X)",
