@@ -16,11 +16,14 @@
 #pragma once
 #include "core/bus/k1520_bus.h"
 #include "core/cards/gide/gide.h"
+#include "core/cards/hdc8767/hdc8767.h"
+#include "core/cards/xt_adapter/xt_adapter.h"
 #include "core/cards/gun_usb/gun_usb.h"
 #include "core/cards/gun_net/gun_net.h"
 #include "core/cards/k5020/k5020.h"
 #include "core/cards/k6022/k6022.h"
 #include "core/cards/raf/raf.h"
+#include "core/cards/ramfloppy/ramfloppy.h"
 #include "core/cards/sound_k1520/sound_k1520.h"
 #include "core/audio/ausgabe.h"
 #include "core/peripherals/floppy_drive/disk_image.h"
@@ -85,6 +88,9 @@ public:
     virtual int  fbWidth()  const = 0;
     virtual int  fbHeight() const = 0;
     virtual bool fbDirty()  const = 0;
+    /// Farbbild: der Framebuffer traegt Farbindizes.  Rueckgabe = Zahl der Farben (0 = einfarbig,
+    /// Vorgabe); bei @p cap >= Zahl werden sie als 0x00RRGGBB nach @p rgb geschrieben.
+    virtual int fbPalette(uint32_t* /*rgb*/, int /*cap*/) const { return 0; }
     virtual void fbClearDirty() = 0;
     virtual void setConsoleMode(bool on) = 0;
     virtual bool consolePoll(int& x, int& y, char& ch) = 0;
@@ -287,6 +293,40 @@ public:
     /** @brief Die gesteckte K6022 (nullptr = keine). */
     K6022*       k6022()       { return k6022_.get(); }
     const K6022* k6022() const { return k6022_.get(); }
+    // ─── RAM-Floppys mit Speicherfenster (Entwurf 55 §5.2: NANOS-RAF, OSS, MKD256) ──
+    // Wie die RAF: nach dem Anlegen, VOR dem ersten run()/reset().  Nur A5120/A5130/K8924
+    // (@ref unterstuetztRamFloppy).  Eine Maschine haelt EINE solche Bestueckung.
+    virtual bool unterstuetztRamFloppy() const { return false; }
+    /**
+     * @brief Steckt die Bestueckung @p typ (@ref ramFloppyTypen).
+     * @param basis erstes E/A-Tor, -1 = Vorgabe der Karte.
+     * @return false (Grund in @ref ramFloppyFehler), nichts veraendert.
+     */
+    bool installRamFloppy(const std::string& typ, int basis = -1) {
+        ram_floppy_fehler_.clear();
+        if (!unterstuetztRamFloppy()) {
+            ram_floppy_fehler_ = "Diese Maschine nimmt keine RAM-Floppy '" + typ + "' auf (nur A5120/A5130/K8924)";
+            return false;
+        }
+        if (!bestueckbar_) {
+            ram_floppy_fehler_ = "RAM-Floppy nur vor dem ersten Lauf/Reset steckbar";
+            return false;
+        }
+        if (ram_floppy_) {
+            ram_floppy_fehler_ = "Es steckt bereits eine RAM-Floppy (" + ram_floppy_->typ() + ")";
+            return false;
+        }
+        auto karte = ramFloppyErzeugen(typ, basis, ram_floppy_fehler_);
+        if (!karte || !karte->attachToBus(systemBus(), ram_floppy_fehler_)) return false;
+        ram_floppy_ = std::move(karte);
+        return true;
+    }
+    /** @brief Die gesteckte RAM-Floppy (nullptr = keine). */
+    RamFloppyKarte*       ramFloppy()       { return ram_floppy_.get(); }
+    const RamFloppyKarte* ramFloppy() const { return ram_floppy_.get(); }
+    /** @brief Grund des letzten gescheiterten @ref installRamFloppy ("" = keiner). */
+    const std::string& ramFloppyFehler() const { return ram_floppy_fehler_; }
+
     /** @brief Grund des letzten gescheiterten @ref installK6022 ("" = keiner). */
     const std::string& k6022Fehler() const { return k6022_fehler_; }
     /// Feste Basis der K6022 in allen Maschinen (Entwurf 23 §2).
@@ -352,6 +392,70 @@ public:
         if (!k5020_ || drive < 0 || drive > 1) return nullptr;
         return &k5020_->laufwerk(drive);
     }
+
+    // ─── XT-Festplattenadapter WD1002/OMTI auf 40H-43H (Entwurf 55 K9) ─────────────
+    // Wie die GIDE: nach dem Anlegen, VOR dem ersten run()/reset().  Nur A5120/A5130/K8924
+    // (@ref unterstuetztXtAdapter; CP/A `hdsk=1`, Laufwerk H:).  Kein Interrupt, kein Save-State.
+    virtual bool unterstuetztXtAdapter() const { return false; }
+    /**
+     * @brief Steckt den Adapter.
+     * @param abbild Plattenabbild ("" = ohne Platte); @param g Geometrie (Zylinder 0 = aus der Groesse)
+     * @return false (Grund in @ref xtFehler), nichts veraendert.
+     */
+    bool installXtAdapter(const std::string& abbild = "",
+                          k1520::XtAdapter::Geometrie g = k1520::XtAdapter::Geometrie()) {
+        xt_fehler_.clear();
+        if (!unterstuetztXtAdapter()) {
+            xt_fehler_ = "Diese Maschine nimmt keinen XT-Festplattenadapter auf (nur A5120/A5130/K8924)";
+            return false;
+        }
+        if (!bestueckbar_) { xt_fehler_ = "XT-Festplattenadapter nur vor dem ersten Lauf/Reset steckbar"; return false; }
+        if (xt_)           { xt_fehler_ = "Es steckt bereits ein XT-Festplattenadapter"; return false; }
+        auto karte = std::make_unique<k1520::XtAdapter>();
+        const std::string grund = karte->belegtGrund(systemBus());   // erst pruefen, dann anmelden
+        if (!grund.empty()) { xt_fehler_ = grund; return false; }
+        if (!abbild.empty() && !karte->abbildOeffnen(abbild, g, &xt_fehler_)) return false;
+        karte->attachToBus(systemBus());
+        xt_ = std::move(karte);
+        return true;
+    }
+    /** @brief Der gesteckte Adapter (nullptr = keiner). */
+    k1520::XtAdapter*       xtAdapter()       { return xt_.get(); }
+    const k1520::XtAdapter* xtAdapter() const { return xt_.get(); }
+    /** @brief Grund des letzten gescheiterten @ref installXtAdapter ("" = keiner). */
+    const std::string& xtFehler() const { return xt_fehler_; }
+
+    // ─── Festplattencontroller HDC 045-8767 auf 70H-7FH (Entwurf 55a, AP K12) ───────
+    // Wie der XT-Adapter: nach dem Anlegen, VOR dem ersten run()/reset().  Nur K8915 V3
+    // (@ref unterstuetztHdc).  WD1010 + Z80-DMA + Z80-CTC; CTC und DMA haengen hinten in der
+    // Interruptkette.  Kein Save-State (die Maschine hat keinen).
+    virtual bool unterstuetztHdc() const { return false; }
+    /**
+     * @brief Steckt den HDC 045-8767; @p abbild (leer = ohne Medium) ist eine vorhandene
+     *        `.img`/`.img.gz` mit Zylinder x 5 x 17 x 512 Byte.
+     * @return false (Grund in @ref hdcFehler), nichts veraendert.
+     */
+    bool installHdc(const std::string& abbild = "") {
+        hdc_fehler_.clear();
+        if (!unterstuetztHdc()) {
+            hdc_fehler_ = "Diese Maschine nimmt keinen Festplattencontroller 045-8767 auf (nur K8915 V3)";
+            return false;
+        }
+        if (!bestueckbar_) { hdc_fehler_ = "Festplattencontroller nur vor dem ersten Lauf/Reset steckbar"; return false; }
+        if (hdc_)          { hdc_fehler_ = "Es steckt bereits ein Festplattencontroller"; return false; }
+        auto karte = std::make_unique<k1520::Hdc8767>(nenntaktHz());
+        const std::string grund = karte->belegtGrund(systemBus());   // erst pruefen, dann anmelden
+        if (!grund.empty()) { hdc_fehler_ = grund; return false; }
+        if (!abbild.empty() && !karte->abbildOeffnen(abbild, &hdc_fehler_)) return false;
+        karte->attachToBus(systemBus());
+        hdc_ = std::move(karte);
+        hdcAnschliessen(*hdc_);
+        return true;
+    }
+    k1520::Hdc8767*       hdc()       { return hdc_.get(); }
+    const k1520::Hdc8767* hdc() const { return hdc_.get(); }
+    /** @brief Grund des letzten gescheiterten @ref installHdc ("" = keiner). */
+    const std::string& hdcFehler() const { return hdc_fehler_; }
 
     // ─── GIDE: IDE-Karte mit ATA-Platte und RTC 72421 (doc/design/50_gun_gide.md, AP G4) ──────
     // Wie K5020/K6022: nach dem Anlegen, VOR dem ersten run()/reset() gesteckt.  Die Basis (Jumper
@@ -660,6 +764,11 @@ protected:
     /** @brief Systemweiter /RESET: nur das Latch sperrt, der Inhalt bleibt (§3.4). */
     void rafReset() { if (raf_) raf_->reset(); }
 
+    /** @brief Netz-Ein der RAM-Floppy: Inhalt verworfen. */
+    void ramFloppyPowerOn() { if (ram_floppy_) ram_floppy_->powerOn(); }
+    /** @brief Systemweiter /RESET: Latches aus, der Inhalt bleibt. */
+    void ramFloppyReset() { if (ram_floppy_) ram_floppy_->reset(); }
+
     /** @brief CPU-Takt fuer die Zeichenzeiten der K6022 (alle drei Maschinen: 2,4576 MHz). */
     virtual uint32_t k6022TaktHz() const { return 2'457'600; }
     /**
@@ -695,6 +804,20 @@ protected:
     void k5020Reset() { if (k5020_) k5020_->reset(); }
     /** @brief Ende jeder run()-Scheibe: gebundene Baender nach der Schreibpause zurueckschreiben. */
     void k5020AutoFlush() { if (k5020_) k5020_->autoFlush(); }
+
+    /** @brief Laufweg, je Befehl: absolute Maschinentakte an die XT-Platte (verzoegertes Zurueckschreiben). */
+    void xtTakt(uint64_t takte) { if (xt_) xt_->takt(takte); }
+    /** @brief Systemweiter /RESET: Controller in den Leerlauf; die Platte bleibt. */
+    void xtReset() { if (xt_) xt_->reset(); }
+    /** @brief Netz-Ein. */
+    void xtPowerOn() { if (xt_) xt_->powerOn(); }
+
+    /** @brief Speicherweg und Interruptkette des frisch gesteckten HDC (nur K8915 V3). */
+    virtual void hdcAnschliessen(k1520::Hdc8767&) {}
+    /** @brief Systemweiter /RESET: WD1010, DMA, CTC zurueck; die Platte bleibt. */
+    void hdcReset() { if (hdc_) hdc_->reset(); }
+    /** @brief Netz-Ein. */
+    void hdcPowerOn() { if (hdc_) hdc_->powerOn(); }
 
     /** @brief Laufweg, je Befehl: absolute Maschinentakte an die GIDE (Platte, RTC). */
     void gideTakt(uint64_t takte) { if (gide_) gide_->takt(takte); }
@@ -740,6 +863,8 @@ protected:
     /// Erst NACH Bus und Karten der abgeleiteten Klasse zerstoert — unschaedlich, die
     /// RAF fasst den Bus in ihrem Destruktor nicht an.
     std::unique_ptr<RAF> raf_;
+    /// Wie raf_ (die Karte fasst den Bus im Destruktor nicht an).
+    std::unique_ptr<RamFloppyKarte> ram_floppy_;
     /// Wie raf_: nach Bus und Karten der abgeleiteten Klasse zerstoert; die K6022 fasst
     /// den Bus im Destruktor nicht an (Bus samt Kette sind dann schon fort).
     std::unique_ptr<K6022> k6022_;
@@ -747,6 +872,10 @@ protected:
     std::unique_ptr<K5020> k5020_;
     /// Wie k5020_ (die GIDE fasst den Bus im Destruktor nicht an; der Destruktor der Platte schreibt zurueck).
     std::unique_ptr<k1520::Gide> gide_;
+    /// Wie gide_ (der XT-Adapter fasst den Bus im Destruktor nicht an; die Platte schreibt dort zurueck).
+    std::unique_ptr<k1520::XtAdapter> xt_;
+    /// Wie xt_ (der HDC fasst den Bus im Destruktor nicht an; die Platte schreibt dort zurueck).
+    std::unique_ptr<k1520::Hdc8767> hdc_;
     /// Wie gide_ (die GUN-USB fasst den Bus im Destruktor nicht an).
     std::unique_ptr<k1520::GunUsb> gun_usb_;
     /// Wie gun_usb_ (zuletzt zerstoert: der Destruktor stoppt den Arbeitsfaden des W5100).
@@ -766,8 +895,11 @@ protected:
 private:
     bool        bestueckbar_ = true;
     std::string raf_fehler_;
+    std::string ram_floppy_fehler_;
     std::string k6022_fehler_;
     std::string k5020_fehler_;
+    std::string xt_fehler_;
+    std::string hdc_fehler_;
     std::string gide_fehler_;
     std::string gun_usb_fehler_;
     std::string gun_net_fehler_;

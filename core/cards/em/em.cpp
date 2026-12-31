@@ -250,7 +250,7 @@ void EM::spiegeln(uint16_t addr, bool write, uint8_t data) {
     else spiegel_->abweg("memRead/memWrite ohne MEN (am Bus vorbei, Testhaken)");
 }
 
-bool EM::drivesMemdi(uint16_t addr) {
+bool EM::drivesMemdi(uint16_t addr, Zyklus) {
     last_mem_page_ = uint8_t(addr >> 12);
     const bool men = (men_mask_ >> (addr >> 12)) & 1;
     if (!men && spiegel_) spiegel_->speicher(addr, false, 0xFF, false);

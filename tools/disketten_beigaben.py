@@ -128,10 +128,16 @@ def lies(disktool, abbild, name, tmp):
 #: EINE Wahrheit fuer Bauskripte und Waechter; Bootabbilder liegen in ``data/bootsektoren/``.
 ORDNER = {
     'a5120_cpa_k5601_system.hfe': 'a5120_cpa',
+    # CP/A-Treiber der neuen K1520-Karten (tools/cpa_karten/build.py, Entwurf 55 K11)
+    'a5120_cpa_k5601_karten.hfe': 'a5120_cpa',
+    # Startdisketten des BC25 / K5126 (tools/bc25/build.py, Eigenbau)
+    'a5120_bc25cpm_k5601_system.hfe': 'a5120_bc25',
+    'a5120_bc25cpm_mf6400ds_system.hfe': 'a5120_bc25',
     'a5120_scpx17_k5601_system.hfe': 'a5120_scpx17',
     'a5120_udos43_k5601_entwickler.hfe': 'a5120_udos43',
     'a5120_udos50_k5601_system.hfe': 'a5120_udos50',
     'k8915_scpx8915_v24_system.hfe': 'k8915_scpx8915',
+    'k8915_scpx8915_83_hd_system.hfe': 'k8915_scpx8915',
     'pc1715_cpa1715_system.hfe': 'pc1715_cpa1715',
     'pc1715_microdos_k5601_system.hfe': 'pc1715_microdos',
     'pc1715_cpz22_system.hfe': 'pc1715_cpz22',

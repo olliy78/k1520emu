@@ -328,6 +328,20 @@ def test_microdos1526_disketten_sind_in_der_vorgabeauswahl():
     for name in soll:
         assert ausgelieferte_diskette(name).is_file(), name
 
+def test_karten_startdisketten_sind_im_paket():
+    """Entwurf 55 K11: die CP/A-Kartendiskette, beide BC25-Disketten, die SCPX-Diskette (HDFORMAT) und die
+    K8915-HD-Diskette liegen in der Vorgabeauswahl."""
+    text = (PACKAGING / "build_payload.sh").read_text(encoding="utf-8")
+    block = text[text.index('DISKS_DEFAULT="'):]
+    block = block[len('DISKS_DEFAULT="'):].split('"', 1)[0].split()
+    soll = {"a5120_cpa_k5601_karten.hfe", "a5120_scpx17_k5601_system.hfe",
+            "a5120_bc25cpm_k5601_system.hfe", "a5120_bc25cpm_mf6400ds_system.hfe",
+            "k8915_scpx8915_83_hd_system.hfe"}
+    assert soll <= set(block)
+    for name in soll:
+        assert ausgelieferte_diskette(name).is_file(), name
+
+
 def test_bs6xx_disketten_sind_im_paket():
     """BS620 (PRG 710-1, Original, am echten Geraet getestet) und die BS610-Rekonstruktion (PRG 710, Eigenbau,
     nur im Emulator geprueft) liegen im Paket (doc/merkposten/bs600.md Nr. 14); die Frankenstein-Diskette BS600 nicht."""

@@ -14,12 +14,14 @@
 #include "core/cards/k3526/k3526.h"
 #include "core/cards/k7024/k7024.h"
 #include "core/cards/k7023/k7023.h"
+#include "core/cards/bws_poppe/bws_poppe.h"
 #include "core/cards/k3525/k3525.h"
 #include "core/cards/k3521/k3521.h"
 #include "core/cards/aup/aup.h"
 #include "core/peripherals/k7636/k7636.h"
 #include "core/cards/k8025/k8025.h"
 #include "core/cards/k5122/k5122.h"
+#include "core/cards/k5126/k5126.h"
 #include "core/machines/laufwerke.h"
 #include "core/cards/em/em.h"
 #include "core/peripherals/k7637/k7637.h"
@@ -93,6 +95,13 @@ public:
          * Ohne Sperre: Software, die mehr Speicher braucht (CP/A will den oberen Bereich),
          * scheitert eben (Regel 4).  Unbelegte Adressen lesen den offenen Bus (FFH).
          */
+        /**
+         * @brief Floppy-Controller (Entwurf 55 §5.2): `K5122` (Vorgabe), `K5120` (Bauart der
+         *        K5122, @ref K5122::Bauart) oder `K5126` (eigene Karte mit U8272 und DMA 8257).
+         */
+        enum class Afs { K5122 = 0, K5120 = 1, K5126 = 2 };
+        Afs afs = Afs::K5122;
+
         enum class Ram { K3526 = 0, K3525_1x = 1, K3525_2x = 2, K3525_4x = 3 };
         Ram ram = Ram::K3526;
 
@@ -105,9 +114,17 @@ public:
          *   FC00–FFFFH trifft beide Karten, Lesen dort liefert die K7023 (zuletzt registriert),
          *   F800–FBFFH die K7024.  Der Umschalter (@ref bildschirm_schalter,
          *   @ref setBildschirmSchalter) waehlt das angezeigte Bild UND die Bruecke Bit 6.
+         * - `DSY5` — Bauart der K7024 (@ref K7024::A5120Config::Bauart): Bit 7 = Zeichen invers;
+         *   Bruecke und Zwischenstand wie `K7024`.  Nicht mit dem Umschalter kombinierbar.
+         * - `BWS` — Farb-BWS von Heiko Poppe (Entwurf 55 K7, core/cards/bws_poppe): 80x24 oder
+         *   64x32 in Farbe, F800H mit /MEMDI, Register F1H/F2H; CP/A `crt=bwshp`.  Bruecke wie
+         *   `K7024`; statt der K7024, nicht mit dem Umschalter kombinierbar.
          */
-        enum class Bildschirm { K7024 = 0, K7023 = 1, Beide = 2 };
+        enum class Bildschirm { K7024 = 0, K7023 = 1, Beide = 2, DSY5 = 3, BWS = 4 };
         Bildschirm bildschirm = Bildschirm::K7024;
+
+        /// JP4 der Farb-BWS: nach /RESET 64x32 statt 80x24 (nur bei `bildschirm == BWS`).
+        bool bws_start64 = false;
 
         /// Anfangsstellung des Umschalters bei `bildschirm == Beide` (`K7024` | `K7023`);
         /// sonst ohne Bedeutung.  Zur Laufzeit: @ref setBildschirmSchalter.
@@ -425,6 +442,14 @@ public:
     }
     /// Gestecktes Lade-ROM (Config::laderom).
     K2526::Laderom laderom() const { return zre_.laderom(); }
+    /// Floppy-Controller (Config::afs).
+    Config::Afs afs() const {
+        if (k5126_) return Config::Afs::K5126;
+        return afs_.bauart() == K5122::Bauart::K5120 ? Config::Afs::K5120 : Config::Afs::K5122;
+    }
+    /// Floppy-Controller K5126 (nur mit Config::afs = K5126, sonst nullptr).
+    k1520::K5126*       k5126()       { return k5126_.get(); }
+    const k1520::K5126* k5126() const { return k5126_.get(); }
     /// Bildschirmkarte K7023.01 / Tastatur K7636 / RAM-Karte K3525 Nr. @p i — nur, wenn
     /// die Option sie steckt (sonst nullptr).
     /// Die K7024 (Objekt besteht immer; am Bus nur mit `K7024` oder `Beide`).
@@ -458,15 +483,19 @@ public:
     // Das Bild kommt von der angezeigten Karte (@ref zeigtK7023): K7023 512×256 (64×16
     // Zeichen), K7024 640×288.  Bei `Beide` wechselt die Groesse mit dem Umschalter.
     const uint8_t* framebuffer() const override;
-    int  fbWidth()  const override { return zeigtK7023() ? K7023::kFbW : 640; }
-    int  fbHeight() const override { return zeigtK7023() ? K7023::kFbH : 288; }
+    // Die Farb-BWS liefert Farbindizes (@ref fbPalette), 640x240 bzw. 384x256.
+    int  fbWidth()  const override { return bws_ ? bws_->fbWidth()  : zeigtK7023() ? K7023::kFbW : 640; }
+    int  fbHeight() const override { return bws_ ? bws_->fbHeight() : zeigtK7023() ? K7023::kFbH : 288; }
+    int  fbPalette(uint32_t* rgb, int cap) const override;
     bool fbDirty()  const override {
+        if (bws_) return bws_->fbDirty();
         return bild_gewechselt_.load(std::memory_order_relaxed) ||
                (zeigtK7023() ? k7023_->fbDirty() : screen_.fbDirty());
     }
     void fbClearDirty() override {
         bild_gewechselt_.store(false, std::memory_order_relaxed);
-        if (zeigtK7023()) k7023_->fbClearDirty(); else screen_.fbClearDirty();
+        if (bws_) bws_->fbClearDirty();
+        else if (zeigtK7023()) k7023_->fbClearDirty(); else screen_.fbClearDirty();
     }
 
     // Console (CLI) mode — nur die K7024 kennt ihn; an der K7023 ohne Wirkung.
@@ -476,6 +505,7 @@ public:
     bool consolePoll(int& x, int& y, char& ch) override;
     /// Bildspeicher der angezeigten Karte direkt (Bereichspruefung in der C-ABI/Karte).
     uint8_t screenChar(int col, int row) const override {
+        if (bws_) return bws_->zeichen(col, row);   // Zeichen-RAM, auch bei eingeblendetem Farb-RAM
         return zeigtK7023() ? k7023_->vramRead(col, row) : screen_.vramRead(col, row);
     }
 
@@ -496,8 +526,11 @@ public:
     void printerSend(uint8_t byte) override;
 
     // Debug bus passthrough helpers.
-    /** @brief Read memory through the machine bus for diagnostics. */
-    uint8_t memReadDebug(uint16_t addr) override { return bus_.memRead(addr); }
+    /** @brief Read memory through the machine bus for diagnostics.
+     *  Sicht wie beim Befehlsholen: eine MKD256 mit eingeschaltetem Lesen verdeckt den
+     *  Hauptspeicher nur fuer Datenzyklen, der Disassembler zeigte sonst die Karte
+     *  (Karteninhalt: `ramfloppy_peek`).  Fuer alle anderen Vorrangspeicher gleich. */
+    uint8_t memReadDebug(uint16_t addr) override { return bus_.memRead(addr, true); }
     /** @brief Write memory through the machine bus for diagnostics. */
     void memWriteDebug(uint16_t addr, uint8_t data) override { bus_.memWrite(addr, data); }
     /** @brief Read I/O port through the machine bus for diagnostics. */
@@ -633,6 +666,10 @@ public:
         // wenn ohne Inhalt erfasst).  Eigenes Feld statt Teil von device_state: es
         // wird VOR allem anderen geprueft, ein unpassender Stand aendert nichts.
         std::vector<uint8_t> raf_state;
+        /// RAM-Floppy mit Fenster (Entwurf 55): leer = keine gesteckt / Stand ohne Angabe.
+        std::vector<uint8_t> ramfloppy_state;
+        /// Farb-BWS (Entwurf 55 K7): leer = Maschine ohne; muss zur Bestueckung passen.
+        std::vector<uint8_t> bws_state;
     };
     /**
      * @brief Capture the current machine state into @p s.
@@ -678,11 +715,15 @@ public:
 
 protected:
     K1520Bus& systemBus() override { return bus_; }
+    bool unterstuetztRamFloppy() const override { return true; }   // Entwurf 55
+    bool unterstuetztXtAdapter() const override { return true; }   // Entwurf 55 K9
 
 private:
     void wireBackplane();
     /// RAF-Teil eines Stands pruefen und uebernehmen (false + state_error_ bei Unpassendem).
     bool rafZustandLaden(const std::vector<uint8_t>& raf_state);
+    /// RAM-Floppy-Teil eines Stands pruefen, ohne etwas zu aendern.
+    bool ramFloppyZustandPruefen(const std::vector<uint8_t>& block);
 
     /** @brief Systemweiter /RESET (ZVE1 + alle peripheren Bausteine); s. .cpp. */
     void resetHardware();
@@ -703,6 +744,8 @@ private:
     K7024         screen_;    // slot 5: video
     K8025         ass_;       // slot 3: serial
     K5122         afs_;       // slot 2: floppy (formatagnostischer Streaming-Controller)
+    /// K5126 statt der K5122 am Bus; die Laufwerke sind weiter die der (dann ungesteckten) K5122.
+    std::unique_ptr<k1520::K5126> k5126_;
     std::unique_ptr<EM> em_;  // A5120.16: Erweiterungsmodul (nur mit Config::em)
 
     K7637         kbd_;
@@ -724,6 +767,7 @@ private:
     // Umschalter bei Bildschirm::Beide (Entwurf 33 N2): aus dem GUI-Faden gesetzt, im
     // Rechenfaden gelesen (Bruecken-Quelle der K2526, Bild-Abfragen) — atomar, kein Mutex.
     static constexpr uint8_t kSchalterK7024 = 0, kSchalterK7023 = 1;
+    std::unique_ptr<BwsPoppe> bws_;   ///< Farb-BWS (Config::Bildschirm::BWS), sonst leer
     std::atomic<uint8_t> schalter_{kSchalterK7024};
     std::atomic<bool> bild_gewechselt_{false};   ///< erzwingt ein fbDirty nach dem Umschalten
 

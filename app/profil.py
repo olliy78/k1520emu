@@ -141,10 +141,17 @@ class Programmprofil:
     #: unter *Einstellungen ▸ Allgemein* (doc/design/22_raf512.md §7).  Alle drei
     #: Programme bieten sie an; ohne sie laeuft die Maschine stets ohne RAF.
     raf_wahl: bool = True
+    #: RAM-Floppys mit Speicherfenster (`app/raf.py::RAMFLOPPY_TYPEN`, Entwurf 55), die das
+    #: Auswahlfeld „RAM-Disk“ zusaetzlich anbietet: nur das A5120-Programm (A5120/A5130/K8924).
+    ramfloppy_typen: Tuple[str, ...] = ()
     #: Gruppe „Erweiterungskarten" unter *Einstellungen ▸ Allgemein* mit der IDE-Karte GIDE samt
     #: Uhr (`app/gide.py`, doc/design/50_gun_gide.md G6).  Spaeter haengen sich USB (U3) und
     #: Netzwerk (N3) in dieselbe Gruppe.  Nicht am P8000 (kein K1520-Bus) und nicht am MC80.
     erweiterungskarten: bool = True
+    #: XT-Festplattenadapter auf 40H-43H (`app/xt.py`, Entwurf 55 K9): nur das A5120-Programm.
+    xt_wahl: bool = False
+    #: Festplattencontroller 045-8767 auf 70H-7FH (`app/hdc.py`, Entwurf 55a): nur der K8915 (V3).
+    hdc_wahl: bool = False
     #: Vorauswahl der E/A-Basis der Steckkarten (`app/kartenwahl.py`): so gewaehlt, dass die Vorauswahlen
     #: aller drei Karten UNTEREINANDER und mit RAF, Kassette K5020, Lochstreifen K6022 und den festen Karten
     #: der Maschine disjunkt sind (Waechter `test_vorauswahl_kollidiert_nirgends`).
@@ -388,6 +395,9 @@ class Programmprofil:
                 "laderom": hardware["laderom"],
                 "em": self.modell_em(modell, hardware) or "none",
             }
+            # Floppy-Controller: nur die abweichende Wahl (K5122 ist die Kern-Vorgabe).
+            if hardware.get("afs", "k5122") != "k5122":
+                konfig["afs"] = hardware["afs"]
             # Sicherheitsstecker (AP S3b, K7636 seit S4): nur wenn gesteckt.
             if hardware.get("sicherheitsstecker", "0") != "0":
                 konfig["sicherheitsstecker"] = hardware["sicherheitsstecker"]
@@ -575,6 +585,8 @@ BS600_HINWEIS = ("BS600: Die Fassung BS620 läuft nur am PRG 710-1 (Tastatur K76
                  "BS610 gehört zum PRG 710.")
 
 A5120 = Programmprofil(
+    xt_wahl=True,
+    ramfloppy_typen=("nanos1", "nanos2", "nanos3", "nanos4", "oss", "mkd256", "mkd512"),
     maschine="a5120",
     programm="a5120emu",
     titel="A5120 Emulator",
@@ -609,10 +621,14 @@ A5120 = Programmprofil(
          (("k3525_1", "1x K3525 16KB"), ("k3525_2", "2x K3525 32KB"),
           ("k3525_4", "4x K3525 64KB"), ("k3526", "K3526 64KB")), ()),
         ("bildschirm", "Bildschirmkarte:",
-         "K7024 (80x24, Zeichen 8x12) und/oder K7023 (64x16).  Mit beiden Karten wählt der "
+         "K7024 (80x24, Zeichen 8x12) und/oder K7023 (64x16); DSY5 = K7024 mit zeichenweise "
+         "inverser Darstellung (Bit 7, CP/A crt=dsy5); Farb-BWS von H. Poppe (80x24 und 64x32 in "
+         "16 Farben, CP/A crt=bwshp).  Mit beiden Karten wählt der "
          "Schiebeschalter darunter, welche das Bild liefert; er wirkt sofort.",
          (("k7024", "K7024 Auflösung 24x80"), ("k7023", "K7023 Auflösung 16x64"),
-          ("beide", "K7024 und K7023 mit Umschalter")), ()),
+          ("beide", "K7024 und K7023 mit Umschalter"),
+          ("dsy5", "DSY5 24x80 (invers durch Bit 7)"),
+          ("bws", "Farb-BWS (nach Reset 80x24)"), ("bws64", "Farb-BWS (nach Reset 64x32)")), ()),
         ("tastatur", "Tastatur:",
          "K7636 parallel am U-Bus der K2526, K7637 seriell am Kanal der K8025.",
          (("k7636", "K7636 (parallel)"), ("k7637", "K7637 (seriell)")), ()),
@@ -624,9 +640,15 @@ A5120 = Programmprofil(
          (("0", "keiner"), ("1", "01 Chefschalter"), ("2", "02 1. Bedienebene"),
           ("3", "03 (Stopfen 1+2)"), ("4", "04 (Stopfen 3)"), ("5", "05 (Stopfen 1+3)"),
           ("6", "06 5. Bedienebene")), ()),
+        ("afs", "Floppy-Controller:",
+         "K5122 (Vorgabe) oder die ältere K5120: feste Datenrate 250 kbit/s, deshalb keine 8\"-"
+         "Disketten in MFM; Software und Lade-ROM sind dieselben.  K5126 (U8272 mit DMA, wie im "
+         "BC25) braucht das Lade-ROM und das CP/M des BC25.",
+         (("k5122", "K5122"), ("k5120", "K5120 (250 kbit/s)"), ("k5126", "K5126 (U8272, BC25)")), ()),
         ("laderom", "Lade-ROM:",
          "Lade-ROM der K2526.  V0.6 liest die BCU-Disketten „SYL auf Spur 1“; UL4 (Wilfling) bootet nach der Diskette von der GIDE-Platte (Basis D0H, Karte unter Erweiterungskarten stecken).",
-         (("v09_2", "V0.9_2"), ("v09_1", "V0.9_1"), ("v06", "V0.6"), ("ul4", "UL4 (GIDE-Boot)")), ()),
+         (("v09_2", "V0.9_2"), ("v09_1", "V0.9_1"), ("v06", "V0.6"), ("ul4", "UL4 (GIDE-Boot)"),
+          ("bc25_lr3", "BC25 5,25\" (K5126)"), ("bc25_lr1", "BC25 8\" (K5126)")), ()),
         ("erweiterungsmodul", "Erweiterungsmodul:",
          "EM064/EM256 mit dem U8001 (A5120.16): nur am A5120 und nur mit der K3526 (64 KB) als RAM.  "
          "EM1024 (1 MB) ist eine Neuentwicklung ohne historisches Vorbild.",
@@ -659,6 +681,7 @@ K8915 = Programmprofil(
     frontplatte=True,
     eigene_aktionen=("nmi",),
     modellwahl=True,
+    hdc_wahl=True,
     # doc/design/24_k8915_varianten.md R5: die Schluessel sind technisch und bleiben,
     # nur die Anzeigetexte tragen die Geraetenamen V3/V2 (F1, 2026-10-05: „Gen 2“ = V2).  Fehlt ``general.model`` (Vorgabe-
     # datei, aeltere Konfigurationen), ist es der V3.  Ein EM gibt es hier nicht

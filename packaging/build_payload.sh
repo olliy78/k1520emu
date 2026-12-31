@@ -48,8 +48,13 @@ GW=yes
 # Seit 2026-11-03: MicroDOS 1526 (tools/microdos/build.py, vier Bootdisketten; Auslieferung vom Anwender freigegeben).
 # Seit 2026-11-08: die sieben SIOS-1526-Disketten (disks/a5120_sios1526/, tools/sios_a5120/build.py;
 # vom Anwender zur Auslieferung freigegeben).
+# Seit Entwurf 55 K11: die beiden BC25-Disketten (Eigenbauten, tools/bc25/build.py) und die CP/A-Startdiskette der
+# neuen K1520-Karten (a5120_cpa_k5601_karten.hfe, tools/cpa_karten/build.py; vom Anwender am 2026-12-31 freigegeben).
 # Alles aus disks/: --disks all.
 DISKS_DEFAULT="a5120_cpa_k5601_system.hfe
+a5120_cpa_k5601_karten.hfe
+a5120_bc25cpm_k5601_system.hfe
+a5120_bc25cpm_mf6400ds_system.hfe
 a5120_scpx17_k5601_system.hfe
 a5120_udos43_k5601_entwickler.hfe
 a5120_udos50_k5601_system.hfe
@@ -58,6 +63,7 @@ a5120_microdos26_k5601_parallel.hfe
 a5120_microdos26_k5600_10_seriell.hfe
 a5120_microdos26_k5600_10_parallel.hfe
 k8915_scpx8915_v24_system.hfe
+k8915_scpx8915_83_hd_system.hfe
 prg710_udos43_k5601_system.hfe
 prg710-1_udos43_k5601_v43_189.hfe
 prg710_scpx15_system.hfe

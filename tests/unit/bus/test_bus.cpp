@@ -232,7 +232,7 @@ public:
     const K1520Bus* bus = nullptr;
     bool     memdi_seen_in_read = false;
     explicit MockMemdi(uint16_t b) : base(b) { std::fill(buf, buf + 256, 0x5A); }
-    bool    drivesMemdi(uint16_t a) override { return claim && (a & 0xFF00) == base; }
+    bool    drivesMemdi(uint16_t a, Zyklus) override { return claim && (a & 0xFF00) == base; }
     uint8_t memRead(uint16_t a) override {
         if (bus) memdi_seen_in_read = bus->memdiActive();
         return buf[a - base];

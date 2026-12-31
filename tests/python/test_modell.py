@@ -26,12 +26,14 @@ def test_normalize_is_case_insensitive_for_known_keys():
 
 def test_every_model_has_label_title_and_complete_defaults():
     optionen = {"ram", "bildschirm", "tastatur", "laderom", "erweiterungsmodul",
-                "kassette", "aup", "k3521_anzahl", "laufwerke", "sicherheitsstecker"}
+                "kassette", "aup", "k3521_anzahl", "laufwerke", "sicherheitsstecker", "afs"}
     for schluessel, beschriftung, titel in modell.MODELS:
         assert modell.label(schluessel) == beschriftung
         assert modell.titel(schluessel) == titel == f"{beschriftung} Emulator"
         assert set(modell.vorgabe(schluessel)) == optionen
         assert len(modell.vorgabe(schluessel)["laufwerke"]) == 4
+        # K5120/K5126 sind Optionen (Entwurf 55), kein Modell bringt sie mit.
+        assert modell.vorgabe(schluessel)["afs"] == "k5122"
 
 
 def test_vorgabe_ist_eine_kopie():

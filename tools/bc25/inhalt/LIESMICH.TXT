@@ -1,0 +1,28 @@
+CP/M 2.2 des BC25 - Startdiskette zum Floppy-Controller K5126 (Eigenbau)
+========================================================================
+
+Diese Diskette ist im Emulator aus Einzelteilen neu zusammengesetzt (CCP und
+BDOS des BC25, BIOS aus den Quellen uebersetzt); sie ist keine Kopie einer
+erhaltenen Diskette. Es gibt sie als 5,25-Zoll- und als 8-Zoll-Fassung.
+
+Einstellungen im Emulator (a5120emu, Einstellungen - Allgemein):
+  Floppy-Controller   K5126
+  Lade-ROM            BC25 5,25 Zoll  bzw.  BC25 8 Zoll (passend zur Diskette)
+  Tastatur            K7636
+  Laufwerke           K5601 (5,25 Zoll) bzw. MF6400-DS (8 Zoll)
+
+EINSCHRAENKUNGEN
+----------------
+- Welche Tastatur das BC25 hatte, ist nicht belegt. Mit der K7636 schliesst
+  man eine Zeile NUR mit der Linkspfeil-Taste der Bildschirmtastatur ab
+  (untere Reihe, rechts neben ENTER). ENTER und die Return-Taste des Rechners
+  werden nicht uebersetzt.
+- FORM (Disketten formatieren) verlangt beim Sektorversatz den Wagenruecklauf,
+  den die K7636 nicht erzeugt: FORM ist am Bildschirm nicht zu Ende zu
+  bedienen. Leere Disketten legt man mit dem k1520DiskTool an.
+- FORM ist auf 8 Zoll nicht geprueft.
+
+PROGRAMME
+---------
+  PIP, STAT     Dateien kopieren / Belegung
+  FORM          Formatierprogramm (siehe oben)

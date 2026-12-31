@@ -76,6 +76,7 @@ TEST(FsCatalog, ProfilnamenSindEinStabilerVertrag) {
     // Familie) oder ein Name, den `create --fs` und die Oberflaeche brauchen.
     const std::vector<std::string> erwartet = {
         "cpa_ds80_5x1024_boot", "cpa_ds80_5x1024_daten",
+        "bc25_ds80_5x1024_boot", "bc25_ds81_16x512_boot",
         "scpx_ds80_16x256_boot", "scpx_ds80_5x1024_boot",
         "udos_ds77_26x128", "udos_ss77_26x128", "udos_ss40_26x128",
         // UDOS auf dem 8-Zoll-MF3200 (FM): `create` nimmt das Verfahren aus dem Format

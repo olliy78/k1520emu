@@ -30,7 +30,7 @@
  * `--raf raf128|raf512|raf2m` steckt eine RAM-Floppy (alle Maschinen); Befehl `raf`.
  * `--ausfuehrung neu|alt|kmbg` / `--laufwerke P0,P1,…` (A5120, AP A6): altes Geraet mit
  * K7023 64×16 + K7636; Bildschirmbefehle lesen dann die K7023 (tools/dbg_machine.h).
- * `--ram k3526|k3525_1|k3525_2|k3525_4`, `--bildschirm k7024|k7023|beide`, `--schalter k7024|k7023`
+ * `--ram k3526|k3525_1|k3525_2|k3525_4`, `--bildschirm k7024|k7023|beide|dsy5|bws|bws64`, `--schalter k7024|k7023`
  * (A5120, Entwurf 33 N4): Einzeloptionen; bei `beide` legt `screen select k7024|k7023` den
  * Bildschirm-Umschalter zur Laufzeit um.
  * `--k3521 ADR|aus`, `--k3521-memdi bus|memdi1|memdi2`, `--k3521-datei PFAD` (A5120, N10b): akkugepuffertes
@@ -40,6 +40,7 @@
  * `--aup [--aup-alpha led|ohne|mit]` (A5120, N10c): AUP 062-8531 Tastaturteil auf 40H-43H; Befehl `aup`
  *   (Zustand), `aup taste T POS` (druecken + loesen, T 0 = K7633, 1 = Kundentastatur, POS hex),
  *   `aup schluessel 1|2 an|aus`.
+ * `--afs k5122|k5120|k5126` (A5120): Floppy-Controller.
  * `--laderom v06|v09_1|v09_2` (A5120, AP A7): gestecktes Lade-ROM (Vorgabe v09_2 = zre.rom;
  * v06 startet BCU 880 „SYL auf Spur 1“, doc/a5120_alt/laderom.md).
  * `--tastatur k7636|k7637` (A5120, AP A7): Tastatur abweichend von der Ausfuehrung.
@@ -239,7 +240,8 @@ int main(int argc, char** argv){
     const char* tastatur_opt = nullptr; // --tastatur k7636|k7637: Tastatur (A5120, AP A7)
     int bedien_opt = 0;                 // --sicherheitsstecker 0..6: Sicherheitsstecker der K7637 (AP S3b)
     const char* ram_opt = nullptr;        // --ram k3526|k3525_1|k3525_2|k3525_4 (Entwurf 33 N4)
-    const char* bildschirm_opt = nullptr; // --bildschirm k7024|k7023|beide
+    const char* afs_opt = nullptr;        // --afs k5122|k5120|k5126: Floppy-Controller
+    const char* bildschirm_opt = nullptr; // --bildschirm k7024|k7023|beide|dsy5|bws|bws64
     const char* schalter_opt = nullptr;   // --schalter k7024|k7023: Anfangsstellung bei beide
     const char* k3521_opt = nullptr;      // --k3521 ADR|aus: akkugepuffertes RAM (N10b)
     const char* k3521_memdi_opt = nullptr; // --k3521-memdi bus|memdi1|memdi2
@@ -248,9 +250,12 @@ int main(int argc, char** argv){
     const char* aup_alpha_opt = nullptr;   // --aup-alpha led|ohne|mit
     bool aup_sonder_opt = false;           // --aup-sonder: Sonderschnittstelle (N10d)
     bool gide_opt = false; int gide_basis = -1; std::string gide_image;   // --gide[=basis] / --gide-image
+    bool xt_opt = false; std::string xt_image;                            // --xt / --xt-image
+    bool hdc_opt = false; std::string hdc_image;                          // --hdc / --hdc-image (K8915)
     SoundOpts sound_opt;   // --sound[=basis] / --sound-takt/-kanal/-chip / --wav
     bool usb_opt = false; int usb_basis = -1; std::string usb_dir;   // --usb[=basis] / --usb-dir
     bool net_opt = false; int net_basis = -1;   // --net[=basis]: KCNet-Netzkarte
+    const char* ramfloppy_opt = nullptr; // --ramfloppy nanos1..4[@basis]|oss|mkd256|mkd512 (Entwurf 55)
     const char* raf_opt = nullptr; // --raf none|raf128|raf512|raf2m: RAM-Floppy auf 88H/89H
     const char* mon8_opt = nullptr; const char* mon16_opt = nullptr; // --mon8/--mon16: ROM-Fassung der Monitore (P8000)
     const char* plattepar_opt = nullptr; // --plattepar aus|ergaenzen: Parametersatz einer Platte ohne PAR ergaenzen (Kern-Vorgabe) oder nicht (p8000emu-Vorgabe)
@@ -295,6 +300,7 @@ int main(int argc, char** argv){
         else if (!strcmp(argv[i],"--tastatur") && i+1<argc) tastatur_opt=argv[++i];
         else if (!strcmp(argv[i],"--sicherheitsstecker") && i+1<argc) bedien_opt=atoi(argv[++i]);
         else if (!strcmp(argv[i],"--ram") && i+1<argc) ram_opt=argv[++i];
+        else if (!strcmp(argv[i],"--afs") && i+1<argc) afs_opt=argv[++i];
         else if (!strcmp(argv[i],"--bildschirm") && i+1<argc) bildschirm_opt=argv[++i];
         else if (!strcmp(argv[i],"--schalter") && i+1<argc) schalter_opt=argv[++i];
         else if (!strcmp(argv[i],"--k3521") && i+1<argc) k3521_opt=argv[++i];
@@ -304,6 +310,7 @@ int main(int argc, char** argv){
         else if (!strcmp(argv[i],"--aup-sonder")) aup_opt=aup_sonder_opt=true;
         else if (!strcmp(argv[i],"--aup-alpha") && i+1<argc) { aup_opt=true; aup_alpha_opt=argv[++i]; }
         else if (!strcmp(argv[i],"--raf") && i+1<argc) raf_opt=argv[++i];
+        else if (!strcmp(argv[i],"--ramfloppy") && i+1<argc) ramfloppy_opt=argv[++i];
         else if (!strcmp(argv[i],"--wdc") && i+1<argc) wdc_opt=argv[++i];
         else if (!strcmp(argv[i],"--plattepar") && i+1<argc) plattepar_opt=argv[++i];
         else if (!strcmp(argv[i],"--mon8") && i+1<argc) mon8_opt=argv[++i];
@@ -316,6 +323,10 @@ int main(int argc, char** argv){
         else if (!strcmp(argv[i],"--atp-zusatz")) atp_opt=true;
         else if (!strcmp(argv[i],"--ptape")) ptape_opt=true;
         else if (dbgm::parseGideOpt(argv[i],gide_basis)) gide_opt=true;
+        else if (!strcmp(argv[i],"--xt")) xt_opt=true;
+        else if (!strcmp(argv[i],"--hdc")) hdc_opt=true;
+        else if (!strcmp(argv[i],"--hdc-image") && i+1<argc) { hdc_opt=true; hdc_image=argv[++i]; }
+        else if (!strcmp(argv[i],"--xt-image") && i+1<argc) { xt_opt=true; xt_image=argv[++i]; }
         else if (!strcmp(argv[i],"--gide-image") && i+1<argc) { gide_opt=true; gide_image=argv[++i]; }
         else if (sound_opt.parse(argv[i])) {}
         else if (dbgm::parseUsbOpt(argv[i],usb_basis)) usb_opt=true;
@@ -369,10 +380,10 @@ int main(int argc, char** argv){
         if (mcfg.em==A5120Machine::Config::Em::none){ fprintf(stderr,"--em-zufall: nur mit --em\n"); return 2; }
         if (!a5120konfig::saat(em_zufall_opt, mcfg.em_zufall)){ fprintf(stderr,"--em-zufall: Zahl 0..4294967295 erwartet (0 = aus)\n"); return 2; }
     }
-    if (ausf_opt || lw_opt || laderom_opt || tastatur_opt || ram_opt || bildschirm_opt || schalter_opt || k3521_opt || k3521_memdi_opt || k3521_datei_opt){
-        if (art!=dbgm::Art::A5120){ fprintf(stderr,"--ausfuehrung/--laufwerke gibt es nur am A5120 (ebenso --laderom/--tastatur/--ram/--bildschirm/--schalter/--k3521*)\n"); return 2; }
+    if (ausf_opt || lw_opt || laderom_opt || tastatur_opt || ram_opt || bildschirm_opt || schalter_opt || k3521_opt || k3521_memdi_opt || k3521_datei_opt || afs_opt){
+        if (art!=dbgm::Art::A5120){ fprintf(stderr,"--ausfuehrung/--laufwerke gibt es nur am A5120 (ebenso --afs/--laderom/--tastatur/--ram/--bildschirm/--schalter/--k3521*)\n"); return 2; }
         std::string err;
-        if (!dbgm::parseAusfuehrung(ausf_opt, lw_opt, mcfg, err, laderom_opt, tastatur_opt, ram_opt, bildschirm_opt, schalter_opt, k3521_opt, k3521_memdi_opt, k3521_datei_opt)){ fprintf(stderr,"%s\n",err.c_str()); return 2; }
+        if (!dbgm::parseAusfuehrung(ausf_opt, lw_opt, mcfg, err, laderom_opt, tastatur_opt, ram_opt, bildschirm_opt, schalter_opt, k3521_opt, k3521_memdi_opt, k3521_datei_opt, afs_opt)){ fprintf(stderr,"%s\n",err.c_str()); return 2; }
     }
     if (aup_opt){
         if (art!=dbgm::Art::A5120){ fprintf(stderr,"--aup gibt es nur am A5120\n"); return 2; }
@@ -464,6 +475,10 @@ int main(int argc, char** argv){
         if (!keine && !m.base().installRaf(rt)){
             fprintf(stderr,"--raf: %s\n",m.base().rafFehler().c_str()); return 2; }
     }
+    if (ramfloppy_opt){
+        std::string err;
+        if (!dbgm::steckeRamFloppy(m.base(), ramfloppy_opt, err)){ fprintf(stderr,"--ramfloppy: %s\n",err.c_str()); return 2; }
+    }
     if (bedien_opt){
         auto* a5 = dynamic_cast<A5120Machine*>(&m.base());
         if (!a5 || !a5->setSicherheitsstecker(bedien_opt)){ fprintf(stderr,"--sicherheitsstecker: 0..6, nur am A5120 mit K7637\n"); return 2; }
@@ -478,6 +493,8 @@ int main(int argc, char** argv){
     { std::string err;   // ebenfalls vor dem ersten Lauf
       if (!dbgm::steckeK6022(m.base(), ptape_opt, err)){ fprintf(stderr,"--ptape: %s\n",err.c_str()); return 2; }
       if (!dbgm::steckeK5020(m.base(), tape_opt, tape1_opt, tape2_opt, err)){ fprintf(stderr,"--tape: %s\n",err.c_str()); return 2; }
+      if (!dbgm::steckeXt(m.base(), xt_opt, xt_image, err)){ fprintf(stderr,"--xt: %s\n",err.c_str()); return 2; }
+      if (!dbgm::steckeHdc(m.base(), hdc_opt, hdc_image, err)){ fprintf(stderr,"--hdc: %s\n",err.c_str()); return 2; }
       if (!dbgm::steckeGide(m.base(), gide_opt, gide_basis, gide_image, err)){ fprintf(stderr,"--gide: %s\n",err.c_str()); return 2; }
       if (!dbgm::steckeUsb(m.base(), usb_opt, usb_basis, usb_dir, err)){ fprintf(stderr,"--usb: %s\n",err.c_str()); return 2; }
       if (!dbgm::steckeNet(m.base(), net_opt, net_basis, err)){ fprintf(stderr,"--net: %s\n",err.c_str()); return 2; }
@@ -1849,7 +1866,8 @@ int main(int argc, char** argv){
     auto screenFind = [&](const std::string& pat, int* hitRow, int* hitCol)->bool{
         bool rx = pat.size()>=2 && pat.front()=='/' && pat.back()=='/';
         std::regex re; if (rx){ try{ re.assign(pat.substr(1,pat.size()-2)); }catch(...){ rx=false; } }
-        for (int row=0;row<24;++row){ char ln[81]; vramRow(row,ln); std::string s(ln);
+        const int zeilen = m.bwsBild() ? m.screenRows() : 24;
+        for (int row=0;row<zeilen;++row){ char ln[81]; vramRow(row,ln); std::string s(ln);
             if (rx){ std::smatch mo; if(std::regex_search(s,mo,re)){
                         if(hitRow)*hitRow=row; if(hitCol)*hitCol=(int)mo.position(0); return true; } }
             else   { size_t p=s.find(pat); if(p!=std::string::npos){
@@ -2481,6 +2499,7 @@ int main(int argc, char** argv){
         k1520term::Keyboard kb;
         k1520term::ScreenDiff scr;
         k1520term::ScreenDiff::clear(stderr);
+        scr.setInvers(m.bit7Invers());
         scr.invalidate();
 
         // Anschlagstakt: der K7637 sendet den Code SOFORT beim Druecken und wiederholt
@@ -2518,7 +2537,7 @@ int main(int argc, char** argv){
             }
 
             goSilent(per_frame);
-            scr.render([&](int r,int c){ return m.screenByte(r,c); }, stderr, status);
+            scr.render([&](int r,int c){ return m.screenCell(r,c); }, stderr, status);
             if (hit) break;                             // Haltepunkt → zurueck in den Debugger
 
             next += std::chrono::milliseconds(20);
@@ -3551,10 +3570,13 @@ int main(int argc, char** argv){
               "  AUP      aup      (mit --aup) Kommando, Lampen, Hupe, Schluessel;  aup taste <0|1> <pos>  aup schluessel <1|2> <an|aus>\n"
               "  KASSETTE tape     (mit --tape) K5020: Karte, je Geraet Kassette/Seite/Kopf/Bloecke/Bindung\n"
               "          tape <1|2> [A|B]       Blockliste einer Seite;  tape <1|2> <A|B> <i>  Rohbytes von Block i\n"
+              "  HDC     hdc       (mit --hdc, K8915) Latches, WD1010-Register, Zaehler, Platte (ohne Nebenwirkung)\n"
+              "  XT      xt        (mit --xt) Phase, Status, letztes Kommando, Sense, Zaehler, Platte (ohne Nebenwirkung)\n"
               "  GIDE    gide      (mit --gide) Basis, LH, letzter Befehl, Zaehler, Platte, Task-File (ohne Nebenwirkung), RTC\n"
               "  SOUND   ay        (mit --sound) AY-Register, Kanaele (Tonperiode/Hz, Pegel), Huellkurve, Ports, Karten-CTC (ohne Nebenwirkung)\n"
               "  GUN-USB usb       (mit --usb) Basis, Stick, Zaehler, Ausgabe-FIFO, PIO-Zustand (ohne Nebenwirkung)\n"
               "  KCNet   net       (mit --net) Basis, Version, Link, Zaehler, W5100-Sockets (SR, Ziel, Wirtsport), PIO (ohne Nebenwirkung)\n"
+              "  RAMFLOPPY ramfloppy (mit --ramfloppy) Typ, Groesse, Latches je Karte;  ramfloppy <adr> [len]  Hexdump\n"
               "  RAF     raf       (mit --raf) Typ, Kapazitaet, Latch, gesperrt, Sektor aus dem Latch\n"
               "          raf <S>   Hexdump des 128-B-Sektors S in TREIBER-Lesart: Byte 0 zuerst, also\n"
               "                    rueckwaerts aus der Karte gelesen (INIR/OTIR ohne Autoinkrement)\n"
@@ -4204,7 +4226,7 @@ int main(int argc, char** argv){
                 if (!a5) fprintf(stderr,"  screen select: nur am A5120\n");
                 else if (a5->bildschirm()!=A5120Machine::Config::Bildschirm::Beide)
                     fprintf(stderr,"  screen select: kein Umschalter (Bildschirm ist %s; --bildschirm beide)\n",
-                            a5->zeigtK7023() ? "K7023" : "K7024");
+                            a5->zeigtK7023() ? "K7023" : a5->k7024().bit7Invers() ? "DSY5" : "K7024");
                 else if (t.size()<3 || (t[2]!="k7024" && t[2]!="k7023"))
                     fprintf(stderr,"  screen select k7024|k7023   (angezeigt: %s)\n", a5->zeigtK7023() ? "k7023" : "k7024");
                 else { a5->setBildschirmSchalter(t[2]=="k7023" ? A5120Machine::Config::Bildschirm::K7023
@@ -4497,6 +4519,18 @@ int main(int argc, char** argv){
             else if ((w=="sio"||w=="sio2") && K89){ K8915Machine& k8=*m.k8915();
                 if (w=="sio") showSio("SIO1 (ATS; B = Drucker V.24)",k8.ats().sio1().debugState());
                 else          showSio("SIO2 (ATS; B = Tastatur K7672)",k8.ats().sio2().debugState()); }
+            else if ((w=="fdc"||w=="dma"||w=="k5126"||w=="k5122") && m.a5120() && m.a5120()->k5126()){
+                const k1520::K5126& c=*m.a5120()->k5126();
+                const Upd765& f=c.fdc(); const I8257& d=c.dma();
+                fprintf(stderr,"  K5126: Laufwerk %d (PIO B6/B7)  %s  %u kbit/s  INT=%d DRQ=%d  MSR=%02X  Motor:",
+                        c.gewaehlt(), c.mini()?"Mini (4 MHz)":"8 MHz", f.datenrate(), Y(f.irq())[0]-'0',
+                        Y(f.drq())[0]-'0', f.readMsr());
+                for (int i=0;i<4;++i) fprintf(stderr," %d=%s",i,c.motorAn(i)?"an":"aus");
+                fprintf(stderr,"\n  U8272: PCN = %u %u %u %u\n",f.pcn(0),f.pcn(1),f.pcn(2),f.pcn(3));
+                fprintf(stderr,"  8257: Betriebsart=%02X Status=%02X Flipflop=%s  DMA-Bytes=%llu\n",
+                        d.betriebsart(), d.status(), d.flipflopOben()?"MSB":"LSB", (unsigned long long)c.dmaBytes());
+                for (int i=0;i<4;++i)
+                    fprintf(stderr,"    Kanal %d  Adresse=%04X  Zaehler=%04X  DRQ=%s\n",i,d.adresse(i),d.zaehler(i),Y(d.drq(i))); }
             else if (w=="ctc"){ showCtc("K2526",m.a5120()->ctcState()); }
             else if (w=="pio"){
                 // §4: alle drei PIOs erreichbar — die K5122-PIOs (Steuer/Daten) waren
@@ -4510,9 +4544,12 @@ int main(int argc, char** argv){
                             i?'B':'A',pt.mode,pt.out,pt.in,pt.dir,pt.vector,Y(pt.ie),Y(pt.pending),Y(pt.ius),Y(pt.iei)); } };
                 bool all = (which=="all");
                 bool any = false;
-                if (all || which=="k5122ctrl" || which=="ctrl"){
+                const bool k5126 = m.a5120() && m.a5120()->k5126();
+                if (k5126 && (all || which=="k5126")){
+                    showPio("K5126-PIO (Ports 10-13)", m.a5120()->k5126()->pio().debugState()); any=true; }
+                if (!k5126 && (all || which=="k5122ctrl" || which=="ctrl")){
                     showPio(KC?"FD Steuer-PIO (Ports 04-07)":"K5122 ctrl-PIO (Ports 10-13)", m.k5122CtrlPioState()); any=true; }
-                if (all || which=="k5122data" || which=="data"){
+                if (!k5126 && (all || which=="k5122data" || which=="data")){
                     showPio(KC?"FD Daten-PIO (Ports 00-03)":"K5122 data-PIO (Ports 14-17)", m.k5122DataPioState()); any=true; }
                 if (KP && (all || which=="zre")){
                     showPio("ZRE K2521-PIO (Ports 84H-87H)", m.prg()->zre().pio().debugState()); any=true; }
@@ -4521,7 +4558,7 @@ int main(int argc, char** argv){
                 else if (all || which=="bs"){
                     if (!K8) showPio("BS-PIO (K2526, Ports 08-0B)", m.a5120()->bsPioState());
                     any=true; }
-                if (!any) fprintf(stderr,"  dev pio [all|bs|zre|k5122ctrl|k5122data]\n"); }
+                if (!any) fprintf(stderr,"  dev pio [all|bs|zre|k5122ctrl|k5122data|k5126]\n"); }
             else if (w=="sio" || w=="sio2"){
                 auto s = (w=="sio2")? m.a5120()->dfueSioState() : m.a5120()->kbdSioState();
                 char titel[48]; snprintf(titel,sizeof titel,"SIO %s (K8025 %s)",
@@ -4608,7 +4645,7 @@ int main(int argc, char** argv){
                         k.drive, k.mounted?"mounted":"EMPTY", k.cylinder, k.head,
                         k.transferring?"READING":"idle", k.writeMode?"+WRITE":"",
                         k.headPos, k.trackLen, k.sectorSize, k.busrq?"yes":"no");
-                fprintf(stderr,"  (dev ctc | dev pio [all|bs|k5122ctrl|k5122data] | dev sio | dev sio2 | dev em | dev emmap)\n"); } }
+                fprintf(stderr,"  (dev ctc | dev pio [all|bs|k5122ctrl|k5122data|k5126] | dev fdc (K5126) | dev sio | dev sio2 | dev em | dev emmap)\n"); } }
         else if (cmd=="ivt"){    // §6: IM-2-Vektortabelle auf einen Blick
             // Fuer jede Interruptquelle der Daisy-Chain: programmierter Vektor →
             // Tabellenadresse (I<<8 | vec&0xFE) → dort eingetragene ISR-Adresse.
@@ -4795,6 +4832,27 @@ int main(int argc, char** argv){
                         fprintf(stderr,"%02X ",v); asc[i]=(v>=0x20&&v<0x7F)?(char)v:'.'; }
                         else { fprintf(stderr,"   "); asc[i]=' '; } }
                     fprintf(stderr," |%s|\n",asc); } } }
+        else if (cmd=="ramfloppy"){   // RAM-Floppy mit Fenster: Latches bzw. Hexdump des Inhalts
+            const RamFloppyKarte* r = m.base().ramFloppy();
+            if (!r){ fprintf(stderr,"  keine RAM-Floppy gesteckt (--ramfloppy nanos1..nanos4|oss|mkd256|mkd512)\n"); }
+            else if (t.size()<2){
+                fprintf(stderr,"  %s  %u KByte  ab Port %02XH\n",r->typ().c_str(),(unsigned)(r->kapazitaet()/1024),r->basis());
+                std::istringstream z(r->latchText()); std::string l;
+                while (std::getline(z,l)) fprintf(stderr,"  %s\n",l.c_str()); }
+            else {
+                const long adr=parseNum(t[1]);
+                const long len=t.size()>2 ? parseNum(t[2]) : 128;
+                if (adr<0 || (uint32_t)adr>=r->kapazitaet() || len<=0)
+                    fprintf(stderr,"  ? Adresse 0..%X, Laenge > 0\n",(unsigned)(r->kapazitaet()-1));
+                else
+                    for (long o=0;o<len && (uint32_t)(adr+o)<r->kapazitaet();o+=16){
+                        char asc[17]; fprintf(stderr,"  %06lX: ",adr+o);
+                        for (int i=0;i<16;++i){
+                            const bool da = o+i<len && (uint32_t)(adr+o+i)<r->kapazitaet();
+                            const uint8_t v = da ? r->peek((uint32_t)(adr+o+i)) : 0;
+                            if (da) fprintf(stderr,"%02X ",v); else fprintf(stderr,"   ");
+                            asc[i]=(da&&v>=0x20&&v<0x7F)?(char)v:' '; }
+                        asc[16]=0; fprintf(stderr," |%s|\n",asc); } } }
         else if (cmd=="raf"){   // RAM-Floppy: Zustand bzw. ein 128-B-Sektor in Treiber-Lesart
             const RAF* r = m.base().raf();
             if (!r){ fprintf(stderr,"  keine RAF gesteckt (--raf raf128|raf512|raf2m)\n"); }
@@ -4908,6 +4966,16 @@ int main(int argc, char** argv){
                     fprintf(stderr,"    ch%d ctl=%02X TC=%02X cnt=%-3d run=%s  INT(en=%s pend=%s ius=%s iei=%s)\n",
                         i,ch.control,ch.timeConst,ch.counter,Y(ch.running),Y(ch.intEn),Y(ch.intPending),Y(ch.ius),Y(ch.iei)); }
             }
+        }
+        else if (cmd=="hdc"){    // Festplattencontroller 045-8767 (--hdc, K8915)
+            const k1520::Hdc8767* k = m.base().hdc();
+            if (!k) fprintf(stderr,"  kein Festplattencontroller gesteckt (--hdc [--hdc-image <datei>], K8915)\n");
+            else fputs(dbgm::hdcText(*k).c_str(), stderr);
+        }
+        else if (cmd=="xt"){     // XT-Festplattenadapter (--xt): Phase, Kommando, Sense, Platte
+            const k1520::XtAdapter* x = m.base().xtAdapter();
+            if (!x) fprintf(stderr,"  kein XT-Festplattenadapter gesteckt (--xt [--xt-image <datei>])\n");
+            else fputs(dbgm::xtText(*x).c_str(), stderr);
         }
         else if (cmd=="gide"){   // GIDE (--gide): Basis, LH, letzter Befehl, Zaehler, Platte, Task-File, RTC (ohne Nebenwirkung)
             const k1520::Gide* g = m.base().gide();

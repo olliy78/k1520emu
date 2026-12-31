@@ -32,6 +32,9 @@ uint8_t K7023::memRead(uint16_t addr)
 
 void K7023::memWrite(uint16_t addr, uint8_t data)
 {
+    // /MEMDI sperrt den Kartenselekt, lesend wie schreibend (Betriebsdokumentation
+    // K7023 Abschn. 3.10, Entwurf 55 §7a.2).  Lesend regelt das der Bus.
+    if (bus_.memdiActive()) return;
     uint16_t off = addr - cfg_.vram_base;
     if (off >= kVramSize) return;
     bool marke_alt = istMarke(vram_[off]);

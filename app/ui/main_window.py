@@ -47,6 +47,8 @@ from app.ui.keyboard import KeyboardWidget
 from app.ui.focus import release_focus, ScreenFocusGuard
 from app.ui.help_window import HelpWindow
 from app.ui.gide_platte_widget import GidePlatteWidget
+from app.ui.xt_platte_widget import XtPlatteWidget
+from app.ui.hdc_gruppe import HdcPlatteWidget
 from app.ui.kassette_widget import KassetteWidget
 from app.ui.pcmc_widget import PcmcWidget
 from app.ui.keyboard_k7633 import AupWidget
@@ -67,6 +69,8 @@ from app import takt
 from app.emulationstakt import Emulationstakt
 from app import raf
 from app import gide
+from app import hdc
+from app import xt
 from app import kartenwahl
 from app import netz
 from app import sound
@@ -146,6 +150,14 @@ class MainWindow(QMainWindow):
         # (oder das Abbild) nicht angenommen hat -- steht unter der Gruppe, kein Meldungsfenster.
         self._gide = gide.vorgabe(self.profil.gide_basis_vorgabe)
         self._gide_fehler = ""
+        # XT-Festplattenadapter (`app/xt.py`, Entwurf 55 K9): wie die GIDE ein Konstruktorparameter.
+        # Am K8915 dieselben Attribute und Wege fuer den Controller 045-8767 (`app/hdc.py`): nur das
+        # Modul und der Praefix der Kernmethoden unterscheiden sich (`_platte_art`).
+        self._platte_art = "xt" if self.profil.xt_wahl else "hdc" if self.profil.hdc_wahl else ""
+        self._pm = hdc if self._platte_art == "hdc" else xt
+        self._xt = self._pm.vorgabe()
+        self._xt_fehler = ""
+        self._xt_zaehler = None
         self._gide_zaehler = None       # Summe der Zugriffszaehler beim letzten Abtasten (Leuchte)
         # USB-Karte der GUN und Netzkarte KCNet (`app/usb.py`, `app/netz.py`, AP U3/N3): dasselbe Muster,
         # jede mit eigenem Fehlertext (jede Karte faellt fuer sich zurueck, `_karten_bauen`).
@@ -281,6 +293,7 @@ class MainWindow(QMainWindow):
         self.settings_widget.gideChanged.connect(self._on_gide_changed)
         self.settings_widget.gideRtcChanged.connect(self._on_gide_changed)
         self.settings_widget.gideRtcStellenGewuenscht.connect(self._on_gide_rtc_stellen)
+        self.settings_widget.xtChanged.connect(self._on_xt_changed)
         self.settings_widget.usbChanged.connect(self._on_usb_changed)
         self.settings_widget.usbStickGewuenscht.connect(self._on_usb_stick)
         self.settings_widget.netChanged.connect(self._on_net_changed)
@@ -491,6 +504,13 @@ class MainWindow(QMainWindow):
             self.gide_platte.abbildGewaehlt.connect(self._on_gide_abbild_gewaehlt)
             self.gide_platte.neuePlatteGewuenscht.connect(self._on_gide_platte_neu)
             self.gide_platte.meldung.connect(lambda text: self.statusBar().showMessage(text, 8000))
+        self.xt_platte = None
+        if self._platte_art:
+            self.xt_platte = HdcPlatteWidget() if self._platte_art == "hdc" else XtPlatteWidget()
+            self.xt_platte.setVisible(False)
+            self.xt_platte.abbildGewaehlt.connect(self._on_xt_abbild_gewaehlt)
+            self.xt_platte.neuePlatteGewuenscht.connect(self._on_xt_platte_neu)
+            self.xt_platte.schreibschutzGeaendert.connect(self._on_xt_schreibschutz)
         if self.profil.platte or self.gide_platte is not None:
             # P8000: unter den Disketten der Kasten fuer die Winchesterplatte.
             kasten = QWidget()
@@ -499,6 +519,8 @@ class MainWindow(QMainWindow):
             kl.addWidget(self.drives_widget)
             if self.gide_platte is not None:
                 kl.addWidget(self.gide_platte)
+                if self.xt_platte is not None:
+                    kl.addWidget(self.xt_platte)
                 kl.addStretch(1)
         if self.profil.platte:
             self.platten_gruppe = PlattenGruppe(self.emulator)
@@ -537,6 +559,7 @@ class MainWindow(QMainWindow):
         self.settings_widget = SettingsWidget(self.screen_widget, profil=self.profil,
                                               schnittstellen=self.serial_widget)
         self.settings_dock.setWidget(self.settings_widget)
+        self._farbbild_melden()
         self.addDockWidget(Qt.RightDockWidgetArea, self.settings_dock)
         self.tabifyDockWidget(self.drives_dock, self.settings_dock)
 
@@ -1421,6 +1444,8 @@ class MainWindow(QMainWindow):
             general["bildschirm_schalter"] = self._schalter
         general["ptape"] = bool(self._ptape)
         general["tape"] = bool(self._tape)
+        if self._platte_art:
+            general[self._pm.SCHLUESSEL] = self._pm.fuer_konfig(self._xt)
         if self.profil.erweiterungskarten:
             general[gide.SCHLUESSEL] = gide.fuer_konfig(self._gide)
             general[usb.SCHLUESSEL] = usb.fuer_konfig(self._usb)
@@ -1442,7 +1467,7 @@ class MainWindow(QMainWindow):
             self.screen_widget.params, general, self.drives_widget.get_mounts(),
             self._gather_window_state(), drive_types=self._drive_types,
             schnittstellen=self.pcmc_widget.fuer_konfig(self._schnittstellen_fuer_konfig()),
-            machine=({"raf": self._raf, "raf_standby": bool(self._raf_standby)}
+            machine=(raf.fuer_konfig(self._raf, self._raf_standby)
                      if self.profil.raf_wahl else None))
         if self.eprom_widget is not None:
             data["eprom"] = self._eprom_zustand()
@@ -1709,7 +1734,7 @@ class MainWindow(QMainWindow):
             if not isinstance(machine, dict):
                 machine = {}
             if self.profil.raf_wahl:
-                self._raf = raf.normalize(machine.get("raf"))
+                self._raf = raf.aus_konfig(machine, self.profil.ramfloppy_typen)
                 self._raf_standby = raf.standby_normalize(machine.get("raf_standby"))
             else:
                 self._raf, self._raf_standby = raf.KEINE, False
@@ -1730,6 +1755,11 @@ class MainWindow(QMainWindow):
                                             self.profil.gide_basis_vorgabe)
                 self._gide_fehler = ""
             self._gide_zeigen(self._gide)
+            # XT-Adapter: dasselbe (fehlender Abschnitt = nicht anfassen).
+            if self._platte_art and self._pm.SCHLUESSEL in general:
+                self._xt = self._pm.normalize(general.get(self._pm.SCHLUESSEL))
+                self._xt_fehler = ""
+            self._xt_zeigen()
             # USB und Netz: dasselbe (fehlender Abschnitt = nicht anfassen).
             if self.profil.erweiterungskarten and usb.SCHLUESSEL in general:
                 self._usb = usb.normalize(general.get(usb.SCHLUESSEL),
@@ -1917,6 +1947,7 @@ class MainWindow(QMainWindow):
         ptape_vorher = self._ptape
         tape_vorher = self._tape
         gide_vorher = self._karten_kern_zustand()
+        xt_vorher = self._xt["enabled"]
         aup_vorher = (self._aup, self._aup_sonder, self._aup_alpha)
         k3521_vorher = self._k3521
         self._apply_config(vorgabe)
@@ -1931,6 +1962,7 @@ class MainWindow(QMainWindow):
                 or self._raf != raf_vorher or self._ptape != ptape_vorher
                 or self._tape != tape_vorher
                 or self._karten_kern_zustand() != gide_vorher
+                or self._xt["enabled"] != xt_vorher
                 or self._k3521 != k3521_vorher
                 or (self._aup, self._aup_sonder, self._aup_alpha) != aup_vorher):
             self._cold_restart()
@@ -2205,6 +2237,7 @@ class MainWindow(QMainWindow):
         """
         self._update_frontplatte()
         self._update_gide()
+        self._update_xt()
         self._update_usb()
         self._update_net()
         self._update_ton()
@@ -2491,6 +2524,11 @@ class MainWindow(QMainWindow):
             return
         self._schedule_autosave()
 
+    def _farbbild_melden(self):
+        """Dem CRT-Reiter sagen, ob das Bild farbig ist (Farb-BWS)."""
+        holen = getattr(self.emulator, "framebuffer_palette", None)
+        self.settings_widget.set_farbbild(bool(holen and holen()))
+
     def _on_bildschirm_schalter(self, karte: str):
         """Schiebeschalter umgelegt: sofort in den Kern (unter der Kernsperre, die Maschine
         rechnet im eigenen Faden), ohne Neustart.  Ohne zwei Karten ist er gesperrt und
@@ -2555,12 +2593,20 @@ class MainWindow(QMainWindow):
                       "tape": bool(self._tape)}
         snd = [sound.kern_param(self._sound) if self.profil.sound_wahl else None]
 
+        xtp = [self._pm.kern_param(self._xt) if self._platte_moeglich() else None]
+
         def bauen(gide_param, usb_param, net_param):
-            return K1520Emulator(types, machine=self.profil.modell_maschine(self._model),
+            return K1520Emulator(types, **{self._platte_art or "xt": xtp[0]}, machine=self.profil.modell_maschine(self._model),
                                  raf=raf.core_param(self._raf) if self.profil.raf_wahl else None,
+                                 ramfloppy=raf.ramfloppy_param(self._raf) if self.profil.raf_wahl else None,
                                  ptape=bool(self._ptape), gide=gide_param, usb=usb_param, net=net_param,
                                  sound=snd[0], **einzel, **kern)
 
+        self._xt_fehler = ""
+        if xtp[0] is not None:
+            merk, snd[0] = snd[0], None          # ein Fehler der SOUND-Karte ist keiner des Adapters
+            xtp[0] = self._xt_probe(bauen, xtp)
+            snd[0] = merk
         self._sound_fehler = ""
         if snd[0] is not None:
             # Die SOUND-Karte allein probebauen: scheitert sie (Basis belegt u. a.), faellt sie mit dem
@@ -2584,6 +2630,129 @@ class MainWindow(QMainWindow):
         self._k3521_binden(emu)
         self._ton_anwenden(emu)
         return emu
+
+    def _platte_moeglich(self) -> bool:
+        """Nimmt das gewaehlte Modell den Adapter ueberhaupt?  (Die K8915 V2 nicht.)"""
+        if self._platte_art == "hdc":
+            return self.profil.modell_maschine(self._model) == "k8915"
+        return bool(self._platte_art)
+
+    def _pk(self, name: str):
+        """Kernmethode der Festplatte: ``xt_*`` bzw. ``hdc_*``."""
+        return getattr(self.emulator, f"{self._platte_art}_{name}")
+
+    def _xt_probe(self, bauen, xtp):
+        """Den XT-Adapter allein probebauen (wie die SOUND-Karte): ohne Abbild, dann ohne Karte."""
+        grund = ""
+        for i, p in enumerate((xtp[0], {**xtp[0], "abbild": ""})):
+            xtp[0] = p
+            try:
+                bauen(None, None, None)
+            except ValueError as e:
+                grund = grund or str(e)
+                continue
+            if i:
+                self._xt_fehler = f"Plattenabbild nicht eingelegt: {grund}"
+                self.statusBar().showMessage(self._xt_fehler, 10000)
+            return p
+        self._xt_fehler = f"{self._pm.NAME} nicht gesteckt: {grund}"
+        self._xt = {**self._xt, "enabled": False}
+        self.statusBar().showMessage(self._xt_fehler, 10000)
+        xtp[0] = None
+        return None
+
+    def _xt_gesteckt(self) -> bool:
+        return bool(self._platte_art and self._pk("installed")())
+
+    def _xt_zeigen(self) -> None:
+        """Zeile in den Einstellungen und Plattenkasten an Zustand und Maschine angleichen."""
+        if not self._platte_art:
+            return
+        g = self._xt_gesteckt()
+        self.settings_widget.set_xt_value(self._xt, self._xt_fehler)
+        self.xt_platte.set_zustand(self._xt["image"], self._xt["schreibschutz"], g, self._xt_fehler if g else "")
+        self.xt_platte.setVisible(g)
+
+    def _xt_abbild_freigeben(self) -> str:
+        """Platte der laufenden Maschine trennen (schreibt sofort zurueck, Sperre frei); liefert den Pfad."""
+        if not self._xt_gesteckt():
+            return ""
+        pfad = self._pk("image_path")()
+        if pfad:
+            self._pk("image_eject")()
+        return pfad
+
+    def _on_xt_changed(self, teil: dict):
+        neu = {**self._xt, **dict(teil)}
+        if neu == self._xt:
+            return
+        if not self._eprom_rueckfrage(f"Wechsel: {self._pm.NAME}"):
+            self._xt_zeigen()
+            return
+        self._xt = neu
+        self._apply_drive_types(self._drive_types, cold_restart=True)
+        self._schedule_autosave()
+
+    def _xt_abbild_wirken(self) -> bool:
+        pfad = self._xt["image"]
+        ok = bool(self._pk("image_mount")(pfad) if pfad else self._pk("image_eject")())
+        self._xt_fehler = "" if ok else f"Plattenabbild: {self._pk('error')()}"
+        if not ok:
+            self._xt = {**self._xt, "image": self._pk("image_path")()}
+        self._xt_zeigen()
+        self._update_xt()
+        return ok
+
+    def _on_xt_abbild_gewaehlt(self, pfad: str):
+        if pfad == self._xt["image"] or not self._xt_gesteckt():
+            return
+        self._xt = {**self._xt, "image": pfad}
+        self._xt_abbild_wirken()
+        self._schedule_autosave()
+
+    def _on_xt_platte_neu(self, pfad: str, zylinder: int) -> bool:
+        """„Neue Platte“: unformatiertes Abbild anlegen (nie ueber eine Datei) und einlegen."""
+        if not self._xt_gesteckt():
+            return False
+        try:
+            os.makedirs(os.path.dirname(pfad) or ".", exist_ok=True)
+            fehler = ""
+            extra = (self.xt_platte.formatiert,) if self._platte_art == "hdc" else ()
+            if not self._pk("image_create")(pfad, zylinder, *extra):
+                fehler = self._pk("error")()
+        except OSError as e:
+            fehler = str(e)
+        if fehler:
+            self._xt_fehler = f"Plattenabbild nicht angelegt: {fehler}"
+            self._xt_zeigen()
+            return False
+        self._xt = {**self._xt, "image": pfad}
+        ok = self._xt_abbild_wirken()
+        self._schedule_autosave()
+        return ok
+
+    def _on_xt_schreibschutz(self, an: bool):
+        self._xt = {**self._xt, "schreibschutz": bool(an)}
+        if self._xt_gesteckt():
+            self._pk("set_write_protect")(an)
+        self._schedule_autosave()
+
+    def _update_xt(self) -> None:
+        """Leuchte „HD“ (folgt dem ZUGRIFF)."""
+        sb = self.status_widget.xt
+        st = self._pk("status")() if self._xt_gesteckt() else None
+        if st is None:
+            sb.zeige(False, status_bar.LEER)
+            return
+        summe = st["kommandos"] + st["gelesen"] + st["geschrieben"]
+        aktiv = self._xt_zaehler is not None and summe != self._xt_zaehler
+        self._xt_zaehler = summe
+        belegt = bool(st["abbild_vorhanden"])
+        tipp = [self._pm.STATUS_TITEL,
+                f"Abbild: {os.path.basename(self._pk('image_path')())}" if belegt
+                else "keine Platte eingelegt"]
+        sb.zeige(True, status_bar.ZUGRIFF if aktiv else status_bar.BELEGT if belegt else status_bar.LEER,
+                 "\n".join(tipp))
 
     def _gide_kern_zustand(self):
         """Was am Kern haengt (Neuaufbau noetig bei Aenderung): Karte, Basis, RTC -- nicht das Abbild."""
@@ -3225,16 +3394,21 @@ class MainWindow(QMainWindow):
 
     # ── RAM-Disk RAF: Auswahl und Stand-by (doc/design/22_raf512.md §7) ──────
 
-    def _raf_ablage(self) -> str:
+    def _raf_variante(self, emu) -> str:
+        """Gesteckte RAM-Disk von *emu*: RAF- oder RAM-Floppy-Schlüssel, ``""`` = keine."""
+        return (emu.ramfloppy_variant or emu.raf_variant) if emu is not None else ""
+
+    def _raf_ablage(self, emu=None) -> str:
         """Stand-by-Ablage dieses Programms (`app/raf.py::ablage_pfad`)."""
-        return raf.ablage_pfad(self.profil.programm)
+        emu = emu if emu is not None else getattr(self, "emulator", None)
+        return raf.ablage_pfad(self.profil.programm, self._raf_variante(emu))
 
     def _raf_standby_wirkt(self, emu=None) -> bool:
         emu = emu if emu is not None else getattr(self, "emulator", None)
-        return bool(self._raf_standby and emu is not None and emu.raf_variant)
+        return bool(self._raf_standby and raf.standby_moeglich(self._raf_variante(emu)))
 
     def _raf_laden(self, emu=None) -> bool:
-        """Stand-by: die Ablage in die RAF von *emu* laden.
+        """Stand-by: die Ablage in die RAM-Disk von *emu* laden.
 
         Keine Datei ist kein Fehler (erster Start).  Passt ihre Größe nicht zum
         gewählten Typ, wird sie NICHT geladen — Hinweis in der Statuszeile, kein
@@ -3243,35 +3417,36 @@ class MainWindow(QMainWindow):
         emu = emu if emu is not None else self.emulator
         if not self._raf_standby_wirkt(emu):
             return False
-        pfad = self._raf_ablage()
+        pfad = self._raf_ablage(emu)
         if not os.path.isfile(pfad):
             return False
-        if emu.raf_load(pfad):
+        if (emu.ramfloppy_load if emu.ramfloppy_variant else emu.raf_load)(pfad):
             return True
         groesse = os.path.getsize(pfad)
         self._raf_hinweis = (f"RAM-Disk: die gesicherte Ablage ({groesse} Byte) passt "
-                             f"nicht zu {emu.raf_variant.upper()} — nicht geladen, "
+                             f"nicht zu {self._raf_variante(emu).upper()} — nicht geladen, "
                              f"sie wird beim nächsten Sichern ersetzt.")
         self.statusBar().showMessage(self._raf_hinweis, 10000)
         return False
 
     def _raf_sichern(self) -> bool:
-        """Stand-by: den Inhalt der laufenden RAF in die Ablage schreiben.
+        """Stand-by: den Inhalt der laufenden RAM-Disk in die Ablage schreiben.
 
-        Ohne Stand-by (oder ohne RAF) wird nichts geschrieben — eine vorhandene
+        Ohne Stand-by (oder ohne Karte) wird nichts geschrieben — eine vorhandene
         Ablage bleibt unangetastet.  Ebenso bei einer FRISCHEN, nie eingeschalteten
-        Maschine: deren RAF hält die Ablage selbst oder nichts — eine eben wegen
+        Maschine: deren Karte hält die Ablage selbst oder nichts — eine eben wegen
         falscher Größe abgelehnte Ablage würde sonst schon beim ersten Einschalten
         durch Nullen ersetzt, nicht erst, wenn es etwas zu sichern gibt.
         """
         if getattr(self, "_raf_frisch", False) or not self._raf_standby_wirkt():
             return False
-        pfad = self._raf_ablage()
+        emu = self.emulator
+        pfad = self._raf_ablage(emu)
         try:
             os.makedirs(os.path.dirname(pfad), exist_ok=True)
         except OSError:
             pass
-        ok = self.emulator.raf_save(pfad)
+        ok = (emu.ramfloppy_save if emu.ramfloppy_variant else emu.raf_save)(pfad)
         if not ok:
             print(f"[raf] Ablage {pfad} nicht geschrieben")
         return ok
@@ -3295,7 +3470,7 @@ class MainWindow(QMainWindow):
         Konstruktorparameter.  Dieselbe Rückfrage wie beim Modellwechsel (ein
         ungespeichertes PROM im EPROMmer-Sockel).
         """
-        neu = raf.normalize(typ)
+        neu = raf.waehlbar(typ, self.profil.ramfloppy_typen)
         if neu == self._raf:
             return
         if not self._eprom_rueckfrage("Wechsel der RAM-Disk"):
@@ -3549,6 +3724,7 @@ class MainWindow(QMainWindow):
         # Die alte Maschine gibt ihr Plattenabbild FREI (zurueckschreiben + Sperrdatei), bevor die neue
         # es oeffnet -- sonst meldet der Kern „schon in Benutzung".
         gide_abbild = self._gide_abbild_freigeben()
+        xt_abbild = self._xt_abbild_freigeben()
 
         # Recreate the machine with the new drive bay / model.
         try:
@@ -3556,6 +3732,10 @@ class MainWindow(QMainWindow):
         except Exception as e:
             if gide_abbild:
                 self.emulator.gide_image_mount(gide_abbild)       # die alte Maschine laeuft weiter
+            if xt_abbild:
+                self._pk("image_mount")(xt_abbild)
+            if self._platte_art:
+                self._xt = {**self._xt, "enabled": self._xt_gesteckt()}
             QMessageBox.critical(self, "Laufwerke",
                                  f"Konnte Maschine nicht neu erzeugen:\n{e}")
             # Keep the settings dropdowns consistent with the machine still in use.
@@ -3567,6 +3747,7 @@ class MainWindow(QMainWindow):
                 self._usb = {**self._usb, "enabled": self._usb_gesteckt()}
                 self._net = {**self._net, "enabled": self._net_gesteckt()}
             self._karten_anzeigen()
+            self._xt_zeigen()
             if self.profil.sound_wahl:
                 self._sound = {**self._sound, "enabled": self._sound_gesteckt()}
             self._sound_anzeigen()
@@ -3614,6 +3795,7 @@ class MainWindow(QMainWindow):
         self.serial_widget.set_emulator(new_emu)
         self.serial_widget.zustand_anwenden(serielle)
         self.screen_widget.set_emulator(new_emu)
+        self._farbbild_melden()
         if self.eprom_widget is not None:
             self.eprom_widget.set_emulator(new_emu)
             self.eprom_widget.sockel_anwenden(eprom)
@@ -3644,6 +3826,7 @@ class MainWindow(QMainWindow):
         self.status_widget.set_nenntakt(nenntakt)
         self.settings_widget.set_raf_value(self._raf)       # dito
         self._karten_anzeigen()
+        self._xt_zeigen()
         self._sound_anzeigen()
         self.settings_widget.set_ptape_value(self._ptape)   # dito
         self._lochstreifen_kasten()
@@ -4012,6 +4195,7 @@ class MainWindow(QMainWindow):
         # GIDE: das Abbild jetzt zurueckschreiben und freigeben (gepackte Abbilder schreibt der Kern
         # sonst erst verzoegert; die Konfiguration ist oben schon mit dem Abbildnamen gesichert).
         self._gide_abbild_freigeben()
+        self._xt_abbild_freigeben()
         # Uhren mit Batterie (P8000, GIDE): Stand + Wirtszeit JETZT sichern, nicht erst beim (nicht
         # garantierten) Abbau des Kernobjekts -- sonst bliebe nur der Stand des letzten 60-s-Schreibens.
         self._rtc_netz_aus()

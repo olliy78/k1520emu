@@ -60,6 +60,12 @@ k1520_add_test(k8915_scpx SRC test_k8915_scpx.cpp
                           LIBS k1520_k8915 k1520_fs k1520_logger k1520_testsupport
                           LABELS "${_lbl}" DEFS LOG_LEVEL=2 TIMEOUT 120)
 
+# K8915 mit Festplatte (Entwurf 55a, AP K12): BIOS 8.3 und INTE12 von der ausgelieferten Diskette.
+k1520_add_test(k8915_hdc SRC test_k8915_hdc.cpp
+                         LIBS k1520_k8915 k1520_fs k1520_logger k1520_testsupport
+                         LABELS "${_lbl};fach_k8915" TIMEOUT 300
+                         DEFS LOG_LEVEL=2 K8915_HD_DISKETTE="${CMAKE_SOURCE_DIR}/disks/k8915_scpx8915/k8915_scpx8915_83_hd_system.hfe")
+
 # K8915 Etappe 4 (doc/design/16_k8915.md §8a AP-E4k): Kaltstart von einer SPURWEISE
 # gelesenen Diskette (Ersatzsitzung ohne Greaseweazle) — keine Maschinenzeit waehrend des
 # Nachladens, Schreiben mit Zuruecklesen, Laufwerks- und Sitzungsschloss.
@@ -417,6 +423,35 @@ k1520_add_test(k6022_maschinen SRC test_k6022_maschinen.cpp
                                LIBS k1520_a5120 k1520_k8915 k1520_prg710 k1520_logger k1520_testsupport
                                LABELS "${_lbl}" DEFS LOG_LEVEL=2)
 
+# NANOS-RAF (Entwurf 55 K2): Stecken, Portkonflikte in beiden Reihenfolgen, Reset, Save-State, EM daneben.
+k1520_add_test(nanos_maschinen SRC test_nanos_maschinen.cpp
+                               LIBS k1520_a5120 k1520_k8915 k1520_prg710 k1520_logger k1520_testsupport
+                               LABELS "${_lbl};fach_a5120" DEFS LOG_LEVEL=2)
+
+# NANOS-RAF mit den CP/A-Treibern aus tests/fixtures/karten (OSNAN1/OSNAN4).
+k1520_add_test(nanos_cpa SRC test_nanos_cpa.cpp LIBS ${_libs} k1520_fs
+                         LABELS "${_lbl};fach_a5120"
+                         DEFS LOG_LEVEL=2 "KARTEN_FIXTURE_DIR=\"${CMAKE_SOURCE_DIR}/tests/fixtures/karten\""
+                         TIMEOUT 180)
+
+# OSS 062-8471 mit dem CP/A-Treiber OSOSS.COM und Save-State (Entwurf 55 K3).
+k1520_add_test(oss_cpa SRC test_oss_cpa.cpp LIBS ${_libs} k1520_fs
+                       LABELS "${_lbl};fach_a5120"
+                       DEFS LOG_LEVEL=2 "KARTEN_FIXTURE_DIR=\"${CMAKE_SOURCE_DIR}/tests/fixtures/karten\""
+                       TIMEOUT 180)
+
+# XT-Festplattenadapter mit dem CP/A-Treiber OSHDXT.COM und HDFORMAT (Entwurf 55 K9).
+k1520_add_test(xt_cpa SRC test_xt_cpa.cpp LIBS ${_libs} k1520_fs
+                      LABELS "${_lbl};fach_a5120"
+                      DEFS LOG_LEVEL=2 "KARTEN_FIXTURE_DIR=\"${CMAKE_SOURCE_DIR}/tests/fixtures/karten\""
+                      TIMEOUT 180)
+
+# MKD256 mit dem CP/A-Treiber OSMKD.COM, Konflikte, Save-State, Debugger-Sicht (Entwurf 55 K4).
+k1520_add_test(mkd_cpa SRC test_mkd_cpa.cpp LIBS ${_libs} k1520_fs
+                       LABELS "${_lbl};fach_a5120"
+                       DEFS LOG_LEVEL=2 "KARTEN_FIXTURE_DIR=\"${CMAKE_SOURCE_DIR}/tests/fixtures/karten\""
+                       TIMEOUT 300)
+
 # RAM-Floppy RAF, Gastnachweis mit den Original-Treibern (doc/design/22_raf512.md §8 AP-R5):
 # RAFCPM.COM (M:) / RAF512.COM (P:) unter CP/A, SCPX 8915 und SCPX 1526 am PRG 710-1 —
 # Kapazitaetstest, Kennung RAFvalid.SYS, PIP/DIR, RESET erhaelt, Netz-Ein verwirft.
@@ -434,6 +469,25 @@ k1520_add_test(raf_prg710 SRC test_raf_prg710.cpp
 # RESET erhaelt, ohne Karte kein M:, DPB-Wahl fuer RAF128/RAF512/RAF-2M.
 k1520_add_test(raf_cpa_bios SRC test_raf_cpa_bios.cpp LIBS ${_libs}
                             LABELS "${_lbl}" DEFS LOG_LEVEL=2 TIMEOUT 300)
+
+# Bildschirmkarte DSY5 (Entwurf 55 K5): CP/A-System OSDSY5.COM, Invers durch Bit 7, Kursor.
+k1520_add_test(dsy5_cpa SRC test_dsy5_cpa.cpp LIBS ${_libs} k1520_fs
+                        LABELS "${_lbl}" DEFS LOG_LEVEL=2
+                        "KARTEN_FIXTURE_DIR=\"${CMAKE_SOURCE_DIR}/tests/fixtures/karten\""
+                        TIMEOUT 300)
+
+# Farb-BWS von Heiko Poppe (Entwurf 55 K7): CP/A-System OSBWS.COM, FARBON/SETCOLOR, beide Formate.
+k1520_add_test(bws_cpa SRC test_bws_cpa.cpp LIBS ${_libs} k1520_fs
+                       LABELS "${_lbl};fach_a5120" DEFS LOG_LEVEL=2
+                       "KARTEN_FIXTURE_DIR=\"${CMAKE_SOURCE_DIR}/tests/fixtures/karten\""
+                       TIMEOUT 300)
+
+# AFS K5120 (Entwurf 55 K6): Start, FORMAT.COM (Spur 0-2), Datei hin und zurueck.
+k1520_add_test(k5120_cpa SRC test_k5120_cpa.cpp LIBS ${_libs} k1520_fs
+                         LABELS "${_lbl}" DEFS LOG_LEVEL=2
+                         "KARTEN_FIXTURE_DIR=\"${CMAKE_SOURCE_DIR}/tests/fixtures/karten\""
+                         "CPA_INHALT_DIR=\"${CMAKE_SOURCE_DIR}/tools/cpa_a5120/inhalt\""
+                         TIMEOUT 300)
 
 # ZWG-Pruefprogramm RAFTEST.COM (AP-R6) gegen die RAF512 am A5120: Vollauf 512 KByte,
 # Sperrmuster 90H/10H/00H.  Kartenadresse 88H/89H im Patchbereich der Testkopie.
@@ -615,3 +669,17 @@ k1520_add_test(gide_austausch SRC test_gide_austausch.cpp
 k1520_add_test(drucker_text SRC test_drucker_text.cpp
                      LIBS k1520_printer k1520_serial k1520_logger
                      LABELS "${_lbl};fach_drucker" TIMEOUT 600 DEFS LOG_LEVEL=2)
+
+# Die ausgelieferten Startdisketten der K1520-Karten (Entwurf 55 K11): Kaltstart mit gesteckter Karte.
+k1520_add_test(karten_disketten SRC test_karten_disketten.cpp LIBS ${_libs} k1520_fs
+                                LABELS "${_lbl}" DEFS LOG_LEVEL=2
+                                "KARTEN_FIXTURE_DIR=\"${CMAKE_SOURCE_DIR}/tests/fixtures/karten\""
+                                "A5120_LIEFERDISKETTEN=\"${CMAKE_SOURCE_DIR}/disks\""
+                                TIMEOUT 600)
+
+# Floppy-Controller K5126 (Entwurf 55 K10): CP/M 2.2 des BC25 ueber Lade-ROM 3.
+k1520_add_test(k5126_cpm SRC test_k5126_cpm.cpp LIBS ${_libs} k1520_fs
+                         LABELS "${_lbl}" DEFS LOG_LEVEL=2
+                         "A5120_LIEFERDISKETTEN=\"${CMAKE_SOURCE_DIR}/disks\""
+                         "BC25_INHALT_DIR=\"${CMAKE_SOURCE_DIR}/tools/bc25/inhalt\""
+                         TIMEOUT 300)

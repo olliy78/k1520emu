@@ -161,7 +161,7 @@ public:
      * **Bus-/MEMDI haengt also an MEN, nicht an PEN allein** — das „bei PEN = 1 werden MDO
      * und MEMDI aktiv" des Handbuchs §1.5 laesst RAMEN und 8/16 nur weg.
      */
-    bool    drivesMemdi(uint16_t addr) override;
+    bool    drivesMemdi(uint16_t addr, Zyklus zyklus) override;   ///< Zyklusart ohne Wirkung
     uint8_t memRead(uint16_t addr) override;
     void    memWrite(uint16_t addr, uint8_t data) override;
 

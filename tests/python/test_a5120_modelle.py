@@ -122,7 +122,7 @@ def test_laderom_und_tastatur_falsch():
 def test_c_abi_lehnt_unbekannte_werte_mit_grund_ab():
     from app.core_binding import k1520
     lib = k1520._lib
-    for args in ((1, 4, 0), (1, 0, 3), (4, 0, 0)):
+    for args in ((1, 6, 0), (1, 0, 3), (4, 0, 0)):
         h = lib.k1520_create_a5120_konfig(*args, None, None, None, None)
         assert not h, args
         assert lib.k1520_last_init_error()
@@ -184,18 +184,24 @@ def test_vorgaben_je_modell():
     c = p.modell_vorgabe("k8924")
     assert c["tastatur"] == "k7637" and c["laufwerke"] == ["K5601"] * 3 + ["none"]
     assert p.hardware_standard("a5130") == {"ram": "k3526", "bildschirm": "k7024", "tastatur": "k7636",
-                                            "sicherheitsstecker": "1", "laderom": "v09_2", "erweiterungsmodul": "none"}
+                                            "sicherheitsstecker": "1", "laderom": "v09_2", "erweiterungsmodul": "none",
+                                            "afs": "k5122"}
 
 
 def test_optionsfelder_und_beschriftungen():
     p = _profil()
     felder = {h[0]: h for h in p.hardware}
-    assert list(felder) == ["ram", "bildschirm", "tastatur", "sicherheitsstecker", "laderom", "erweiterungsmodul"]
+    assert list(felder) == ["ram", "bildschirm", "tastatur", "sicherheitsstecker", "afs", "laderom",
+                            "erweiterungsmodul"]
     assert [a for _w, a in felder["ram"][3]] == \
         ["1x K3525 16KB", "2x K3525 32KB", "4x K3525 64KB", "K3526 64KB"]
     assert [w for w, _a in felder["tastatur"][3]] == ["k7636", "k7637"]
     # Das Lade-ROM „K8924 V0.9a“ fehlt, solange der Kern es nicht kennt.
-    assert [w for w, _a in felder["laderom"][3]] == ["v09_2", "v09_1", "v06", "ul4"]
+    assert [w for w, _a in felder["laderom"][3]] == ["v09_2", "v09_1", "v06", "ul4", "bc25_lr3", "bc25_lr1"]
+    assert [w for w, _a in felder["afs"][3]] == ["k5122", "k5120", "k5126"]
+    # Nur die abweichende Wahl geht an den Kern.
+    assert "afs" not in p.kern_parameter("a5120", {})["konfig"]
+    assert p.kern_parameter("a5120", {"afs": "k5120"})["konfig"]["afs"] == "k5120"
     assert felder["erweiterungsmodul"][4] == ("a5120",)
     assert p.tape_wahl
 
@@ -249,7 +255,7 @@ def test_hardware_normalisieren_prueft_jede_option_einzeln():
     p = _profil()
     n = p.hardware_normalisieren({"ram": "k3525_4", "tastatur": "quatsch", "laderom": "v06"}, "a5130")
     assert n == {"ram": "k3525_4", "bildschirm": "k7024", "tastatur": "k7636", "laderom": "v06",
-                 "erweiterungsmodul": "none", "sicherheitsstecker": "1"}
+                 "erweiterungsmodul": "none", "sicherheitsstecker": "1", "afs": "k5122"}
     assert p.hardware_normalisieren({}, "k8924")["tastatur"] == "k7637"
 
 
@@ -299,7 +305,7 @@ def test_modellfeld_zeigt_genau_die_drei_modelle(qapp, konfig_ordner):
         combo = w.settings_widget.model_combo
         assert [combo.itemText(i) for i in range(combo.count())] == ["A5120", "A5130", "K8924"]
         assert set(w.settings_widget.hardware_combos) == {"ram", "bildschirm", "tastatur", "laderom",
-                                                           "erweiterungsmodul", "sicherheitsstecker"}
+                                                           "erweiterungsmodul", "sicherheitsstecker", "afs"}
         ram = w.settings_widget.hardware_combos["ram"]
         assert [ram.itemText(i) for i in range(ram.count())] == \
             ["1x K3525 16KB", "2x K3525 32KB", "4x K3525 64KB", "K3526 64KB"]
@@ -501,3 +507,21 @@ def test_tastatur_bauart_ohne_hardware_nimmt_die_modellvorgabe():
     assert p.tastatur_bauart("a5130") == "k7636"
     assert p.tastatur_bauart("a5120") == "k7637"
     assert p.tastatur_bauart("k8924", {"tastatur": "k7636"}) == "k7636"
+
+
+def test_dsy5_ist_waehlbar_wirkt_und_bleibt_gespeichert(qapp, konfig_ordner):
+    w = _fenster(qapp)
+    try:
+        _option(w, "bildschirm", "dsy5")
+        qapp.processEvents()
+        assert w.emulator.bildschirm == "dsy5"
+        assert w.emulator.framebuffer_size() == (640, 288)
+        assert not w.settings_widget.bildschirm_schalter.isEnabled()
+    finally:
+        _zu(w, qapp)
+    w = _fenster(qapp)
+    try:
+        assert w.emulator.bildschirm == "dsy5"
+        assert w.settings_widget.hardware_value()["bildschirm"] == "dsy5"
+    finally:
+        _zu(w, qapp)

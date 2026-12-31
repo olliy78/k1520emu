@@ -58,14 +58,22 @@ static K2526::A5120Config zreKonfig(const A5120Machine::Config& cfg) {
 // Default-Konstruktor delegiert an die Config-Variante (Default = 4× K5601).
 A5120Machine::A5120Machine() : A5120Machine(Config{}) {}
 
+namespace {
+constexpr uint32_t kTaktNenn = 2457600;        ///< Maschinentakt (K5126: FDC- und Indexzeiten)
+constexpr uint8_t  kKennungK5126 = 0x26;       ///< Kennbyte des K5126-Blocks im Zustand
+}  // namespace
+
 A5120Machine::A5120Machine(const Config& cfg)
     : zre_(bus_, zreKonfig(cfg))
     , ops_()
-    , screen_(bus_)
+    , screen_(bus_, cfg.bildschirm == Config::Bildschirm::DSY5 ? K7024::A5120Config::forDsy5()
+                                                             : K7024::A5120Config{})
     , ass_(bus_)
     // Laufwerksbestueckung aus der Config; Default = A5120-Standard-Buerokonfiguration
     // (4× K5601, 5,25"-MFM). Per C-API/GUI/Config-Datei ueberschreibbar.
-    , afs_(bus_, profilesFromConfig(cfg))
+    , afs_(bus_, profilesFromConfig(cfg), 2450000,
+           K5122::Config{cfg.afs == Config::Afs::K5120 ? K5122::Bauart::K5120
+                                                       : K5122::Bauart::K5122})
     // Laufwerksverwaltung + Formatkatalog (wirft, wenn data/formats.yaml fehlt).
     , lw_(afs_, profilesFromConfig(cfg))
 {
@@ -76,8 +84,13 @@ A5120Machine::A5120Machine(const Config& cfg)
     bildschirm_ = cfg.bildschirm;
     if (ausf_ == Config::Ausfuehrung::Acht)
         throw std::invalid_argument("A5120 8 Zoll (K5602) ist noch nicht umgesetzt");
+    if (bildschirm_ == B::BWS) {
+        BwsPoppe::Config bc;
+        bc.start64 = cfg.bws_start64;
+        bws_ = std::make_unique<BwsPoppe>(bc);
+    }
     if (bildschirm_ == B::Beide) {
-        if (cfg.bildschirm_schalter == B::Beide)
+        if (cfg.bildschirm_schalter != B::K7024 && cfg.bildschirm_schalter != B::K7023)
             throw std::invalid_argument("Umschalter K7024/K7023: Stellung muss K7024 oder K7023 sein");
         schalter_.store(cfg.bildschirm_schalter == B::K7023 ? kSchalterK7023 : kSchalterK7024);
         // Wickelbruecke B6 folgt dem Schalter (Modellentscheidung §3.3/§3.5): bei jedem IN 0AH.
@@ -156,6 +169,12 @@ A5120Machine::A5120Machine(const Config& cfg)
         em_ = std::make_unique<EM>(bus_, ec);
     }
 
+    // K5126 (Entwurf 55 K10): eigene Karte auf den Laufwerken der K5122.
+    if (cfg.afs == Config::Afs::K5126)
+        k5126_ = std::make_unique<k1520::K5126>(
+            bus_, std::array<FloppyDriveV2*, 4>{&afs_.drive(0), &afs_.drive(1), &afs_.drive(2), &afs_.drive(3)},
+            kTaktNenn);
+
     // ZVE1 (Haupt-CPU) lebt jetzt auf der K2526-Karte.
     // Verdrahtung mit dem Bus erfolgt im K2526-Konstruktor.
     wireBackplane();
@@ -197,6 +216,11 @@ void A5120Machine::wireBackplane() {
         bus_.unregisterMem(k7023_.get());
         screen_.attachToBus(bus_);
         k7023_->attachToBus(bus_);
+    } else if (bws_) {
+        // Farb-BWS statt der K7024 (die bleibt als Objekt, ungesteckt).  Sie ist nachrangiger
+        // Vorrangspeicher: das EM und die RAM-Floppys gewinnen (bws_poppe.h).
+        bus_.unregisterMem(&screen_);
+        bws_->attachToBus(bus_);
     } else if (k7023_) {
         k7023_->attachToBus(bus_);
     } else {
@@ -209,8 +233,11 @@ void A5120Machine::wireBackplane() {
     // Slot 3: ASS (K8025) — I/O ports 50H-5FH
     bus_.registerIO(&ass_, 0x50, 16);
 
-    // Slot 2: AFS (K5122) — I/O ports 10H-18H (9 ports)
-    bus_.registerIO(&afs_, 0x10, 9);
+    // Slot 2: AFS — K5122/K5120 auf 10H-18H (9 Tore), die K5126 auf 10H-17H und 60H-6FH.
+    if (k5126_) k5126_->attachToBus();
+    else        bus_.registerIO(&afs_, 0x10, 9);
+    InterruptSlave* afs_int = k5126_ ? static_cast<InterruptSlave*>(&k5126_->pio())
+                                     : static_cast<InterruptSlave*>(&afs_);
 
     // Interrupt chain (physical slot order: AFS→ASS→ZRE→ABS, OPS has no IRQ)
     // ZRE BS-PIO is on the second chain via Koppelbus (lowest priority)
@@ -220,9 +247,9 @@ void A5120Machine::wireBackplane() {
         // ASS · ZRE16 · EM064/256 · ZRE — also zwischen ASS und ZRE.  Die Kette selbst
         // wird laut Handbuch nach Montagevorschrift gewickelt (liegt nicht vor).
         em_->attachToBus();
-        bus_.setInterruptChain({&afs_, &ass_, em_.get(), &zre_});
+        bus_.setInterruptChain({afs_int, &ass_, em_.get(), &zre_});
     } else {
-        bus_.setInterruptChain({&afs_, &ass_, &zre_});
+        bus_.setInterruptChain({afs_int, &ass_, &zre_});
     }
 
     // MEMDI1/2 der Rueckverdrahtung (BS-PIO A7).  KoppelbusSignal fuehrt den
@@ -366,6 +393,7 @@ void A5120Machine::resetHardware() {
     zre_.powerOn();     // K2526: Lade-ROM mappen, BS-PIO/CTC/Q240 zuruecksetzen
     zre_.cpuReset();
     afs_.reset();       // K5122: Transfer abbrechen, /BUSRQ frei, PIOs zurueck
+    if (k5126_) k5126_->reset();   // K5126: PIO, DMA und FDC; die Koepfe bleiben stehen
     ass_.reset();       // K8025: Baud-CTC + beide SIOs
     hub_.gastZurueckgesetzt();   // XOFF-/RTS-Halt des alten Gastes gilt nicht weiter
     serial_naechst_ = 0;
@@ -374,9 +402,11 @@ void A5120Machine::resetHardware() {
     for (auto& k : k3521_) k->reset();   // K3521: nur der /SUE-Merker faellt, der Inhalt bleibt
     if (aup_) aup_->reset();       // AUP: wie Kommando FFH (Annahme A6), gehaltene Tasten bleiben
     rafReset();             // RAF (gesteckt?): nur das Latch sperrt, der Inhalt bleibt
+    ramFloppyReset();       // RAM-Floppy (gesteckt?): Speicher aus, der Inhalt bleibt
     k6022Reset();           // K6022 (gesteckt?): PIOs zurueck, Band und Stanzband bleiben
     k5020Reset();             // K5020 (gesteckt?): PIOs zurueck, Baender bleiben liegen
     gideReset();             // GIDE (gesteckt?): LH, Platte; Medium bleibt
+    xtReset();               // XT-Adapter (gesteckt?): Controller im Leerlauf; Platte bleibt
     gunUsbReset();           // GUN-USB (gesteckt?): PIO, VDIP1; Stick bleibt
     gunNetReset();           // KCNet (gesteckt?): PIO, Automat, W5100
     soundReset();             // SOUND-Karte (gesteckt?): AY und CTC
@@ -397,6 +427,7 @@ void A5120Machine::resetHardware() {
     held_read_watchdog_ = false;
     screen_.clearScreen();   // Bildschirm sichtbar loeschen
     if (k7023_) k7023_->clearScreen();
+    if (bws_) bws_->reset();   // nur das Register; die RAMs behalten ihren Inhalt
     boot_trace_count_ = 0;
 }
 
@@ -408,9 +439,12 @@ void A5120Machine::powerOn() {
     ops_.fill(0xFF);
     for (auto& k : k3525_) if (k) k->fill(0xFF);
     if (em_) em_->powerOn();
+    if (bws_) bws_->powerOn();
     // K3521 (Akkupufferung): Inhalt bleibt auch ueber Netz-Aus/Ein; /SUE faellt im resetHardware().
     rafPowerOn();       // RAF ohne Stand-by-Pufferung: Inhalt weg (Entwurf 22 §3.4)
+    ramFloppyPowerOn();
     gidePowerOn();
+    xtPowerOn();
     gunUsbPowerOn();
     gunNetPowerOn();
     soundPowerOn();
@@ -487,8 +521,12 @@ std::vector<A5120Machine::IntSource> A5120Machine::interruptSources() const {
             out.push_back(std::move(s));
         }
     };
-    addPio(afs_.ctrlPio(), "K5122 ctrl-PIO");
-    addPio(afs_.dataPio(), "K5122 data-PIO");
+    if (k5126_) {
+        addPio(k5126_->pio(), "K5126 PIO");
+    } else {
+        addPio(afs_.ctrlPio(), "K5122 ctrl-PIO");
+        addPio(afs_.dataPio(), "K5122 data-PIO");
+    }
     addSio(ass_.sioA33(),  "K8025 SIO-A33 (DFUE)");
     addSio(ass_.sioA32(),  "K8025 SIO-A32 (Tastatur)");
     addCtc(ass_.ctcA34(),  "K8025 CTC-A34");
@@ -565,9 +603,20 @@ void A5120Machine::captureState(MachineSnapshot& s, bool raf_inhalt) const {
         k7023_->serialize(s.device_state);
         if (beide) s.device_state.push_back(schalter_.load(std::memory_order_relaxed));
     }
+    // K5126 (nur mit der Karte): Kennbyte 26H + FDC, DMA, PIO am Ende des Geraeteteils.  Die
+    // Kopfpositionen stehen schon im K5122-Block (dieselben Laufwerke).
+    if (k5126_) {
+        s.device_state.push_back(kKennungK5126);
+        k5126_->serialize(s.device_state);
+    }
     // v8: RAF — eigenes Feld, s. MachineSnapshot::raf_state.
     s.raf_state.assign(1, raf_ ? 1 : 0);
     if (raf_) raf_->saveState(s.raf_state, raf_inhalt);
+    // Entwurf 55: Block nur mit gesteckter Karte (ohne sie bleibt die Datei bitgleich).
+    s.ramfloppy_state.clear();
+    if (ram_floppy_) ram_floppy_->saveState(s.ramfloppy_state, raf_inhalt);
+    s.bws_state.clear();
+    if (bws_) bws_->serialize(s.bws_state);
 }
 
 namespace {
@@ -605,13 +654,42 @@ bool A5120Machine::rafZustandLaden(const std::vector<uint8_t>& st) {
     return true;
 }
 
+bool A5120Machine::ramFloppyZustandPruefen(const std::vector<uint8_t>& block) {
+    // Leer: Stand ohne Angabe (ohne Karte oder aelter) -- die Karte behaelt ihren Inhalt.
+    if (block.empty()) return true;
+    if (!ram_floppy_) {
+        state_error_ = "Zustand enthaelt eine RAM-Floppy " + RamFloppyKarte::blockTyp(block) +
+                       ", die Maschine hat keine gesteckt";
+        return false;
+    }
+    return ram_floppy_->pruefeState(block, state_error_);
+}
+
 bool A5120Machine::restoreState(const MachineSnapshot& s) {
     state_error_.clear();
+    // Die Farb-BWS haelt Bild und Register selbst: ein Stand passt nur zu derselben Bestueckung.
+    if (s.bws_state.empty() == (bws_ != nullptr) ||
+        (bws_ && s.bws_state.size() != BwsPoppe::kZustandBytes)) {
+        state_error_ = bws_ ? "Zustand stammt von einer Maschine ohne Farb-BWS"
+                            : "Zustand stammt von einer Maschine mit Farb-BWS";
+        LOG_WARN("A5120", "Zustand abgelehnt: %s", state_error_.c_str());
+        return false;
+    }
+    // Beide Karten-Bloecke pruefen, BEVOR irgendetwas uebernommen wird.
+    if (!ramFloppyZustandPruefen(s.ramfloppy_state)) {
+        LOG_WARN("A5120", "Zustand abgelehnt: %s", state_error_.c_str());
+        return false;
+    }
     // Zuerst die RAF: passt sie nicht zur Bestueckung, wird NICHTS uebernommen
     // (RAF::loadState aendert bei false auch an der Karte nichts).
     if (!rafZustandLaden(s.raf_state)) {
         LOG_WARN("A5120", "Zustand abgelehnt: %s", state_error_.c_str());
         return false;
+    }
+    if (bws_) bws_->deserialize(s.bws_state);   // Laenge oben geprueft
+    if (ram_floppy_) {
+        if (s.ramfloppy_state.empty()) ram_floppy_->reset();   // Stand ohne Karte: Speicher aus
+        else ram_floppy_->loadState(s.ramfloppy_state, state_error_);   // oben geprueft
     }
     if (ram_ == Config::Ram::K3526) {
         ops_.restore(s.ram.data());
@@ -661,6 +739,12 @@ bool A5120Machine::restoreState(const MachineSnapshot& s) {
                                                                : Config::Bildschirm::K7024);
             }
         }
+        // K5126: passt der Stand nicht dazu (ohne Block), beginnt die Karte im Grundzustand.
+        if (k5126_) {
+            bool geladen = false;
+            if (p < end && *p == kKennungK5126) { ++p; geladen = k5126_->deserialize(p, end); }
+            if (!geladen) k5126_->reset();
+        }
     }
     return true;
 }
@@ -693,6 +777,12 @@ bool A5120Machine::restoreState(const MachineSnapshot& s) {
 namespace {
 const char    kStateMagicPrefix[7] = {'K','1','5','2','0','S','S'};
 constexpr uint8_t kStateVersion    = 9;
+//  10 = 9 + RAM-Floppy-Block (Entwurf 55) als letzter laengenpraefixierter Teil.  Wird NUR
+//       mit gesteckter Karte geschrieben; ohne sie bleibt es bei 9.
+constexpr uint8_t kStateVersionRamFloppy = 10;
+//  11 = 10 + Block der Farb-BWS (Register + beide RAMs); der RAM-Floppy-Teil davor darf die
+//       Laenge 0 haben.  Wird NUR mit dieser Karte geschrieben.
+constexpr uint8_t kStateVersionBws = 11;
 }
 
 uint8_t A5120Machine::keyboardLeds() const {
@@ -718,7 +808,9 @@ bool A5120Machine::saveState(const std::string& path) const {
     if (!f) return false;
     uint32_t regsize = (uint32_t)sizeof(MachineSnapshot::Z80Regs);
     f.write(kStateMagicPrefix, sizeof kStateMagicPrefix);
-    f.write(reinterpret_cast<const char*>(&kStateVersion), 1);
+    const uint8_t version = !s.bws_state.empty()      ? kStateVersionBws
+                          : s.ramfloppy_state.empty() ? kStateVersion : kStateVersionRamFloppy;
+    f.write(reinterpret_cast<const char*>(&version), 1);
     f.write(reinterpret_cast<const char*>(&regsize), sizeof regsize);
     f.write(reinterpret_cast<const char*>(s.ram.data()), s.ram.size());
     f.write(reinterpret_cast<const char*>(&s.zve1), sizeof s.zve1);
@@ -735,6 +827,16 @@ bool A5120Machine::saveState(const std::string& path) const {
     uint32_t raf_len = (uint32_t)s.raf_state.size();
     f.write(reinterpret_cast<const char*>(&raf_len), sizeof raf_len);
     if (raf_len) f.write(reinterpret_cast<const char*>(s.raf_state.data()), raf_len);
+    if (version >= kStateVersionRamFloppy) {
+        const uint32_t n = (uint32_t)s.ramfloppy_state.size();
+        f.write(reinterpret_cast<const char*>(&n), sizeof n);
+        if (n) f.write(reinterpret_cast<const char*>(s.ramfloppy_state.data()), n);
+    }
+    if (version >= kStateVersionBws) {
+        const uint32_t n = (uint32_t)s.bws_state.size();
+        f.write(reinterpret_cast<const char*>(&n), sizeof n);
+        f.write(reinterpret_cast<const char*>(s.bws_state.data()), n);
+    }
     return (bool)f;
 }
 
@@ -745,7 +847,7 @@ bool A5120Machine::loadState(const std::string& path) {
     char magic[7]; f.read(magic, sizeof magic);
     if (!f || std::memcmp(magic, kStateMagicPrefix, sizeof magic) != 0) return false;
     uint8_t version = 0; f.read(reinterpret_cast<char*>(&version), 1);
-    if (!f || version < 1 || version > kStateVersion) return false;
+    if (!f || version < 1 || version > kStateVersionBws) return false;
     uint32_t regsize = 0; f.read(reinterpret_cast<char*>(&regsize), sizeof regsize);
     if (!f || regsize != (uint32_t)sizeof(MachineSnapshot::Z80Regs)) return false;
     MachineSnapshot s;
@@ -772,6 +874,20 @@ bool A5120Machine::loadState(const std::string& path) {
         s.raf_state.resize(raf_len);
         if (raf_len) f.read(reinterpret_cast<char*>(s.raf_state.data()), raf_len);
         if (!f) { state_error_ = "Zustandsdatei: RAF-Teil unvollstaendig"; return false; }
+    }
+    if (version >= kStateVersionRamFloppy) {
+        uint32_t n = 0; f.read(reinterpret_cast<char*>(&n), sizeof n);
+        if (!f || n > 8u * 1024 * 1024) { state_error_ = "Zustandsdatei: RAM-Floppy-Teil unvollstaendig"; return false; }
+        s.ramfloppy_state.resize(n);
+        if (n) f.read(reinterpret_cast<char*>(s.ramfloppy_state.data()), n);
+        if (!f) { state_error_ = "Zustandsdatei: RAM-Floppy-Teil unvollstaendig"; return false; }
+    }
+    if (version >= kStateVersionBws) {
+        uint32_t n = 0; f.read(reinterpret_cast<char*>(&n), sizeof n);
+        if (!f || n > BwsPoppe::kZustandBytes) { state_error_ = "Zustandsdatei: Farb-BWS-Teil unvollstaendig"; return false; }
+        s.bws_state.resize(n);
+        if (n) f.read(reinterpret_cast<char*>(s.bws_state.data()), n);
+        if (!f) { state_error_ = "Zustandsdatei: Farb-BWS-Teil unvollstaendig"; return false; }
     }
     s.rom_enabled=flags[0]; s.busrq_active=flags[1]; s.dma_progress=flags[2]; s.bus_master_zve2=flags[3];
     return restoreState(s);
@@ -855,8 +971,8 @@ int A5120Machine::run(int max_cycles) {
             LOG_INFO("A5120", "SCPX: Prompt E079 erreicht -> gehaltener Bus fuer Laufzeit-Reads aktiv");
         }
         if (os_running_) {
-            const uint16_t contVec = (uint16_t)(bus_.memRead(kScpxContVecAddr) |
-                                     (bus_.memRead((uint16_t)(kScpxContVecAddr + 1)) << 8));
+            const uint16_t contVec = (uint16_t)(memReadDebug(kScpxContVecAddr) |
+                                     (memReadDebug((uint16_t)(kScpxContVecAddr + 1)) << 8));
             // Fortschritt ([EC0B]≠E8B5) hebt eine etwaige Watchdog-Sperre wieder auf.
             if (contVec != kScpxPollWaitArm) held_read_watchdog_ = false;
             if (held_read_active_) {
@@ -952,7 +1068,7 @@ int A5120Machine::run(int max_cycles) {
                 // Der SCPX-Laufzeit-Read („gehaltener Bus") signalisiert sein Ende ueber [EC0B],
                 // nicht ueber [0x03F8]; der Boot-ROM/CP-A-Watcher darf ihm nicht dazwischenfunken.
                 uint8_t df = held_read_active_ ? kZve2DoneValue
-                                               : bus_.memRead(kZve2DoneFlagAddr);
+                                               : memReadDebug(kZve2DoneFlagAddr);
                 if (held_read_active_) {
                     // Watcher inaktiv waehrend des gehaltenen Reads (Completion via [EC0B] oben).
                 } else if (df != kZve2DoneValue) {
@@ -1017,8 +1133,15 @@ int A5120Machine::run(int max_cycles) {
         // (U880 2,45 MHz, U8001 4 MHz; EM::advance rechnet um).  Ohne EM: nichts.
         if (em_) em_->advance(used);
 
-        // Advance floppy index pulse simulation
-        afs_.update(used);
+        // Floppy: K5126 (FDC, DMA-Byteweg, Index) bzw. die K5122 (Index, Byte-Takt).
+        if (k5126_) {
+            const int gestohlen = k5126_->takt(used);   // DMA nimmt der CPU den Bus weg
+            used += gestohlen;
+            remaining -= gestohlen;
+            total_cycles_ += gestohlen;
+        } else {
+            afs_.update(used);
+        }
 
         if (boot_trace_count_ < 80) {
             LOG_DEBUG("BOOT", "step=%d PC=%04X used=%d", boot_trace_count_, pc_before, used);
@@ -1038,6 +1161,7 @@ int A5120Machine::run(int max_cycles) {
         ctc_fired      = k6022Takt(used) || ctc_fired;   // Lochstreifen (gesteckt?)
         ctc_fired      = k5020Takt(used) || ctc_fired;   // Kassette (gesteckt?)
         gideTakt(total_cycles_);   // GIDE (gesteckt?): Platte und RTC in Maschinenzeit
+        xtTakt(total_cycles_);     // XT-Platte (gesteckt?): verzoegertes Zurueckschreiben
         gunNetTakt(total_cycles_);   // KCNet (gesteckt?): Kommando 03 in Maschinenzeit
         ctc_fired = soundTakt(used, total_cycles_) || ctc_fired;   // SOUND-Karte (gesteckt?): CTC-Takt + AY-Zeit
         if (ctc_fired) bus_.markIntDirty();
@@ -1103,9 +1227,14 @@ std::string A5120Machine::formatDescription(const std::string& f) const {
 bool A5120Machine::unmountDisk(int d)                { return lw_.unmountDisk(d); }
 bool A5120Machine::isDiskActive(int d) const         { return lw_.isDiskActive(d); }
 bool A5120Machine::isDiskWriteProtected(int d) const { return lw_.isDiskWriteProtected(d); }
-bool A5120Machine::isDiskLedOn(int d) const          { return lw_.isDiskLedOn(d); }
-bool A5120Machine::isMotorOn(int d) const            { return lw_.isMotorOn(d); }
-bool A5120Machine::isHeadLoaded() const              { return lw_.isHeadLoaded(); }
+bool A5120Machine::isDiskLedOn(int d) const          { return k5126_ ? k5126_->ledAn(d) || k5126_->motorAn(d) : lw_.isDiskLedOn(d); }
+bool A5120Machine::isMotorOn(int d) const            { return k5126_ ? k5126_->motorAn(d) : lw_.isMotorOn(d); }
+bool A5120Machine::isHeadLoaded() const {
+    if (!k5126_) return lw_.isHeadLoaded();
+    for (int d = 0; d < 4; ++d)
+        if (k5126_->ledAn(d)) return true;
+    return false;
+}
 void A5120Machine::setDiskWriteProtect(int d, bool wp) { lw_.setDiskWriteProtect(d, wp); }
 
 void A5120Machine::keyPress(uint32_t kc, bool shift, bool ctrl) {
@@ -1118,14 +1247,22 @@ void A5120Machine::keyRelease(uint32_t kc) {
     key_queue_.push_back({kc, false, false, false});
 }
 
+int A5120Machine::fbPalette(uint32_t* rgb, int cap) const {
+    if (!bws_) return 0;   // einfarbig
+    const auto& p = BwsPoppe::palette();
+    if (rgb && cap >= int(p.size())) std::copy(p.begin(), p.end(), rgb);
+    return int(p.size());
+}
+
 const uint8_t* A5120Machine::framebuffer() const {
+    if (bws_) return bws_->framebuffer();
     return zeigtK7023() ? k7023_->getFramebuffer() : screen_.getFramebuffer();
 }
 
 void A5120Machine::setBildschirmSchalter(Config::Bildschirm s) {
     if (bildschirm_ != Config::Bildschirm::Beide)
         throw std::logic_error("Umschalter K7024/K7023 gibt es nur mit beiden Bildschirmkarten");
-    if (s == Config::Bildschirm::Beide)
+    if (s != Config::Bildschirm::K7024 && s != Config::Bildschirm::K7023)
         throw std::invalid_argument("Umschalter K7024/K7023: Stellung muss K7024 oder K7023 sein");
     const uint8_t neu = s == Config::Bildschirm::K7023 ? kSchalterK7023 : kSchalterK7024;
     if (schalter_.exchange(neu) != neu)
@@ -1139,7 +1276,7 @@ A5120Machine::Config::Bildschirm A5120Machine::bildschirmSchalter() const {
 }
 
 bool A5120Machine::consolePoll(int& x, int& y, char& ch) {
-    if (bildschirm_ == Config::Bildschirm::K7023) return false;
+    if (bildschirm_ == Config::Bildschirm::K7023 || bws_) return false;
     if (!zeigtK7023()) return screen_.pollTextChange(x, y, ch);
     // Beide, K7023 angezeigt: die Aenderungen der K7024 verwerfen, damit die Schlange nicht waechst.
     while (screen_.pollTextChange(x, y, ch)) {}

@@ -973,9 +973,9 @@ K1520Handle k1520_create_a5120_konfig(int ausfuehrung, int laderom, int tastatur
                        " (0 neu, 1 alt, 2 KMBG, 3 8 Zoll)";
         return nullptr;
     }
-    if (laderom < 0 || laderom > 3) {
+    if (laderom < 0 || laderom > 5) {
         g_init_error = "Unbekanntes Lade-ROM " + std::to_string(laderom) +
-                       " (0 V0.9_2, 1 V0.9_1, 2 V0.6, 3 UL4/GIDE)";
+                       " (0 V0.9_2, 1 V0.9_1, 2 V0.6, 3 UL4/GIDE, 4 BC25 5,25\", 5 BC25 8\")";
         return nullptr;
     }
     if (tastatur < 0 || tastatur > 2) {
@@ -1051,6 +1051,11 @@ int k1520_screen_selected(K1520Handle h) {
 int k1520_a5120_ausfuehrung(K1520Handle h) {
     auto* a = dynamic_cast<A5120Machine*>(toMachine(h));
     return a ? static_cast<int>(a->ausfuehrung()) : -1;
+}
+
+int k1520_a5120_afs(K1520Handle h) {
+    auto* a = dynamic_cast<A5120Machine*>(toMachine(h));
+    return a ? static_cast<int>(a->afs()) : -1;
 }
 
 int k1520_a5120_laderom(K1520Handle h) {
@@ -1149,6 +1154,10 @@ const uint8_t* k1520_framebuffer(K1520Handle h) {
 
 int  k1520_fb_width(K1520Handle h)  { return toMachine(h)->fbWidth(); }
 int  k1520_fb_height(K1520Handle h) { return toMachine(h)->fbHeight(); }
+
+int k1520_fb_palette(K1520Handle h, uint32_t* rgb, int cap) {
+    return toMachine(h)->fbPalette(rgb, cap);
+}
 
 bool k1520_fb_dirty(K1520Handle h) {
     return toMachine(h)->fbDirty();
@@ -1650,7 +1659,10 @@ uint8_t k1520_screen_char(K1520Handle h, int col, int row) {
     // Die Karte begrenzt selbst auf ihr Format (K7221: 64 Spalten) und liefert sonst 20H.
     // MC80: 25 EGOS-Textzeilen (Textrueckgewinnung aus dem VIS-2a-Bild, AP M3).
     const int typ = toMachine(h)->machineType();
-    const int zeilen = (typ == K1520_MACHINE_PC1715 || typ == K1520_MACHINE_MC80) ? 25 : 24;
+    // Farb-BWS im Format 64x32: 32 Zeilen.
+    const auto* a = dynamic_cast<A5120Machine*>(toMachine(h));
+    const int zeilen = (a && a->bildschirm() == A5120Machine::Config::Bildschirm::BWS) ? 32
+                     : (typ == K1520_MACHINE_PC1715 || typ == K1520_MACHINE_MC80) ? 25 : 24;
     if (col < 0 || col >= 80 || row < 0 || row >= zeilen) return 0;
     return toMachine(h)->screenChar(col, row);
 }
@@ -2160,6 +2172,186 @@ int k1520_ptape_punch_enabled(K1520Handle h) {
     return k ? (k->stanzerEin() ? 1 : 0) : -1;
 }
 
+// ─── XT-Festplattenadapter (Entwurf 55 K9) ─────────────────────────────────────
+namespace {
+std::string xt_fehler;
+bool xtErgebnis(bool ok, const std::string& grund) {
+    xt_fehler = ok ? std::string() : grund;
+    return ok;
+}
+k1520::XtAdapter* xtOf(K1520Handle h) { return h ? toMachine(h)->xtAdapter() : nullptr; }
+k1520::XtAdapter* xtOderFehler(K1520Handle h) {
+    k1520::XtAdapter* x = xtOf(h);
+    if (!x) xt_fehler = "kein XT-Festplattenadapter gesteckt";
+    return x;
+}
+/// 0 = Vorgabe bzw. aus der Groesse; false = ausserhalb des Wertebereichs.
+bool xtGeometrie(int zylinder, int koepfe, k1520::XtAdapter::Geometrie& g) {
+    if (zylinder < 0 || zylinder > k1520::XtAdapter::ZYLINDER_MAX || koepfe < 0 || koepfe > 16) return false;
+    g.zylinder = static_cast<uint16_t>(zylinder);
+    g.koepfe = static_cast<uint8_t>(koepfe ? koepfe : k1520::XtAdapter::KOEPFE_VORGABE);
+    return true;
+}
+}  // namespace
+
+bool k1520_xt_install(K1520Handle h, const char* abbild, int zylinder, int koepfe) {
+    if (!h) return xtErgebnis(false, "kein Handle");
+    k1520::XtAdapter::Geometrie g;
+    if (!xtGeometrie(zylinder, koepfe, g)) return xtErgebnis(false, "XT-Platte: ungueltige Geometrie");
+    K1520Machine* m = toMachine(h);
+    if (!m->installXtAdapter(abbild ? abbild : "", g)) return xtErgebnis(false, m->xtFehler());
+    return xtErgebnis(true, {});
+}
+
+bool k1520_xt_installed(K1520Handle h) { return xtOf(h) != nullptr; }
+
+const char* k1520_xt_error(K1520Handle) { return xt_fehler.c_str(); }
+
+bool k1520_xt_image_mount(K1520Handle h, const char* pfad, int zylinder, int koepfe) {
+    k1520::XtAdapter* x = xtOderFehler(h);
+    if (!x) return false;
+    if (!pfad || !*pfad) return xtErgebnis(false, "kein Abbildpfad");
+    k1520::XtAdapter::Geometrie g;
+    if (!xtGeometrie(zylinder, koepfe, g)) return xtErgebnis(false, "XT-Platte: ungueltige Geometrie");
+    std::string f;
+    if (!x->abbildOeffnen(pfad, g, &f)) return xtErgebnis(false, f);
+    return xtErgebnis(true, {});
+}
+
+bool k1520_xt_image_eject(K1520Handle h) {
+    k1520::XtAdapter* x = xtOderFehler(h);
+    if (!x) return false;
+    x->auswerfen();
+    return xtErgebnis(true, {});
+}
+
+bool k1520_xt_image_create(K1520Handle, const char* pfad, int zylinder, int koepfe) {
+    if (!pfad || !*pfad) return xtErgebnis(false, "kein Abbildpfad");
+    k1520::XtAdapter::Geometrie g;
+    if (!xtGeometrie(zylinder ? zylinder : k1520::XtAdapter::ZYLINDER_VORGABE, koepfe, g))
+        return xtErgebnis(false, "XT-Platte: ungueltige Geometrie");
+    std::string f;
+    if (!k1520::XtAdapter::abbildAnlegen(pfad, g, &f)) return xtErgebnis(false, f);
+    return xtErgebnis(true, {});
+}
+
+const char* k1520_xt_image_path(K1520Handle h) {
+    static thread_local std::string buf;
+    const k1520::XtAdapter* x = xtOf(h);
+    buf = (x && x->mediumVorhanden()) ? x->pfad() : std::string();
+    return buf.c_str();
+}
+
+bool k1520_xt_set_write_protect(K1520Handle h, bool an) {
+    k1520::XtAdapter* x = xtOderFehler(h);
+    if (!x) return false;
+    x->setSchreibschutz(an);
+    return xtErgebnis(true, {});
+}
+
+bool k1520_xt_status(K1520Handle h, int* phase, int* letzter_befehl, int* fehlercode, int* abbild_vorhanden,
+                     int* schreibschutz, int* zylinder, int* koepfe, uint64_t* zaehler) {
+    const k1520::XtAdapter* x = xtOderFehler(h);
+    if (!x) return false;
+    if (phase) *phase = static_cast<int>(x->phase());
+    if (letzter_befehl) *letzter_befehl = x->letztesKommando()[0];
+    if (fehlercode) *fehlercode = x->fehlercode();
+    if (abbild_vorhanden) *abbild_vorhanden = x->mediumVorhanden() ? 1 : 0;
+    if (schreibschutz) *schreibschutz = x->schreibschutz() ? 1 : 0;
+    if (zylinder) *zylinder = x->geometrie().zylinder;
+    if (koepfe) *koepfe = x->mediumVorhanden() ? x->geometrie().koepfe : 0;
+    if (zaehler) {
+        const k1520::XtAdapter::Zaehler& z = x->zaehler();
+        zaehler[0] = z.kommandos; zaehler[1] = z.sektoren_gelesen; zaehler[2] = z.sektoren_geschrieben;
+        zaehler[3] = z.fehler;
+    }
+    return true;
+}
+
+// ─── Festplattencontroller 045-8767 (Entwurf 55a, AP K12) ──────────────────────
+namespace {
+std::string hdc_fehler;
+bool hdcErgebnis(bool ok, const std::string& grund) {
+    hdc_fehler = ok ? std::string() : grund;
+    return ok;
+}
+k1520::Hdc8767* hdcOf(K1520Handle h) { return h ? toMachine(h)->hdc() : nullptr; }
+k1520::Hdc8767* hdcOderFehler(K1520Handle h) {
+    k1520::Hdc8767* k = hdcOf(h);
+    if (!k) hdc_fehler = "kein Festplattencontroller 045-8767 gesteckt";
+    return k;
+}
+}  // namespace
+
+bool k1520_hdc_install(K1520Handle h, const char* abbild) {
+    if (!h) return hdcErgebnis(false, "kein Handle");
+    K1520Machine* m = toMachine(h);
+    if (!m->installHdc(abbild ? abbild : "")) return hdcErgebnis(false, m->hdcFehler());
+    return hdcErgebnis(true, {});
+}
+
+bool k1520_hdc_installed(K1520Handle h) { return hdcOf(h) != nullptr; }
+
+const char* k1520_hdc_error(K1520Handle) { return hdc_fehler.c_str(); }
+
+bool k1520_hdc_image_mount(K1520Handle h, const char* pfad) {
+    k1520::Hdc8767* k = hdcOderFehler(h);
+    if (!k) return false;
+    if (!pfad || !*pfad) return hdcErgebnis(false, "kein Abbildpfad");
+    std::string f;
+    if (!k->abbildOeffnen(pfad, &f)) return hdcErgebnis(false, f);
+    return hdcErgebnis(true, {});
+}
+
+bool k1520_hdc_image_eject(K1520Handle h) {
+    k1520::Hdc8767* k = hdcOderFehler(h);
+    if (!k) return false;
+    k->auswerfen();
+    return hdcErgebnis(true, {});
+}
+
+bool k1520_hdc_image_create(K1520Handle, const char* pfad, int zylinder, bool formatiert) {
+    if (!pfad || !*pfad) return hdcErgebnis(false, "kein Abbildpfad");
+    if (zylinder < 0 || zylinder > k1520::Hdc8767::ZYLINDER_MAX)
+        return hdcErgebnis(false, "Festplatte: ungueltige Zylinderzahl (1..1024)");
+    std::string f;
+    const uint16_t z = zylinder ? static_cast<uint16_t>(zylinder) : k1520::Hdc8767::ZYLINDER_VORGABE;
+    if (!k1520::Hdc8767::abbildAnlegen(pfad, z, formatiert, &f)) return hdcErgebnis(false, f);
+    return hdcErgebnis(true, {});
+}
+
+const char* k1520_hdc_image_path(K1520Handle h) {
+    static thread_local std::string buf;
+    const k1520::Hdc8767* k = hdcOf(h);
+    buf = (k && k->mediumVorhanden()) ? k->pfad() : std::string();
+    return buf.c_str();
+}
+
+bool k1520_hdc_set_write_protect(K1520Handle h, bool an) {
+    k1520::Hdc8767* k = hdcOderFehler(h);
+    if (!k) return false;
+    k->setSchreibschutz(an);
+    return hdcErgebnis(true, {});
+}
+
+bool k1520_hdc_status(K1520Handle h, int* status, int* fehler, int* abbild_vorhanden,
+                      int* schreibschutz, int* zylinder, uint64_t* zaehler) {
+    const k1520::Hdc8767* k = hdcOderFehler(h);
+    if (!k) return false;
+    const k1520::Wd1010::Sicht s = k->wd().sicht();
+    if (status) *status = s.status;
+    if (fehler) *fehler = s.fehler;
+    if (abbild_vorhanden) *abbild_vorhanden = k->mediumVorhanden() ? 1 : 0;
+    if (schreibschutz) *schreibschutz = k->schreibschutz() ? 1 : 0;
+    if (zylinder) *zylinder = k->zylinder();
+    if (zaehler) {
+        const k1520::Hdc8767::Zaehler& z = k->zaehler();
+        zaehler[0] = z.kommandos; zaehler[1] = z.sektoren_gelesen; zaehler[2] = z.sektoren_geschrieben;
+        zaehler[3] = z.spuren_formatiert; zaehler[4] = z.dma_bytes; zaehler[5] = z.fehler;
+    }
+    return true;
+}
+
 // ─── GIDE (doc/design/50_gun_gide.md, AP G4) ───────────────────────────────────
 namespace {
 using k1520::Gide;
@@ -2448,6 +2640,50 @@ bool k1520_raf_load(K1520Handle h, const char* pfad) {
 
 bool k1520_raf_save(K1520Handle h, const char* pfad) {
     const RAF* r = (h && pfad) ? toMachine(h)->raf() : nullptr;
+    return r && r->speichereInhalt(pfad);
+}
+
+// ─── RAM-Floppy mit Speicherfenster (Entwurf 55) ────────────────────────────
+bool k1520_ramfloppy_install(K1520Handle h, const char* typ, int basis) {
+    if (!h) return false;
+    const std::string t = typ ? typ : "";
+    if (t.empty() || t == "none") return true;
+    g_init_error.clear();
+    K1520Machine* m = toMachine(h);
+    if (!m->installRamFloppy(t, basis)) {
+        g_init_error = m->ramFloppyFehler();
+        return false;
+    }
+    return true;
+}
+
+const char* k1520_ramfloppy_variant(K1520Handle h) {
+    const RamFloppyKarte* r = h ? toMachine(h)->ramFloppy() : nullptr;
+    return r ? r->typ().c_str() : "";
+}
+
+uint32_t k1520_ramfloppy_size(K1520Handle h) {
+    const RamFloppyKarte* r = h ? toMachine(h)->ramFloppy() : nullptr;
+    return r ? r->kapazitaet() : 0;
+}
+
+int k1520_ramfloppy_basis(K1520Handle h) {
+    const RamFloppyKarte* r = h ? toMachine(h)->ramFloppy() : nullptr;
+    return r ? r->basis() : -1;
+}
+
+uint8_t k1520_ramfloppy_peek(K1520Handle h, uint32_t adr) {
+    const RamFloppyKarte* r = h ? toMachine(h)->ramFloppy() : nullptr;
+    return r ? r->peek(adr) : 0xFF;
+}
+
+bool k1520_ramfloppy_load(K1520Handle h, const char* pfad) {
+    RamFloppyKarte* r = (h && pfad) ? toMachine(h)->ramFloppy() : nullptr;
+    return r && r->ladeInhalt(pfad);
+}
+
+bool k1520_ramfloppy_save(K1520Handle h, const char* pfad) {
+    const RamFloppyKarte* r = (h && pfad) ? toMachine(h)->ramFloppy() : nullptr;
     return r && r->speichereInhalt(pfad);
 }
 

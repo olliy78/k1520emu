@@ -89,6 +89,8 @@
 #include "core/cards/k2526/laderom_v06_data.h"
 #include "core/cards/k2526/laderom_v09_1_data.h"
 #include "core/cards/k2526/laderom_ul4_data.h"
+#include "core/cards/k2526/laderom_bc25_lr3_data.h"
+#include "core/cards/k2526/laderom_bc25_lr1_data.h"
 #include <array>
 #include <cstdint>
 #include <functional>
@@ -234,7 +236,9 @@ public:
      *             wie V0.9_2, danach **GIDE** (Basis D0H, Systemspuren des ersten Laufwerks), sonst `BOOT > X`;
      *             Kassettenboot entfernt, Initialisierung der Farb-BWS (Heiko Poppe).
      */
-    enum class Laderom { V09_2 = 0, V09_1 = 1, V06 = 2, UL4 = 3 };
+    enum class Laderom { V09_2 = 0, V09_1 = 1, V06 = 2, UL4 = 3,
+                         BC25_LR3 = 4,     ///< BC25, K5126, 5,25" (doc/EPROMS/K5126/)
+                         BC25_LR1 = 5 };   ///< BC25, K5126, 8"
 
     /// ROM-Inhalt einer Fassung (eingebettete Abzuege, `tools/eprom_to_h.py`).
     static const uint8_t (&laderomDaten(Laderom l))[1024] {
@@ -242,6 +246,8 @@ public:
             case Laderom::V09_1: return ZRE_LADEROM_V09_1;
             case Laderom::V06:   return ZRE_LADEROM_V06;
             case Laderom::UL4:   return ZRE_LADEROM_UL4;
+            case Laderom::BC25_LR3: return ZRE_LADEROM_BC25_LR3;
+            case Laderom::BC25_LR1: return ZRE_LADEROM_BC25_LR1;
             case Laderom::V09_2: break;
         }
         return ZRE_BOOT_ROM;

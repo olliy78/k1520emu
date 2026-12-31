@@ -89,6 +89,88 @@ inline bool steckeRaf(K1520Machine& m, const std::string& name, std::string& err
     return true;
 }
 
+/** @brief Steckt die RAM-Floppy `--ramfloppy typ[@basis]` (leer/`none` = nichts; Basis hex). */
+inline bool steckeRamFloppy(K1520Machine& m, const std::string& opt, std::string& err) {
+    if (opt.empty() || opt == "none") return true;
+    std::string typ = opt;
+    int basis = -1;
+    if (const size_t at = opt.find('@'); at != std::string::npos) {
+        typ = opt.substr(0, at);
+        const std::string z = opt.substr(at + 1);
+        char* ende = nullptr;
+        const long v = std::strtol(z.c_str(), &ende, 16);
+        if (z.empty() || *ende != 0 || v < 0 || v > 0xFF) { err = "ungueltige Basis '" + z + "' (hex 00..FF)"; return false; }
+        basis = static_cast<int>(v);
+    }
+    if (!m.installRamFloppy(typ, basis)) { err = m.ramFloppyFehler(); return false; }
+    return true;
+}
+
+/**
+ * @brief Steckt den Festplattencontroller 045-8767 (`--hdc`, `--hdc-image`, Entwurf 55a; nur K8915 V3).
+ *        Vor dem ersten Lauf; @p abbild leer = ohne Platte.  false + Grund in @p err.
+ */
+inline bool steckeHdc(K1520Machine& m, bool an, const std::string& abbild, std::string& err) {
+    if (!an) return true;
+    if (!m.installHdc(abbild)) { err = m.hdcFehler(); return false; }
+    return true;
+}
+
+/** @brief Zustand des HDC als Text (Debugbefehl `hdc`), ohne Nebenwirkung. */
+inline std::string hdcText(const k1520::Hdc8767& k) {
+    const k1520::Wd1010::Sicht w = k.wd().sicht();
+    char b[320];
+    snprintf(b, sizeof b, "  HDC 045-8767  Tore 70H-7FH  71H=%02XH 72H=%02XH (%s, Lw %d, Kopf %d)  Kamm %u\n",
+             k.latch71(), k.latch72(), (k.latch72() & 0x80) ? "DMA Puffer->RAM" : "DMA RAM->Puffer",
+             (k.latch72() >> 3) & 3, k.latch72() & 7, k.kamm());
+    std::string s = b;
+    snprintf(b, sizeof b, "  WD1010: Status %02XH Fehler %02XH Befehl %02XH  Anzahl %u Sektor %u Zyl %u SDH %02XH  "
+             "Puffer %d BDRQ %d INTRQ %d\n", w.status, w.fehler, w.befehl, w.anzahl, w.sektor, w.zylinder, w.sdh,
+             w.puffer, w.bdrq ? 1 : 0, w.intrq ? 1 : 0);
+    s += b;
+    const auto& z = k.zaehler();
+    snprintf(b, sizeof b, "  Zaehler: %llu Kommandos, %llu gelesen, %llu geschrieben, %llu Spuren formatiert, "
+             "%llu DMA-Byte, %llu Fehler\n", (unsigned long long)z.kommandos,
+             (unsigned long long)z.sektoren_gelesen, (unsigned long long)z.sektoren_geschrieben,
+             (unsigned long long)z.spuren_formatiert, (unsigned long long)z.dma_bytes, (unsigned long long)z.fehler);
+    s += b;
+    if (!k.mediumVorhanden()) return s + "  keine Platte\n";
+    snprintf(b, sizeof b, "  Platte: %u Zylinder, 5 Koepfe, 17 Sektoren%s: ", k.zylinder(),
+             k.schreibschutz() ? ", schreibgeschuetzt" : "");
+    return s + b + k.pfad() + "\n";
+}
+
+/**
+ * @brief Steckt den XT-Festplattenadapter (`--xt`, `--xt-image`, Entwurf 55 K9) in @p m, wenn @p an.
+ *        Vor dem ersten Lauf; @p abbild leer = ohne Platte.  false + Grund in @p err.
+ */
+inline bool steckeXt(K1520Machine& m, bool an, const std::string& abbild, std::string& err) {
+    if (!an) return true;
+    if (!m.installXtAdapter(abbild)) { err = m.xtFehler(); return false; }
+    return true;
+}
+
+/** @brief Zustand des XT-Adapters als Text (Debugbefehl `xt`), ohne Nebenwirkung. */
+inline std::string xtText(const k1520::XtAdapter& x) {
+    static const char* PHASE[] = {"Leerlauf", "Kommando", "Daten vom Rechner", "Daten zum Rechner", "arbeitet",
+                                  "Ergebnis"};
+    char b[256];
+    const auto& k = x.letztesKommando();
+    snprintf(b, sizeof b, "  XT  Tore 40H-43H  Phase %s  Status %02XH  letztes Kommando %02X %02X %02X %02X %02X %02X"
+             "  Sense %02XH\n", PHASE[static_cast<int>(x.phase())], x.status(), k[0], k[1], k[2], k[3], k[4], k[5],
+             x.fehlercode());
+    std::string s = b;
+    const auto& z = x.zaehler();
+    snprintf(b, sizeof b, "  Zaehler: %llu Kommandos, %llu Sektoren gelesen, %llu geschrieben, %llu Fehler\n",
+             (unsigned long long)z.kommandos, (unsigned long long)z.sektoren_gelesen,
+             (unsigned long long)z.sektoren_geschrieben, (unsigned long long)z.fehler);
+    s += b;
+    if (!x.mediumVorhanden()) return s + "  keine Platte\n";
+    snprintf(b, sizeof b, "  Platte: %u Zylinder, %u Koepfe, 17 Sektoren%s: ", x.geometrie().zylinder,
+             x.geometrie().koepfe, x.schreibschutz() ? ", schreibgeschuetzt" : "");
+    return s + b + x.pfad() + "\n";
+}
+
 /**
  * @brief Steckt die GIDE (`--gide[=basis]`, `--gide-image`, Entwurf 50 AP G4) in @p m, wenn @p an.
  *        @p basis < 0 = Vorgabe 90H.  Die RTC ist bestueckt (Wirtszeit, nur im Speicher).
@@ -365,7 +447,7 @@ inline bool parseAusfuehrung(const char* ausf, const char* lw, A5120Machine::Con
                              const char* tastatur = nullptr, const char* ram = nullptr,
                              const char* bildschirm = nullptr, const char* schalter = nullptr,
                              const char* k3521 = nullptr, const char* k3521_memdi = nullptr,
-                             const char* k3521_datei = nullptr) {
+                             const char* k3521_datei = nullptr, const char* afs = nullptr) {
     // `--laderom v06|v09_1|v09_2` (AP A7, doc/a5120_alt/laderom.md): gestecktes Lade-ROM.
     K2526::Laderom lr = cfg.laderom;
     if (laderom) {
@@ -374,7 +456,9 @@ inline bool parseAusfuehrung(const char* ausf, const char* lw, A5120Machine::Con
         else if (s == "v09_1") lr = K2526::Laderom::V09_1;
         else if (s == "v09_2") lr = K2526::Laderom::V09_2;
         else if (s == "ul4")   lr = K2526::Laderom::UL4;
-        else { err = "--laderom: unbekannt '" + s + "' (v06|v09_1|v09_2|ul4)"; return false; }
+        else if (s == "bc25_lr3") lr = K2526::Laderom::BC25_LR3;
+        else if (s == "bc25_lr1") lr = K2526::Laderom::BC25_LR1;
+        else { err = "--laderom: unbekannt '" + s + "' (v06|v09_1|v09_2|ul4|bc25_lr3|bc25_lr1)"; return false; }
     }
     // `--tastatur k7636|k7637` (AP A7): Tastatur abweichend von der Ausfuehrung (BCU 880 V1.2:
     // `neu` + K7636).
@@ -405,6 +489,7 @@ inline bool parseAusfuehrung(const char* ausf, const char* lw, A5120Machine::Con
     if (ram        && !a5120konfig::wert(cfg, "ram", ram, err)) { err = "--" + err; return false; }
     if (bildschirm && !a5120konfig::wert(cfg, "bildschirm", bildschirm, err)) { err = "--" + err; return false; }
     if (schalter   && !a5120konfig::wert(cfg, "schalter", schalter, err)) { err = "--" + err; return false; }
+    if (afs        && !a5120konfig::wert(cfg, "afs", afs, err)) { err = "--" + err; return false; }
     // `--k3521 ADR|aus`, `--k3521-memdi bus|memdi1|memdi2`, `--k3521-datei PFAD` (N10b): Datei
     // unveraendert uebernehmen (der Konfigurationstext wuerde Gross-/Kleinschreibung ueberfahren).
     if (k3521      && !a5120konfig::wert(cfg, "k3521", k3521, err)) { err = "--" + err; return false; }
@@ -654,15 +739,29 @@ public:
         if (mc_) return (uint8_t)(mc_->screenChar(col, row) & 0x7F);   // MC80: Mustervergleich des VIS-Bilds, nie mem_read
         if (m2_) return (uint8_t)(m2_->screenChar(col, row) & 0x7F);   // MC80.2x: Zelle der DPL (32 × 8), nie mem_read
         if (pr_) return 0x20;   // Drucker: kein Bild
+        if (bwsBild()) {   // Farb-BWS: Zeichen-RAM der Karte, auch bei eingeblendetem Farb-RAM
+            if (row >= screenRows() || col >= screenCols()) return 0x20;
+            return (uint8_t)(a5_->screenChar(col, row) & 0x7F);
+        }
         if (a5_->zeigtK7023()) {   // altes Geraet (AP A6): K7023 64×16 ab FC00H; ausserhalb = Leerzeichen
             if (row >= 16 || col >= 64) return 0x20;
             return (uint8_t)(a5_->screenChar(col, row) & 0x7F);
         }
-        return a5_->memReadDebug((uint16_t)(0xF800 + row * 80 + col));
+        const uint8_t c = a5_->memReadDebug((uint16_t)(0xF800 + row * 80 + col));
+        return bit7Invers() ? uint8_t(c & 0x7F) : c;   // DSY5: invers ist dasselbe Zeichen
+    }
+    /// DSY5: Bit 7 ist Invers, nicht Kursor (screenByte() blendet es dann aus).
+    bool bit7Invers() const { return a5_ && a5_->k7024().bit7Invers(); }
+    /// A5120 mit Farb-BWS (Format 80x24 oder 64x32, im Betrieb umschaltbar).
+    bool bwsBild() const { return a5_ && a5_->bildschirm() == A5120Machine::Config::Bildschirm::BWS; }
+    /// Wie screenByte(), aber am DSY5 mit Bit 7 (Konsolenmodus).
+    uint8_t screenCell(int row, int col) {
+        return bit7Invers() ? a5_->memReadDebug((uint16_t)(0xF800 + row * 80 + col))
+                            : screenByte(row, col);
     }
     /// Sichtbares Textbild: 64×16 an der K7023 (A5120 alt), sonst 80×24.
-    int screenCols() const { return (a5_ && a5_->zeigtK7023()) ? 64 : m2_ ? 32 : pr_ ? 1 : 80; }
-    int screenRows() const { return (a5_ && a5_->zeigtK7023()) ? 16 : mc_ ? 25 : m2_ ? 8 : pr_ ? 1 : 24; }
+    int screenCols() const { return bwsBild() ? a5_->fbWidth() == 640 ? 80 : 64 : (a5_ && a5_->zeigtK7023()) ? 64 : m2_ ? 32 : pr_ ? 1 : 80; }
+    int screenRows() const { return bwsBild() ? a5_->fbWidth() == 640 ? 24 : 32 : (a5_ && a5_->zeigtK7023()) ? 16 : mc_ ? 25 : m2_ ? 8 : pr_ ? 1 : 24; }
 
     // ─── CPU ─────────────────────────────────────────────────────────────────
     Z80& cpuDebug() {

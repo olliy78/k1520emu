@@ -34,6 +34,19 @@ Disketten zu benutzen) entsteht so:
 Danach bootet die Diskette in B: (als A: eingelegt); die Dateien kopiert
 man mit PIP.
 
+XT-FESTPLATTE
+-------------
+Mit gestecktem XT-Adapter (Einstellungen - Allgemein - Erweiterungskarten)
+richtet HDFORMAT eine neue Platte ein. Es liegt hier, weil ihm unter CP/A der
+Arbeitsspeicher fehlt ("Not enough memory"). HDPARAM.DAT beschreibt eine
+Platte mit 612 Zylindern, 4 Koepfen (die Vorgabe von "Neue Platte").
+  HDFORMAT      Fragen mit J beantworten: Parameter, physisch formatieren,
+                wirklich formatieren, MasterBootRecord schreiben. Dann die
+                Zylinder fuer MS/DOS (MINDESTENS 1, sonst wird der
+                MasterBootRecord ueberschrieben) und fuer CP/M (den Rest).
+Benutzt wird die Platte danach als H: unter CP/A: Diskette a5120_cpa,
+Datei a5120_cpa_k5601_karten, dort OSHDXT. SCPX selbst hat keinen Treiber.
+
 DIENSTPROGRAMME
 ---------------
   PIP, STAT         Dateien kopieren / Belegung und Laufwerksdaten

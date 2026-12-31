@@ -241,6 +241,7 @@ Endungen an und nennen bei einem ungeeigneten Medium den Grund im Dialog.
 | K5600.20 | 5,25″ einseitig, 80 Spuren, 400K |
 | MF3200 | 8″ einseitig, 77 Spuren, nur FM, 300K |
 | MF6400 | 8″ einseitig, 77 Spuren, FM und MFM, 600K |
+| MF6400-DS | 8″ zweiseitig, 81 Spuren, FM und MFM, für den Controller K5126 (BC25) |
 | kein Laufwerk | der Steckplatz bleibt leer |
 
 Der A5120 kam mit drei K5601 (A:, B:, C:); der vierte Platz war frei. Eine
@@ -672,7 +673,8 @@ Der Fenstertitel folgt dem Modell („A5120 Emulator“, „A5130 Emulator“,
 | Kassette | aus | aus | aus |
 
 Die Optionen stehen unter *Einstellungen ▸ Allgemein*: *RAM*, *Bildschirmkarte*,
-*Tastatur*, *Lade-ROM* und *Erweiterungsmodul*, dazu *Kassette* (Abschnitt
+*Tastatur*, *Floppy-Controller* (K5122 oder die ältere K5120 mit fester Datenrate 250 kbit/s,
+also ohne 8″-Disketten in MFM, oder die K5126 des BC25, siehe *Floppy-Controller K5126*), *Lade-ROM* und *Erweiterungsmodul*, dazu *Kassette* (Abschnitt
 *Kassette*) und die Laufwerke (*Einstellungen ▸ Laufwerke*). **Jede Änderung baut
 die Maschine neu auf** — wie ein Kaltstart: es sind Steckkarten und Brücken, keine
 Betriebsarten, die sich im Lauf umlegen ließen. (Einzige Ausnahme: der
@@ -696,7 +698,7 @@ hat, nimmt eher die 80-Spur-Laufwerke. Das Modell **A5120 8″** (K5602) gibt es
 
 ### Bildschirmkarte und Umschalter
 
-*Bildschirmkarte* hat drei Einträge:
+*Bildschirmkarte* hat vier Einträge:
 
 * **K7024 Auflösung 24x80** — nur die K7024 steckt (80 Zeichen × 24 Zeilen).
 * **K7023 Auflösung 16x64** — nur die K7023 steckt (64 × 16, Zelle 8×16 Punkte, Bild
@@ -704,6 +706,15 @@ hat, nimmt eher die 80-Spur-Laufwerke. Das Modell **A5120 8″** (K5602) gibt es
   Helligkeitsmarken 04H–0FH der K7023.01 stellt der Emulator nicht dar).
 * **K7024 und K7023 mit Umschalter** — beide Karten stecken, wie im A5130 und im
   K8924, in denen ein Schalter zwischen ihnen wählt.
+* **DSY5 24x80** — wie die K7024, aber Bit 7 stellt genau dieses Zeichen invers dar
+  (inverser Text und Block-Kursor; für ein CP/A mit `crt = dsy5`).
+* **Farb-BWS (nach Reset 80x24 / 64x32)** — die Farbbildschirmkarte von Heiko Poppe
+  (für ein CP/A mit `crt = bwshp`): 80×24 oder 64×32 Zeichen in 16 Farben, zwei
+  Zeichensätze, Pseudografik.  Der Eintrag wählt die Brücke JP4, also das Format nach
+  einem Reset; das System darf es im Betrieb umschalten.  Farben stellen im Gast die Programme
+  `SETCOLOR`/`FARBON` des GIDE-CP/A ein (nicht beigelegt).  Die *Farbe aktiv/inaktiv*
+  im Reiter *Bildschirm* wirken dann nicht und sind ausgegraut; ohne
+  Röhren-Nachbildung wirkt von den Bildreglern nur die Helligkeit.
 
 Bei diesem dritten Eintrag wird der **Schiebeschalter** unter dem Feld bedienbar
 (links *K7024 24x80*, rechts *K7023 16x64*), sonst ist er ausgegraut. Er schaltet
@@ -802,8 +813,28 @@ Einschalten die Diskette lädt:
   in diesem ROM entfernt. Passend dazu gibt es das GIDE-CP/A mit dem Treiber im
   BIOS: Diskette und Platte unter `a5120_cpa_gide` (Beispieldisketten).
 
+* **BC25 5,25″ (K5126)** und **BC25 8″ (K5126)** — die Lade-ROMs des BC25; nur mit
+  dem Floppy-Controller K5126.
+
 Das Lade-ROM des K8924 (V0.9a) ist ein handgepatchter Abzug und fehlt in der
 Auswahl.
+
+### Floppy-Controller K5126 (BC25)
+
+Die K5126 (U8272 mit DMA-Baustein 8257) steckte im BC25. Sie braucht **eines der
+beiden BC25-Lade-ROMs**; passt beides nicht zusammen, steht unter dem Feld ein
+Hinweis (gesperrt wird nichts). Für 5,25″ dienen die K5601-Laufwerke, für 8″ der
+Laufwerkstyp **MF6400-DS**. Die Ports 10H–17H und 60H–6FH sind dann belegt: eine
+andere Karte auf 60H–6FH wird abgewiesen.
+
+Das BC25-CP/M liest die parallele Tastatur (Einstellung **K7636**). Es übersetzt
+deren Taste **ENTER** (ET1, auch die Return-Taste des Rechners) nicht: Zeilen
+schließt man mit der Taste **←** der Bildschirmtastatur ab (untere Reihe, rechts
+neben ENTER). Startdisketten liegen unter `a5120_bc25` (Beispieldisketten), eine
+für 5,25″ und eine für 8″. Das Formatierprogramm `FORM` verlangt beim Sektorversatz
+genau den Wagenrücklauf, den die K7636 nicht erzeugen kann — `FORM` lässt sich
+deshalb am Bildschirm nicht zu Ende bedienen. Welche Tastatur das BC25 hatte, ist
+nicht belegt.
 
 ### Erweiterungsmodul (A5120.16)
 
@@ -1398,6 +1429,37 @@ auf `cmd.td0` einlegen; die Hintergründe stehen in `doc/design/39_mutos8000.md`
 Genaueres und die Hintergründe (Laufwerkstypen, andere Bestückungen, Geometrie 8 × 512, Swap verlegen):
 `doc/design/39_mutos8000.md`.
 
+## Die neuen K1520-Zusatzkarten (A5120, A5130, K8924)
+
+Diese Karten lassen sich in den `a5120emu` stecken; ab Werk ist keine gesteckt.
+Jede Karte braucht Software, die sie kennt. Dafür liegt bei den Beispieldisketten
+die **CP/A-Startdiskette der Karten** (`a5120_cpa/a5120_cpa_k5601_karten.hfe`):
+sie bootet ein CP/A ohne Uhr und enthält je Karte ein CP/A mit eingebautem
+Treiber. So geht man vor:
+
+1. Karte unter *Einstellungen ▸ Allgemein* stecken (die Maschine startet neu).
+2. Die Kartendiskette in A: einlegen und booten.
+3. Am `A>` den Namen aus der Tabelle eingeben.
+
+| Karte | Wofür | Einstellung | Aufruf / Diskette | Grenzen |
+|---|---|---|---|---|
+| NANOS-RAF, 1–4 Karten | RAM-Disk M: | *RAM-Disk* | `OSNAN1` (eine Karte), `OSNAN4` (1–4) | Konflikt mit dem Netz |
+| OSS 062-8471 | RAM-Disk M:, 46 KByte | *RAM-Disk* | `OSOSS` | Inhalt geht bei RESET verloren |
+| MKD256 | RAM-Disk M: | *RAM-Disk* | `OSMKD` | nicht zusammen mit der RAF |
+| DSY5 | einzelne Zeichen invers | *Bildschirmkarte* | `OSDSY5` | |
+| Farb-BWS (H. Poppe) | 16 Farben, 80×24 oder 64×32 | *Bildschirmkarte* | `OSBWS` | ohne `SETCOLOR`/`FARBON` |
+| K5120 | älterer Floppy-Controller | *Floppy-Controller* | `OSK5120` | kein 8″-MFM |
+| K5126 | Floppy-Controller des BC25 | *Floppy-Controller* und *Lade-ROM* | `a5120_bc25/…` | siehe unten |
+| XT-Adapter | Festplatte H: | *Erweiterungskarten* | zuerst `HDFORMAT` (SCPX-Diskette), dann `OSHDXT` | siehe *XT-Festplatte* |
+
+Ein CP/A kennt immer nur eine Art RAM-Disk, eine Bildschirmkarte und einen
+Floppy-Controller. Die **K5126** passt nur zum BC25: Lade-ROM *BC25*, Tastatur
+*K7636*, für 5,25″ K5601-Laufwerke, für 8″ der Laufwerkstyp *MF6400-DS*, und die
+Diskette `a5120_bc25cpm_k5601_system.hfe` bzw. `a5120_bc25cpm_mf6400ds_system.hfe`.
+**Die Bedienung ist eingeschränkt**: Zeilen enden nur mit der Taste **←** der
+Bildschirmtastatur, `FORM` lässt sich nicht bedienen (siehe *Floppy-Controller
+K5126*). Die Festplatte des **K8915** hat einen eigenen Abschnitt weiter unten.
+
 ## RAM-Floppy RAF
 
 *Einstellungen ▸ Allgemein ▸ RAM-Disk* steckt eine RAM-Floppy des ZWG der AdW
@@ -1435,6 +1497,102 @@ geschrieben; eine vorhandene bleibt liegen.
 
 **A5120.16 und RAF** gehen zusammen: das Erweiterungsmodul belegt M: (CP/A mit
 EM256-BIOS), `RAF512.COM` legt die RAF daneben als P: an.
+
+### NANOS-RAF (nur A5120, A5130, K8924)
+
+Im Programm `a5120emu` bietet dasselbe Feld außerdem die **NANOS-RAF 256K** der
+Ingenieurhochschule für Seefahrt Warnemünde an, als **1 bis 4 Karten** (256 KByte
+bis 1 MByte). Es ist immer nur eine RAM-Disk gesteckt, RAF oder NANOS.
+
+* Die Karten liegen auf den E/A-Adressen C0H (dann C8H, D0H, D8H) und blenden
+  ein Fenster von 256 Byte auf F700H ein.
+* Das Betriebssystem braucht den **NANOS-Treiber** (ein CP/A, das mit `rna=1` und
+  der passenden Kartenzahl gebaut ist). Er legt die RAM-Disk als **M:** an und
+  meldet beim Start die Größe; ohne Karte meldet er `- NANOS-RAF ??`.
+* RESET erhält den Inhalt. **Stand-by** wirkt wie bei der RAF, die Ablage heißt
+  je Kartenzahl anders (`nanos1_a5120emu.bin` …).
+* **Konflikt mit dem Netz:** Die Netzwerkkarte liegt ab Werk ebenfalls auf C0H.
+  Ist eine NANOS-RAF gesteckt, wird die Netzwerkkarte nicht gesteckt; der Grund
+  steht unter ihrer Gruppe („E/A-Tor C0H belegt (NANOS-RAF)"). Dann die Basis
+  der Netzwerkkarte ändern. Ebenso bei drei oder vier NANOS-Karten und der GIDE
+  auf D0H.
+
+### OSS 062-8471 (nur A5120, A5130, K8924)
+
+Dasselbe Feld bietet im `a5120emu` auch die robotron-Speichererweiterung **OSS
+062-8471** (48 KByte) an, so weit CP/A sie als RAM-Disk benutzt.
+
+* E/A-Adressen EEH/EFH; die Karte blendet 4000H–FFFFH anstelle des
+  Hauptspeichers ein.
+* Das Betriebssystem braucht den **OSS-Treiber** (ein CP/A mit `oss=1`). Er legt
+  die RAM-Disk als **M:** mit 46 KByte an; ohne Karte meldet er
+  `- OSS als RAM-Floppy ??`.
+* Der Inhalt geht bei **RESET** und Ausschalten verloren, das Verzeichnis ist
+  nach jedem Neustart leer. **Stand-by** gibt es deshalb nicht.
+* Die nur von SIOS benutzten Funktionen (Seitensteuerung, Speicherschutz) sind
+  nicht nachgebildet.
+
+### MKD256 (nur A5120, A5130, K8924)
+
+Außerdem gibt es im `a5120emu` die RAM-Floppy **MKD256** der Messelektronik
+„Otto Schön“ Dresden mit **256 oder 512 KByte**.
+
+* E/A-Adresse 88H, dieselbe wie bei der RAF; die Karte blendet eine volle
+  64-KByte-Seite ein.
+* Das Betriebssystem braucht den **MKD256-Treiber** (ein CP/A mit `mkd256=1`). Er
+  legt die RAM-Disk als **M:** an und meldet die Größe selbst, ohne Karte
+  `- RAM-Floppy ?? mit 512 kByte`.
+* RESET erhält den Inhalt. **Stand-by** wirkt wie bei der RAF, die Ablage heißt
+  `mkd256_a5120emu.bin` bzw. `mkd512_a5120emu.bin`.
+* Eine Netzwerkkarte mit Basis 88H kann nicht gleichzeitig stecken; sie wird dann
+  nicht gesteckt, der Grund steht unter ihrer Gruppe.
+
+## XT-Festplatte (nur A5120, A5130, K8924)
+
+Unter *Einstellungen ▸ Allgemein ▸ Erweiterungskarten* steckt **XT-Adapter
+stecken** einen Festplattenadapter mit PC/XT-Controller (WD1002S-WX2 bzw.
+OMTI) auf den E/A-Adressen **40H–43H**. Ein CP/A mit Festplattentreiber
+(`hdsk=1` im BIOS) bietet die Platte als Laufwerk **H:** an.
+
+* Im Reiter *Laufwerke* erscheint der Kasten **XT-Festplatte**: *Einlegen*,
+  *Neue Platte* (306 bis 1024 Zylinder, 4 Köpfe, 17 Sektoren; Vorgabe 612),
+  *Trennen* und *Schreibschutz*. Die Statuszeile zeigt die Leuchte **HD**.
+* Das Abbild ist eine Rohdatei (`.img`) oder gepackt (`.img.gz`). Eine neue
+  Platte ist **unformatiert**: erst `HDFORMAT` (unter SCPX 1.7, siehe unten) formatiert sie und
+  schreibt den MasterBootRecord. Bis dahin meldet der Treiber `Kein
+  MasterBootRecord auf der HardDisk oder fehlerhaft!`.
+* `HDFORMAT.COM` und seine Parameterdatei `HDPARAM.DAT` liegen auf der
+  SCPX-Diskette (`a5120_scpx17`). `HDFORMAT` braucht viel Arbeitsspeicher: unter
+  CP/A meldet es `Not enough memory`, darum unter SCPX 1.7 starten. Benutzt wird
+  die Platte danach unter CP/A (`OSHDXT` auf der Kartendiskette).
+* Bei der Aufteilung mit `HDFORMAT` mindestens **einen** Zylinder für MS/DOS
+  angeben. Sonst beginnt die CP/M-Partition auf der Spur des
+  MasterBootRecords und ihr Verzeichnis überschreibt ihn.
+* Der Adapter kann nicht zusammen mit der AUP stecken (gleiche Adressen). Die
+  zweite Karte wird dann nicht gesteckt und der Grund angezeigt.
+* Ein Wechsel des Adapters schaltet die Maschine aus und neu ein. Der
+  Zwischenstand der Maschine enthält die Platte nicht.
+
+## Festplatte des K8915 (Controller 045-8767, nur K8915 V3)
+
+Unter *Einstellungen ▸ Allgemein ▸ Erweiterungskarten* steckt **Controller 045-8767 stecken** den
+Festplattencontroller (E/A 70H–7FH) mit einer Platte K5504.  Der Treiber steckt im BIOS 8.3; dazu
+gehört die Diskette `k8915_scpx8915/k8915_scpx8915_83_hd_system.hfe`.  Die Disketten mit SCPX 5.3
+kennen die Platte nicht.
+
+* Im Reiter *Laufwerke* erscheint der Kasten **Festplatte K5504**: *Einlegen*, *Neue Platte* (384, 640
+  oder 1024 Zylinder; 128 Zylinder sind ein Laufwerk), *Trennen*, Schreibschutz.  In der Statuszeile
+  zeigt die Leuchte **HD** den Zugriff.
+* SCPX bietet die Platte als Laufwerke **F: bis M:** an (je 5440 KByte, 1024 Zylinder = alle acht).
+  Ohne Karte meldet der Zugriff `SCPX ERR ON F: BAD SECTOR`.
+* Eine neue Platte ist „formatiert“ sofort benutzbar.  Ohne den Haken ist sie leer: dann formatiert
+  **INTE12** (auf der Diskette).  Eingaben: Gerätenummer `1` und ENTER, Kopfanzahl `5`, Spuranzahl
+  `1024` (bei vier Stellen ohne ENTER), Geräteadresse `0`, Initialisieren `j`, Aufzeichnen und
+  Wiedergabe `n`.  Gestartet wird laut Programm mit CTRL-ENTER; die nachgebildete Tastatur erzeugt
+  diesen Code nicht, stattdessen nacheinander **ESC**, **O**, **M** (groß) tippen.
+* Beim Start der Diskette läuft **PRINST** (Druckereinrichtung) und endet am Prompt.
+* Ein Wechsel der Karte schaltet die Maschine aus und neu ein.  Die Platte liegt nicht im
+  Zwischenstand.  Standardordner: `K1520emu/K8915_Platten` im Dokumentenordner.
 
 ## Die Steckkarten GIDE, USB und Netz im Überblick
 

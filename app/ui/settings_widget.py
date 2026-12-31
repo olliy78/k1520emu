@@ -32,6 +32,8 @@ from app.ui.screen_widget import CRTParams
 from app.ui.bildschirm_schalter import BildschirmSchalter
 from app.ui.gide_gruppe import GideGruppe, GideRtcGruppe
 from app.ui.karten_gruppe import NetzGruppe, SoundGruppe, UsbGruppe
+from app.ui.hdc_gruppe import HdcGruppe
+from app.ui.xt_gruppe import XtGruppe
 from app import drive_types as dt
 from app import profil as profile
 from app import takt
@@ -88,6 +90,7 @@ class SettingsWidget(QWidget):
     # Zeilen der GIDE: TEIL-Zustaende (`app/gide.py`) -- Karte/Basis und RTC/Versatz; Stecken/Basis/RTC
     # bauen die Maschine neu.  Das Plattenabbild steht im Reiter Laufwerke.
     gideChanged = Signal(dict)
+    xtChanged = Signal(dict)
     gideRtcChanged = Signal(dict)
     gideRtcStellenGewuenscht = Signal()
     # Gruppen „USB-Stick“ und „Netzwerk“ (U3/N3): Zustand (`app/usb.py`, `app/netz.py`); Stick
@@ -345,6 +348,7 @@ class SettingsWidget(QWidget):
         # Hardwarevarianten des Programms (Profil.hardware, z. B. PC 1715: Zeichensatz, Tastatur)
         self.hardware_combos = {}
         self.bildschirm_schalter = None        # nur mit dem Hardwarefeld „bildschirm“
+        self.afs_hinweis = None                # nur mit dem Hardwarefeld „afs“
         for schluessel, beschriftung, tipp, werte, _modelle in self.profil.hardware:
             box = QComboBox(inner)
             for wert, anzeige in werte:
@@ -356,6 +360,13 @@ class SettingsWidget(QWidget):
             if self.profil.rtc_wahl and schluessel in (rtc.SCHLUESSEL_TYP, rtc.SCHLUESSEL_VERSATZ):
                 continue                       # steht in der Gruppe „RTC“ (unten)
             form.addRow(beschriftung, box)
+            if schluessel == "laderom" and "afs" in self.hardware_combos:
+                # Hinweis (keine Sperre), wenn Lade-ROM und Floppy-Controller nicht zusammenpassen.
+                self.afs_hinweis = QLabel("", inner)
+                self.afs_hinweis.setStyleSheet("color: #c00;")
+                self.afs_hinweis.setWordWrap(True)
+                self.afs_hinweis.setVisible(False)
+                form.addRow("", self.afs_hinweis)
             if schluessel == "bildschirm":
                 # Entwurf 33 §3.3: der Schiebeschalter sitzt unter der Kartenwahl.
                 self.bildschirm_schalter = BildschirmSchalter(inner)
@@ -401,7 +412,9 @@ class SettingsWidget(QWidget):
         self.raf_combo = QComboBox(inner)
         for schluessel, beschriftung in raf.TYPEN:
             self.raf_combo.addItem(beschriftung, schluessel)
-        self.raf_combo.setToolTip(raf.TIPP)
+        for schluessel in self.profil.ramfloppy_typen:
+            self.raf_combo.addItem(raf.RAMFLOPPY_TYPEN[schluessel], schluessel)
+        self.raf_combo.setToolTip(raf.TIPP + (raf.RAMFLOPPY_TIPP if self.profil.ramfloppy_typen else ""))
         self.raf_combo.currentIndexChanged.connect(self._on_raf_combo)
         self.raf_standby_box = QCheckBox("Inhalt beim Beenden behalten (Stand-by 5PG)", inner)
         self.raf_standby_box.setToolTip(raf.STANDBY_TIPP)
@@ -527,6 +540,14 @@ class SettingsWidget(QWidget):
         self.netz_gruppe.netChanged.connect(self.netChanged)
         for g in (self.gide_gruppe, self.gide_rtc_gruppe, self.usb_gruppe, self.netz_gruppe):
             kl.addWidget(g)
+        # Festplatte: XT-Adapter (K9, A5120) bzw. Controller 045-8767 (K8915); das Abbild steht im Reiter
+        # Laufwerke.  Gleiche Signale, darum nur EIN Name.
+        self.xt_gruppe = (HdcGruppe if self.profil.hdc_wahl else XtGruppe)(self.karten_box)
+        self.xt_gruppe.xtChanged.connect(self.xtChanged)
+        if self.profil.xt_wahl or self.profil.hdc_wahl:
+            kl.addWidget(self.xt_gruppe)
+        else:
+            self.xt_gruppe.setVisible(False)
         if self.profil.erweiterungskarten:
             form.addRow(self.karten_box)
         else:
@@ -646,6 +667,7 @@ class SettingsWidget(QWidget):
         modell = self.model_value()
         for k, box in self.hardware_combos.items():
             box.setEnabled(self.profil.hardware_wirkt(k, modell, self.hardware_value()))
+        self._afs_hinweis_aktualisieren()
         # Der Schiebeschalter ist nur mit BEIDEN Bildschirmkarten aktiv.
         if self.bildschirm_schalter is not None:
             box = self.hardware_combos["bildschirm"]
@@ -655,6 +677,23 @@ class SettingsWidget(QWidget):
             typ = self.hardware_combos[rtc.SCHLUESSEL_TYP]
             self.rtc_stellen_button.setEnabled(
                 typ.isEnabled() and typ.currentData() != rtc.KEINE)
+
+    def _afs_hinweis_aktualisieren(self):
+        """K5126 braucht das Lade-ROM des BC25 und umgekehrt."""
+        if self.afs_hinweis is None:
+            return
+        wert = self.hardware_value()
+        k5126 = wert.get("afs") == "k5126"
+        bc25 = str(wert.get("laderom", "")).startswith("bc25_")
+        if k5126 and not bc25:
+            text = ("Dieses Lade-ROM spricht die K5126 nicht an: ohne ein Lade-ROM des BC25 "
+                    "bootet die Maschine nicht von Diskette.")
+        elif bc25 and not k5126:
+            text = "Die Lade-ROMs des BC25 brauchen den Floppy-Controller K5126."
+        else:
+            text = ""
+        self.afs_hinweis.setText(text)
+        self.afs_hinweis.setVisible(bool(text))
 
     # ── K3521 (batteriegepuffertes RAM) ──────────────────────────────────────
 
@@ -764,6 +803,9 @@ class SettingsWidget(QWidget):
         self.gide_gruppe.set_zustand(zustand, fehler, gesteckt)
         self.gide_rtc_gruppe.set_zustand(zustand, bool(zustand.get("enabled")))
 
+    def set_xt_value(self, zustand: dict, fehler: str = "") -> None:
+        self.xt_gruppe.set_zustand(zustand, fehler)
+
     def set_usb_value(self, zustand: dict, fehler: str = "", gesteckt=None, stick=None) -> None:
         self.usb_gruppe.set_zustand(zustand, fehler, gesteckt, stick)
 
@@ -776,7 +818,7 @@ class SettingsWidget(QWidget):
     # ── RAM-Disk (RAF) ───────────────────────────────────────────────────────
 
     def _on_raf_combo(self, _idx: int):
-        self.raf_standby_box.setEnabled(self.raf_value() != raf.KEINE)
+        self.raf_standby_box.setEnabled(raf.standby_moeglich(self.raf_value()))
         if self._raf_guard:
             return
         self.rafChanged.emit(self.raf_value())
@@ -795,6 +837,7 @@ class SettingsWidget(QWidget):
         self._raf_guard = True
         idx = self.raf_combo.findData(raf.normalize(typ))
         self.raf_combo.setCurrentIndex(idx if idx >= 0 else 0)
+        self.raf_standby_box.setEnabled(raf.standby_moeglich(self.raf_value()))
         self._raf_guard = False
 
     def raf_standby_value(self) -> bool:
@@ -1115,6 +1158,14 @@ class SettingsWidget(QWidget):
             elif span is not None and isinstance(span.widget(), QCheckBox) \
                     and span.widget().text() == "Vignette":
                 self._nur_crt.append(span.widget())
+        # Phosphorfarben: bei einem Farbbild (Farb-BWS) ohne Wirkung (s. set_farbbild).
+        self._nur_einfarbig = []
+        for i in range(form.rowCount()):
+            lab = form.itemAt(i, QFormLayout.LabelRole)
+            feld = form.itemAt(i, QFormLayout.FieldRole)
+            if lab is not None and lab.widget() is not None \
+                    and lab.widget().text() in ("Farbe aktiv", "Farbe inaktiv"):
+                self._nur_einfarbig += [lab.widget(), feld.widget()]
         self._crt_freigeben()
 
         # Wrap in a scroll area so the panel stays usable when narrow.
@@ -1128,6 +1179,15 @@ class SettingsWidget(QWidget):
         an = bool(self.screen.params.crt_on)
         for w in getattr(self, "_nur_crt", ()):
             w.setEnabled(an)
+        farbig = getattr(self, "_farbbild", False)
+        for w in getattr(self, "_nur_einfarbig", ()):
+            w.setEnabled(not farbig)
+            w.setToolTip("Ohne Wirkung: die Farb-BWS liefert ein Farbbild." if farbig else "")
+
+    def set_farbbild(self, farbig: bool):
+        """Die Maschine liefert ein Farbbild: die Phosphorfarben ausgrauen."""
+        self._farbbild = bool(farbig)
+        self._crt_freigeben()
 
     def refresh_all(self):
         """Re-read every control from the live params (e.g. after a config load)."""

@@ -111,7 +111,8 @@ K1520_API int k1520_a5120_ausfuehrung(K1520Handle h);
  * Wie k1520_create_a5120_ausfuehrung, dazu die beiden Groessen, die bisher nur die Werkzeuge
  * waehlen konnten (`A5120Machine::Config::laderom`/`tastatur`):
  * @param laderom   0 = V0.9_2 (`zre.rom`, Vorgabe aller Ausfuehrungen), 1 = V0.9_1,
- *                  2 = V0.6 (liest Zylinder 1 — BCU 880 von den Disketten „SYL auf Spur 1“).
+ *                  2 = V0.6 (liest Zylinder 1 — BCU 880 von den Disketten „SYL auf Spur 1“),
+ *                  3 = UL4 (GIDE), 4/5 = BC25-Lade-ROM fuer die K5126 (5,25" bzw. 8").
  * @param tastatur  0 = Vorgabe der Ausfuehrung (neu: K7637, alt/KMBG: K7636), 1 = K7637
  *                  (seit Entwurf 33 N1 auch am alt/KMBG: K7023 + K7637 an der K8025),
  *                  2 = K7636 (am „neu“: K7024 80×24 + K7636).
@@ -127,12 +128,15 @@ K1520_API K1520Handle k1520_create_a5120_konfig(int ausfuehrung, int laderom, in
  * @param konfig `schluessel=wert` getrennt durch `;` oder `,` (Gross-/Kleinschreibung egal);
  *               NULL/"" = Vorgabe (wie k1520_create).  Schluessel:
  *               - `ausfuehrung` neu|alt|kmbg — Huelle, wird zuerst ausgewertet, der Rest ueberschreibt
+ *               - `afs`        k5122 (Vorgabe) | k5120 (Floppy-Controller, 250 kbit/s, kein 8"-MFM)
+ *                              | k5126 (U8272 + DMA 8257 wie im BC25; Lade-ROM bc25_lr3/bc25_lr1)
  *               - `ram`        k3526 (Vorgabe) | k3525_1 | k3525_2 | k3525_4 (16/32/64 KB K3525)
  *               - `bildschirm` k7024 (Vorgabe) | k7023 | beide (zwei Karten + Umschalter,
- *                              k1520_screen_select)
+ *                              k1520_screen_select) | dsy5 (K7024 mit Invers durch Bit 7)
+ *                              | bws | bws64 (Farb-BWS 80x24 bzw. mit 64x32 nach Reset, k1520_fb_palette)
  *               - `schalter`   k7024 | k7023 — Anfangsstellung, nur mit bildschirm=beide
  *               - `tastatur`   k7637 | k7636
- *               - `laderom`    v09_2 | v09_1 | v06
+ *               - `laderom`    v09_2 | v09_1 | v06 | ul4 | bc25_lr3 | bc25_lr1
  *               - `kassette`   0 | 1 (K5020 fest gesteckt)
  *               - `em`         none | em064 | em256 | em1024 | em1024+mapper | em1024+mapper+4m (4 MB; Neuentwicklung;
  *                              nur mit ram=k3526)
@@ -150,8 +154,11 @@ K1520_API K1520Handle k1520_create_a5120_konfig(int ausfuehrung, int laderom, in
 K1520_API K1520Handle k1520_create_a5120_text(const char* konfig,
                                               const char* d0, const char* d1,
                                               const char* d2, const char* d3);
-/** @brief Bildschirmbestueckung eines A5120: 0 = K7024, 1 = K7023, 2 = beide; -1 bei einer anderen Maschine. */
+/** @brief Bildschirmbestueckung eines A5120: 0 = K7024, 1 = K7023, 2 = beide, 3 = DSY5, 4 = Farb-BWS;
+ *         -1 bei einer anderen Maschine. */
 K1520_API int k1520_a5120_bildschirm(K1520Handle h);
+/** @brief Floppy-Controller eines A5120: 0 = K5122, 1 = K5120, 2 = K5126; -1 bei einer anderen Maschine. */
+K1520_API int k1520_a5120_afs(K1520Handle h);
 /**
  * @brief Umschalter K7024/K7023 (nur bei bildschirm=beide) umlegen: 0 = K7024, 1 = K7023.
  * @return 0 = umgelegt; -1 = keine A5120 mit zwei Bildschirmkarten oder ungueltige Karte.
@@ -162,7 +169,7 @@ K1520_API int k1520_screen_select(K1520Handle h, int karte);
 /** @brief Angezeigte Karte: 0 = K7024, 1 = K7023; -1 bei einer anderen Maschine.  Nach einem
  *         Zwischenstand laden (k1520_state_load/loadState) neu lesen — er setzt den Schalter. */
 K1520_API int k1520_screen_selected(K1520Handle h);
-/** @brief Gestecktes Lade-ROM eines A5120 (0 V0.9_2, 1 V0.9_1, 2 V0.6); -1 bei einer anderen Maschine. */
+/** @brief Gestecktes Lade-ROM eines A5120 (0 V0.9_2, 1 V0.9_1, 2 V0.6, 3 UL4, 4/5 BC25); -1 bei einer anderen Maschine. */
 K1520_API int k1520_a5120_laderom(K1520Handle h);
 /** @brief Tastatur eines A5120, wie gebaut: 1 = K7637, 2 = K7636; -1 bei einer anderen Maschine. */
 K1520_API int k1520_a5120_tastatur(K1520Handle h);
@@ -464,6 +471,13 @@ K1520_API const uint8_t* k1520_framebuffer(K1520Handle h);
 K1520_API int            k1520_fb_width(K1520Handle h);
 K1520_API int            k1520_fb_height(K1520Handle h);
 K1520_API bool           k1520_fb_dirty(K1520Handle h);
+/**
+ * @brief Palette eines Farbbildes (Entwurf 55 K7).  0 = das Bild ist einfarbig (alle bisherigen
+ *        Bestueckungen, Bytes wie gehabt); sonst die Zahl der Farben, und jedes Byte von
+ *        k1520_framebuffer ist ein Index in die Palette.  @p rgb (0x00RRGGBB) wird nur bei
+ *        @p cap >= Zahl gefuellt; NULL/0 fragt nur die Zahl ab.
+ */
+K1520_API int k1520_fb_palette(K1520Handle h, uint32_t* rgb, int cap);
 K1520_API void           k1520_fb_clear_dirty(K1520Handle h);
 
 /* ─── Console (CLI) mode ─────────────────────────────────────────────────── */
@@ -864,6 +878,29 @@ K1520_API uint8_t     k1520_raf_peek(K1520Handle h, uint32_t adr);
 K1520_API bool        k1520_raf_load(K1520Handle h, const char* pfad);
 /** @brief Inhalt als Rohdatei sichern; false ohne RAF. */
 K1520_API bool        k1520_raf_save(K1520Handle h, const char* pfad);
+
+/* ─── RAM-Floppy mit Speicherfenster (doc/design/55_k1520_karten.md) ────────
+ * NANOS-RAF 256K (1 bis 4 Karten), OSS 062-8471 (48 KB, ohne Stand-by-Ablage) oder
+ * MKD256 (256/512 KB, Tor 88H).  Bestueckung nach dem Anlegen, VOR dem ersten
+ * k1520_run/k1520_reset; nur A5120/A5130/K8924.  Ohne Karte: Variante "", Groesse 0,
+ * Basis -1, peek 0xFF, load/save false. */
+
+/** @brief Steckt @p typ ("nanos1".."nanos4", "oss", "mkd256", "mkd512"; NULL/""/"none" = keine, true ohne Karte).
+ *  @p basis erstes E/A-Tor, -1 = Vorgabe (NANOS C0H, weitere Karten +8).  Unbekannter Typ,
+ *  belegtes Tor, falsche Maschine oder zu spaet: false, Grund in k1520_last_init_error. */
+K1520_API bool        k1520_ramfloppy_install(K1520Handle h, const char* typ, int basis);
+/** @brief "" = keine, sonst der Typ. */
+K1520_API const char* k1520_ramfloppy_variant(K1520Handle h);
+/** @brief Kapazitaet in Byte (0 ohne Karte). */
+K1520_API uint32_t    k1520_ramfloppy_size(K1520Handle h);
+/** @brief Erstes E/A-Tor oder -1 ohne Karte. */
+K1520_API int         k1520_ramfloppy_basis(K1520Handle h);
+/** @brief Byte an linearer Adresse des Inhalts (Test/Debug). */
+K1520_API uint8_t     k1520_ramfloppy_peek(K1520Handle h, uint32_t adr);
+/** @brief Stand-by-Ablage laden; false ohne Karte oder bei Groesse != Kapazitaet. */
+K1520_API bool        k1520_ramfloppy_load(K1520Handle h, const char* pfad);
+/** @brief Inhalt als Rohdatei sichern; false ohne Karte. */
+K1520_API bool        k1520_ramfloppy_save(K1520Handle h, const char* pfad);
 
 /* ─── K3521.30, akkugepuffertes 4-KB-RAM (Entwurf 33 N10b) ───────────────────
  * Gesteckt ueber den Konfigurationstext von k1520_create_a5120_text (k3521=…).  Ohne Karte
@@ -1325,6 +1362,63 @@ K1520_API const char* k1520_hd_rom_typ(const char* firmware);
 /** @brief Dateinamenkuerzel eines Plattentyps ("K5504.50" → "k5504"); "" bei unbekanntem Typ.
  *  Plattenabbilder heissen `<name>.<kuerzel>.img` (P24). */
 K1520_API const char* k1520_hd_typ_kuerzel(const char* typ);
+
+/* ─── XT-Festplattenadapter: WD1002S-WX2 / OMTI auf E/A 40H-43H (doc/design/55_k1520_karten.md K9) ───
+ * Nur A5120/A5130/K8924 (CP/A `hdsk=1`, Laufwerk H:).  Bestueckung nach dem Anlegen, VOR dem ersten
+ * k1520_run/k1520_reset; nicht zusammen mit der AUP (gleiche Tore).  Kein Interrupt, kein Save-State.
+ * Platte: Rohabbild Zylinder x Koepfe x 17 x 512 Byte (.img / .img.gz).  Geometrie: zylinder 0 = aus
+ * der Abbildgroesse, koepfe 0 = 4.  Ohne Karte: false / "". */
+
+/** @brief Steckt den Adapter; @p abbild = Plattenabbild ("" oder NULL = keine Platte).
+ *  Fehler (Maschine, Zeitpunkt, Tor belegt, Abbild): false, Grund in k1520_xt_error. */
+K1520_API bool        k1520_xt_install(K1520Handle h, const char* abbild, int zylinder, int koepfe);
+K1520_API bool        k1520_xt_installed(K1520Handle h);
+/** @brief Grund des letzten gescheiterten k1520_xt_*-Aufrufs. */
+K1520_API const char* k1520_xt_error(K1520Handle h);
+K1520_API bool        k1520_xt_image_mount(K1520Handle h, const char* pfad, int zylinder, int koepfe);
+/** @brief Platte trennen (ausstehendes Schreiben sofort); false ohne Karte. */
+K1520_API bool        k1520_xt_image_eject(K1520Handle h);
+/** @brief Leere, UNFORMATIERTE Platte anlegen (zylinder 0 = 612, koepfe 0 = 4; .gz = gepackt); eine
+ *  vorhandene Datei wird NICHT ueberschrieben.  @p h darf NULL sein. */
+K1520_API bool        k1520_xt_image_create(K1520Handle h, const char* pfad, int zylinder, int koepfe);
+/** @brief Pfad der eingelegten Platte ("" = keine). */
+K1520_API const char* k1520_xt_image_path(K1520Handle h);
+/** @brief Schreibschutz (Schreiben/Formatieren meldet "Write Fault"). */
+K1520_API bool        k1520_xt_set_write_protect(K1520Handle h, bool an);
+/** @brief Zustand ohne Nebenwirkung.  @p phase 0 Leerlauf, 1 Kommando, 2 Daten vom Rechner, 3 Daten zum
+ *  Rechner, 4 arbeitet, 5 Ergebnis.  @p zaehler = 4 Werte: Kommandos, Sektoren gelesen, geschrieben,
+ *  Fehler.  Jeder Zeiger darf NULL sein.  false ohne Karte. */
+K1520_API bool        k1520_xt_status(K1520Handle h, int* phase, int* letzter_befehl, int* fehlercode,
+                                      int* abbild_vorhanden, int* schreibschutz, int* zylinder, int* koepfe,
+                                      uint64_t* zaehler);
+
+/* ─── Festplattencontroller 045-8767 des K8915 (E/A 70H-7FH, doc/design/55a_k8915_festplatte.md) ───
+ * Nur K8915 V3.  WD1010 + Z80-DMA + Z80-CTC, Platte K5504.  Bestueckung nach dem Anlegen, VOR dem
+ * ersten k1520_run/k1520_reset.  Kein Save-State.  Platte: Rohabbild Zylinder x 5 x 17 x 512 Byte
+ * (.img / .img.gz), Zylinder aus der Groesse (hoechstens 1024).  Ohne Karte: false / "". */
+
+/** @brief Steckt den Controller; @p abbild = Plattenabbild ("" oder NULL = keine Platte).
+ *  Fehler (Maschine, Zeitpunkt, Tor belegt, Abbild): false, Grund in k1520_hdc_error. */
+K1520_API bool        k1520_hdc_install(K1520Handle h, const char* abbild);
+K1520_API bool        k1520_hdc_installed(K1520Handle h);
+/** @brief Grund des letzten gescheiterten k1520_hdc_*-Aufrufs. */
+K1520_API const char* k1520_hdc_error(K1520Handle h);
+K1520_API bool        k1520_hdc_image_mount(K1520Handle h, const char* pfad);
+/** @brief Platte trennen (ausstehendes Schreiben sofort); false ohne Karte. */
+K1520_API bool        k1520_hdc_image_eject(K1520Handle h);
+/** @brief Neue Platte anlegen (zylinder 0 = 1024; .gz = gepackt); eine vorhandene Datei wird NICHT
+ *  ueberschrieben.  @p formatiert = false: durchgehend 00H, gilt als UNFORMATIERT (INTE12.COM
+ *  formatiert); true: E5H, sofort benutzbar.  @p h darf NULL sein. */
+K1520_API bool        k1520_hdc_image_create(K1520Handle h, const char* pfad, int zylinder, bool formatiert);
+/** @brief Pfad der eingelegten Platte ("" = keine). */
+K1520_API const char* k1520_hdc_image_path(K1520Handle h);
+/** @brief Schreibschutz (Schreiben/Formatieren bricht mit "Aborted Command" ab). */
+K1520_API bool        k1520_hdc_set_write_protect(K1520Handle h, bool an);
+/** @brief Zustand ohne Nebenwirkung.  @p status / @p fehler = Register 7 / 1 des WD1010.  @p zaehler =
+ *  6 Werte: Kommandos, Sektoren gelesen, geschrieben, Spuren formatiert, DMA-Bytes, Fehler.  Jeder
+ *  Zeiger darf NULL sein.  false ohne Karte. */
+K1520_API bool        k1520_hdc_status(K1520Handle h, int* status, int* fehler, int* abbild_vorhanden,
+                                       int* schreibschutz, int* zylinder, uint64_t* zaehler);
 
 /* ─── GIDE: IDE-Karte mit ATA-Platte und RTC 72421 (doc/design/50_gun_gide.md, AP G4) ───────
  * Bestueckung nach dem Anlegen, VOR dem ersten k1520_run/k1520_reset; alle Maschinen mit K1520-Bus

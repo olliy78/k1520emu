@@ -312,7 +312,7 @@ public:
     void addMemdiDriver(MemdiDriver* dev);            // /MEMDI je Zugriff (§5.1a)
 
     // Zugriffe der CPU — E/A mit voller Adresse AB0–15 (§5.1a)
-    uint8_t memRead(uint16_t addr);    void memWrite(uint16_t addr, uint8_t data);
+    uint8_t memRead(uint16_t addr, bool m1 = false);   void memWrite(uint16_t addr, uint8_t data);
     uint8_t ioRead(uint16_t addr);     void ioWrite(uint16_t addr, uint8_t data);
 
     // Interruptkette (Reihenfolge = Priorität) und Annahme
@@ -340,8 +340,12 @@ Zwei Leitungen, die der Emulator früher in einem Flag zusammenwarf:
 
 - **Bus-/MEMDI (X1 C09)** ist die Speicherprioritätenkette.  Ein `MemdiDriver`
   (heute nur das Erweiterungsmodul EM064/EM256, `core/cards/em/`) entscheidet **je
-  Zugriff allein aus der Adresse**, ob er den Zyklus übernimmt; dann liefert ER das
-  Byte, und eine K3526-Gruppe mit `memdi_source = false` verwirft den Schreibzyklus.
+  Zugriff aus Adresse und Zyklusart** (`Zyklus {Befehl, Lesen, Schreiben}`, seit
+  Entwurf 55 K1), ob er den Zyklus übernimmt; das EM wertet nur die Adresse aus.
+  Übernimmt er, liefert ER das Byte, und eine K3526-Gruppe mit `memdi_source = false`
+  sowie K7024, K7023 und (bei Brücke auf Bus-/MEMDI) K3521 und K3525 verwerfen den Schreibzyklus.  Bei mehreren
+  Treibern gewinnt je Zugriff der zuerst angemeldete.  `Befehl` meldet die Z80 über
+  `Z80::m1` (erstes Opcode-Byte und das Byte nach CB/ED/DD/FD, nicht d/op von DD CB).
   Beim EM ist das MEN = ¬(8/16 ∧ RAMEN ∧ PEN) (A310/12 → A112 → A17/11, Scan 9005/2),
   **nicht** PEN allein.
 - **MEMDI1/2** der Rückverdrahtung ist ein statischer Pegel vom BS-PIO A7

@@ -8,7 +8,7 @@
 #    name         (Pflicht)  eindeutiger Katalogname — C-API, GUI, Tools
 #    description  (optional) Klartext für die GUI
 #    drives       (Pflicht)  kompatible Laufwerksprofile; NUR diese bieten das Format an
-#                            gültig: K5601, K5600.10, K5600.20, MF3200, MF6400
+#                            gültig: K5601, K5600.10, K5600.20, MF3200, MF6400, MF6400-DS
 #    default_for  (optional) Profile, für die dies das Standardformat beim Anlegen ist
 #    encoding     (optional) fm | mfm — Vorgabe für Spuren ohne eigenes encoding
 #    containers   (optional) img | hfe — darstellbare Dateitypen (Default: beide)
@@ -459,6 +459,21 @@ formats:
     encoding:    fm
     tracks:
       - { cyls: 0-79, heads: 0, sectors: 9, size: 512 }
+
+  # BC25 8" (K5126, Entwurf 55 K10): Zylinder 0 gemischt (Seite 0 FM, Seite 1 MFM), Daten 16x512;
+  # gemessen an den Archivabbildern (81 Zylinder), DPB aus BIOS114.MAC.
+  - name:        ds81_1t26x128fm-1t26x256-16x512
+    description: "BC25 8″ doppelseitig — Zylinder 0 FM 26×128 / MFM 26×256, dann 16×512"
+    title:       "8″ 81 Spuren doppelseitig, Systemzylinder gemischt + 16×512"
+    capacity:    "1,2M"
+    drives:      [MF6400-DS]
+    default_for: [MF6400-DS]
+    tracks:
+      # rate 125: die FM-Seite teilt sich den Zylinder mit einer MFM-Seite und muss in deren
+      # Zellraster mit halber Rate stehen (sonst schriebe die .hfe FM mit doppelter Datenrate).
+      - { cyls: 0,    heads: 0,   sectors: 26, size: 128, encoding: fm, rate: 125 }
+      - { cyls: 0,    heads: 1,   sectors: 26, size: 256, encoding: mfm }
+      - { cyls: 1-80, heads: 0-1, sectors: 16, size: 512, encoding: mfm }
 
   - name:        ss77_2t26x128fm-8x1024
     aliases:     [mf6400_600k]
@@ -934,6 +949,32 @@ filesystems:
     # einer echten 800K-Diskette unsichtbar.  Siehe core/filesystem/cpm/cpa_dpb.cpp.
     block_size:  2048
     dir_entries: 192
+
+  # BC25 (K5126, Entwurf 55 K10): Systemzylinder 0, Dateisystem ab Zylinder 1 (BIOS314.MAC: OFF 1,
+  # DRM 127).  detect: false -- ohne Kennzeichen waere es geraten.
+  - name:        bc25_ds80_5x1024_boot
+    description: "BC25 CP/M 2.2 (5,25 Zoll) -- Systemzylinder 0, Dateisystem ab Zylinder 1"
+    title:       "BC25 Systemdiskette"
+    capacity:    "790K"
+    machines:    [A5120]
+    format:      ds80_5x1024
+    type:        cpm
+    data_start:  { cyl: 1, head: 0 }
+    block_size:  2048
+    dir_entries: 128
+    detect:      false
+
+  - name:        bc25_ds81_16x512_boot
+    description: "BC25 CP/M 2.2 (8 Zoll) -- Systemzylinder 0, Dateisystem ab Zylinder 1"
+    title:       "BC25 Systemdiskette 8″"
+    capacity:    "1,2M"
+    machines:    [A5120]
+    format:      ds81_1t26x128fm-1t26x256-16x512
+    type:        cpm
+    data_start:  { cyl: 1, head: 0 }
+    block_size:  2048
+    dir_entries: 256
+    detect:      false
 
   # ENTFERNT 2026-08-11: `cpa640` (dieselbe 16×256-Geometrie, Dateisystem ab
   # Zylinder 0).  Der Eintrag war geraten — CP/A kann so eine Diskette gar nicht

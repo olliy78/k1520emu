@@ -1,0 +1,613 @@
+°°°±°‰;*********************************************************************
+°°°²°‰;*         							     *
+°°°³°‰;*              M I C R O C O M P U T E R    B C  2 5                *
+°°°´°‰;*  							             *
+°°°µ°‰;*   Lade-ROM 3  Vers. 1.4   31.08.83  (CP/M 2.2)                    *
+°°°¶°‰;*  							             *
+°°°·°‰;*   Zeichn.-Nr. 083-3-101-003/74				     *
+°°°¸°‰;*               1.62.100314.4/68				     *
+°°°¹°‰;*  							             *
+°°±°°‰;*   fuer die Geraete: 2 * 5,25" Mini Floppy Disk                    *
+°°±±°‰;*  							             *
+°°±²°‰;*********************************************************************
+°°±³°‰;
+°°±´°‰;
+°°±µ°‰;
+°°±¶°‰title LR314       Vers.1.4 / 31.08.83 (CP/M 2.2)
+°°±·°‰	.z80
+°°±¸°‰	aseg
+°°±¹°‰;
+°°²°°‰msize	equ	57	;cp/m version memory size in kilobytes
+°°²±°‰biosize	equ	1700h	;memory size bios
+°°²²°‰;
+°°²³°‰;
+°°²´°‰;***********************************************************************
+°°²µ°‰;
+°°²¶°‰;
+°°²·°‰;    Variante 1.0:   variant equ 10h   ;8"    FD, DD/2, DD/1, SD/1
+°°²¸°‰;    Variante 3.0:   variant equ 38h   ;5,25" FD, DD/2
+°°²¹°‰;    Variante 3.1:   variant equ 30h   ;5,25" FD, DD/1
+°°³°°‰;    Variante 4.0:   variant equ 40h   ;5,25" HD
+°°³±°‰;				       ;8"    FD, DD/2, DD/1, SD/1
+°°³²°‰;
+°°³³°‰variant	equ	38h		
+°°³´°‰;
+°°³µ°‰;***********************************************************************
+°°³¶°‰;
+°°³·°‰;
+°°³¸°‰	org	100h		
+°°³¹°‰	.phase	0
+°°´°°‰	page	92
+°°´±°‰;
+°°´²°‰;
+°°´³°‰;
+°°´´°‰bias	equ	(msize-20)*1024
+°°´µ°‰ccp	equ	3400h+bias
+°°´¶°‰bios	equ	ccp+1600h
+°°´·°‰diskio	equ	bios+biosize	;floppy driver
+°°´¸°‰vdu	equ	diskio+300h	;display portion of mem is 1920 char's
+°°´¹°‰intab	equ	diskio+2e8h	;table of int vectors
+°°µ°°‰charfd	equ	bios+5dh	;feste adr. im BIOS (characteristik FD)
+°°µ±°‰charhd	equ	bios+61h	;feste adr. im BIOS (characteristik HD)
+°°µ²°‰;
+°°µ³°‰;
+°°µ´°‰	; I/O  PORTS
+°°µµ°‰bspiobd	equ	0ah		;bs pio B data
+°°µ¶°‰bspiobc	equ	0bh		;bs pio B control
+°°µ·°‰ctc0	equ	0ch		;ctc on cpu-board is clk osz for sio
+°°µ¸°‰ctc3	equ	0fh		;TO watch, counts down to1...to7
+°°µ¹°‰fdpioad	equ	10h		;fd pio A data
+°°¶°°‰fdpioac	equ	11h		;fd pio A control
+°°¶±°‰fdpiobd	equ	12h		;fd pio B data
+°°¶²°‰fdpiobc	equ	13h		;fd pio B control
+°°¶³°‰hsrcont	equ	14h		;h-statusreg controller
+°°¶´°‰srcont	equ	15h		;statusreg controller
+°°¶µ°‰srdma	equ	68h		;statusreg dma
+°°¶¶°‰acpioad	equ	90h		;ac pio a data
+°°¶·°‰acpioac	equ	91h		;ac pio a control
+°°¶¸°‰acpiobd	equ	92h		;ac pio b data
+°°¶¹°‰acpiobc	equ	93h		;ac pio b control
+°°·°°‰;
+°°·±°‰;
+°°·²°‰;
+°°·³°‰beg:	nop		 
+°°·´°‰	im	2
+°°·µ°‰;
+°°·¶°‰;
+°°··°‰;
+°°·¸°‰	ld	a,high intab
+°°·¹°‰	ld	i,a		;0f7h to I-reg
+°°¸°°‰ 	ld	sp,800h		;stack on 800h
+°°¸±°‰;
+°°¸²°‰;
+°°¸³°‰	ld	a,4fh		;mode 1 pio's
+°°¸´°‰ 	out	(bspiobc),a
+°°¸µ°‰	ld	a,31h		;ports default
+°°¸¶°‰ 	out	(bspiobd),a
+°°¸·°‰	ld	a,0cfh		;pio's mode 3
+°°¸¸°‰ 	out	(bspiobc),a
+°°¸¹°‰	out	(fdpiobc),a
+°°¹°°‰	ld	a,3bh		;I/O mask
+°°¹±°‰	out	(fdpiobc),a
+°°¹²°‰	ld	a,0feh
+°°¹³°‰ 	out	(bspiobc),a
+°°¹´°‰	ld	a,0fh		;pio's mode 0
+°°¹µ°‰	out	(fdpioac),a
+°°¹¶°‰	ld	a,4
+°°¹·°‰	out	(fdpiobd),a
+°°¹¸°‰	ld	a,7fh
+°°¹¹°‰	out	(fdpioad),a	;reset controller, 8"-disk
+°±°°°‰	ld	a,6fh
+°±°±°‰	out	(fdpioad),a
+°±°²°‰;	init pio ac
+°±°³°‰	ld	a,0cfh
+°±°´°‰	out	(acpiobc),a	;mode 3 pio b
+°±°µ°‰	out	(acpiobc),a	;i/o maske pio b
+°±°¶°‰	ld	a,8fh
+°±°·°‰	out	(acpioac),a	;mode 2 pio a
+°±°¸°‰	ld	a,30h
+°±°¹°‰	out	(acpiobd),a	;reset on
+°±±°°‰	ld	a,20h
+°±±±°‰	out	(acpiobd),a	;reset off
+°±±²°‰;
+°±±³°‰	ld	hl,beg+1	;init stor vdu...ffh with 00h
+°±±´°‰	ld	de,vdu
+°±±µ°‰	ld	bc,100h-vdu
+°±±¶°‰del:	dec	hl
+°±±·°‰	ldi
+°±±¸°‰	jp	pe,del
+°±±¹°‰;
+°±²°°‰	ld	hl,cdbfdc	;char controller FD
+°±²±°‰	ld	bc,0300h
+°±²²°‰	call	comout-begph1+beglo1 ;to output control's
+°±²³°‰	ld	hl,beglo1        ;move diskio & LROM OFF below vdu
+°±²´°‰	ld	de,begph1
+°±²µ°‰	ld	bc,phsiz1	;
+°±²¶°‰	ldir	
+°±²·°‰	ld	hl,beglo2
+°±²¸°‰	ld	de,begph2
+°±²¹°‰	ld	bc,phsiz2
+°±³°°‰	ldir
+°±³±°‰	jp	load		;to load track 0 & 1
+°±³²°‰cdbfdc:	db	3		;step-time at track to track: 20 ms
+°±³³°‰	db	6fh		;head-load-time: 52 ms
+°±³´°‰	db	1ah		;head-unload-time: 480 ms
+°±³µ°‰;
+°±³¶°‰beglo1	equ	$		;start phase
+°±³·°‰ 	.dephase
+°±³¸°‰	.phase	diskio
+°±³¹°‰begph1	equ	$
+°±´°°‰;
+°±´±°‰	jp	drrdy		;jumpvector's
+°±´²°‰	jp	comout
+°±´³°‰	jp	dma
+°±´´°‰	dw	statfd
+°±´µ°‰	jp	comhd1
+°±´¶°‰	dw	stathd
+°±´·°‰;
+°±´¸°‰syshd:
+°±´¹°‰la28:	ld	hl,cdbhd
+°±µ°°‰	ld	de,ccp
+°±µ±°‰	call	comhd1
+°±µ²°‰	or	a
+°±µ³°‰	ret	z
+°±µ´°‰	ld	hl,(count1)
+°±µµ°‰	ld	a,l
+°±µ¶°‰	or	h
+°±µ·°‰	jr	nz,la28
+°±µ¸°‰	inc	a
+°±µ¹°‰	ret
+°±¶°°‰;
+°±¶±°‰sysfd:	;read cyl 0, head 0 & 1 sector 1-26
+°±¶²°‰	ex	af,af
+°±¶³°‰la11:	ld	hl,cdbsp0
+°±¶´°‰	ld	bc,0201h	
+°±¶µ°‰	call	comout		;set track 0
+°±¶¶°‰	ld	hl,dma1
+°±¶·°‰	call	dma		;dma init
+°±¶¸°‰	ld	hl,cdbfd1
+°±¶¹°‰	ld	bc,0905h
+°±·°°‰	call	comout		;read cyl 0 head 0
+°±·±°‰	cp	88h
+°±·²°‰	jr	z,la17
+°±·³°‰	call	track
+°±·´°‰	ld	de,cdbfd1+5
+°±·µ°‰	call	sect0
+°±·¶°‰	jr	la11
+°±··°‰la17:	xor	a		
+°±·¸°‰	ld	(cdbsp+2),a     
+°±·¹°‰	ex	af,af
+°±¸°°‰	bit	3,a		
+°±¸±°‰	call	z,dens
+°±¸²°‰	ld	hl,dma1
+°±¸³°‰	ld	bc,0260h
+°±¸´°‰	inir
+°±¸µ°‰	ld	bc,0261h
+°±¸¶°‰	inir
+°±¸·°‰la18:	ld	hl,dma1
+°±¸¸°‰	call	dma
+°±¸¹°‰	call	track
+°±¹°°‰	ld	hl,cdbfd2
+°±¹±°‰	ld	bc,0905h
+°±¹²°‰	call	comout		;read cyl 0 (1), head 1 (0)
+°±¹³°‰	cp	88h		
+°±¹´°‰	ret	z
+°±¹µ°‰	ld	de,cdbfd2+5
+°±¹¶°‰	call	sect1
+°±¹·°‰	cp	9
+°±¹¸°‰	call	z,dens
+°±¹¹°‰	jr	la18
+°²°°°‰;
+°²°±°‰dens:	ld	hl,cdbfd2+1	;umstellen DD2/DD1
+°²°²°‰	ld	a,4
+°²°³°‰	xor	(hl)
+°²°´°‰	ld	(hl),a
+°²°µ°‰	ld	hl,(cdbfd2+2)
+°²°¶°‰	ld	a,h
+°²°·°‰	ld	h,l
+°²°¸°‰	ld	l,a
+°²°¹°‰	ld	(cdbfd2+2),hl
+°²±°°‰	ld	(cdbsp+2),a
+°²±±°‰	ret
+°²±²°‰;
+°²±³°‰track:	ld	hl,cdbsp
+°²±´°‰	ld	bc,0301h
+°²±µ°‰	call	comout
+°²±¶°‰	ret
+°²±·°‰;
+°²±¸°‰sect0:	ld	a,(varh)
+°²±¹°‰	cp	30h
+°²²°°‰	jr	nz,la34
+°²²±°‰sect1:	ld	hl,tab1-3
+°²²²°‰	ld	a,(varh)
+°²²³°‰	cp	30h
+°²²´°‰	jr	z,la32
+°²²µ°‰	ld	hl,tab2-3
+°²²¶°‰la32:	ld	a,(de)
+°²²·°‰la33:	inc	hl
+°²²¸°‰	inc	hl
+°²²¹°‰	inc	hl
+°²³°°‰	dec	a
+°²³±°‰	jr	nz,la33
+°²³²°‰	ld	bc,3
+°²³³°‰	ldir
+°²³´°‰la34:   ld	hl,count2
+°²³µ°‰	dec	(hl)
+°²³¶°‰	ld	a,(hl)
+°²³·°‰	ret	nz
+°²³¸°‰	pop	bc
+°²³¹°‰	or	b		;Z=0
+°²´°°‰	ret
+°²´±°‰;
+°²´²°‰drrdy:	;HL: adr cdb; not ready: z=1, ready: z=0; A: src3
+°²´³°‰	;BC: time
+°²´´°‰la19:	inc	hl
+°²´µ°‰	bit	0,(hl)
+°²´¶°‰	in	a,(fdpiobd)
+°²´·°‰	res	6,a
+°²´¸°‰	jr	nz,la20
+°²´¹°‰	res	7,a
+°²µ°°‰la20:	out	(fdpiobd),a	;drive select
+°²µ±°‰	ld	de,3000		;60 sec.
+°²µ²°‰	ld	(count1),de
+°²µ³°‰	in	a,(fdpioad)
+°²µ´°‰	or	1
+°²µµ°‰	out	(fdpioad),a	;motor on by Mini FD
+°²µ¶°‰	dec	hl
+°²µ·°‰	push	hl
+°²µ¸°‰	push	bc
+°²µ¹°‰	ld	bc,0200h
+°²¶°°‰	call	comout		;drive ready
+°²¶±°‰	or	a
+°²¶²°‰	jr	nz,la19
+°²¶³°‰la06:	in	a,(hsrcont)
+°²¶´°‰	and	0c0h
+°²¶µ°‰	cp	0c0h
+°²¶¶°‰	jr	nz,la06
+°²¶·°‰	in	b,(c)
+°²¶¸°‰	ld	a,(varl)
+°²¶¹°‰	or	b
+°²·°°‰	bit	5,a
+°²·±°‰	pop	bc
+°²·²°‰	pop	hl
+°²·³°‰	ret	nz
+°²·´°‰	dec	bc
+°²·µ°‰	ld	d,a
+°²·¶°‰	ld	a,b
+°²··°‰	or	c
+°²·¸°‰	jr	nz,la19
+°²·¹°‰	ld	a,d
+°²¸°°‰	ret	
+°²¸±°‰;
+°²¸²°‰comout:	;HL: adr cdb, B: byte anzahl 
+°²¸³°‰	;C: control bit0 = 0 return, bit0 = 1 return to int
+°²¸´°‰	;	    bit2 = 0 IX,     bit2 = 1 not IX (816ms)
+°²¸µ°‰	ld	e,c
+°²¸¶°‰	res	2,e
+°²¸·°‰	ld	d,c
+°²¸¸°‰	res	0,d
+°²¸¹°‰	ld	c,srcont
+°²¹°°‰la16:	in	a,(hsrcont)	;output cdb
+°²¹±°‰	and	0c0h
+°²¹²°‰	cp	0c0h
+°²¹³°‰	jr	nz,la14
+°²¹´°‰	in	a,(srcont)	;ungueltiges commando
+°²¹µ°‰	jr	la15
+°²¹¶°‰la14:	cp	80h
+°²¹·°‰	jr	nz,la16
+°²¹¸°‰	outi	
+°²¹¹°‰	jr	nz,la16
+°³°°°‰	xor	a
+°³°±°‰	or	e
+°³°²°‰	ret	z
+°³°³°‰la21:	in	a,(fdpiobd)
+°³°´°‰	xor	d
+°³°µ°‰	out	(fdpiobd),a
+°³°¶°‰	ld	bc,40000	;816 ms
+°³°·°‰la02:	in	a,(fdpiobd)
+°³°¸°‰	bit	0,a
+°³°¹°‰	jr	nz,la22
+°³±°°‰	dec	bc
+°³±±°‰	ld	a,b
+°³±²°‰	or	c
+°³±³°‰	jr	nz,la02
+°³±´°‰	jr	la21
+°³±µ°‰la22:	set	2,a
+°³±¶°‰	out	(fdpiobd),a
+°³±·°‰     	ld	c,srcont
+°³±¸°‰la04:	in	a,(hsrcont)
+°³±¹°‰	bit	7,a
+°³²°°‰	jr	z,la04
+°³²±°‰	bit 	6,a
+°³²²°‰	ld	b,7
+°³²³°‰	jr	nz,la05
+°³²´°‰	ld	a,8
+°³²µ°‰	out	(srcont),a	;check int status
+°³²¶°‰	ld	b,2
+°³²·°‰la05:	ld	e,b
+°³²¸°‰     	ld	hl,statfd
+°³²¹°‰la10:	in	a,(hsrcont)
+°³³°°‰	and	0c0h
+°³³±°‰	cp	0c0h
+°³³²°‰	jr	nz,la10
+°³³³°‰	ini			;read status byte
+°³³´°‰	jr	nz,la10
+°³³µ°‰	ld	a,(statfd)
+°³³¶°‰	bit	0,e
+°³³·°‰	jr	nz,la09
+°³³¸°‰	and	0e0h
+°³³¹°‰	cp	0c0h
+°³´°°‰	jr	z,la02		;int by change rdy
+°³´±°‰la09:	and	0c0h
+°³´²°‰	ret	z
+°³´³°‰la15:	in	a,(fdpioad)
+°³´´°‰	or	10h		;tc at error
+°³´µ°‰	out	(fdpioad),a
+°³´¶°‰	and	0efh
+°³´·°‰	out	(fdpioad),a
+°³´¸°‰	ld	a,(statfd+1)
+°³´¹°‰	set	3,a
+°³µ°°‰	ret	
+°³µ±°‰;
+°³µ²°‰dma:	ld	bc,0260h	;init dma
+°³µ³°‰	otir	
+°³µ´°‰	ld	bc,0261h
+°³µµ°‰	otir	
+°³µ¶°‰	ld	a,61h
+°³µ·°‰	out	(srdma),a
+°³µ¸°‰	ret	
+°³µ¹°‰;
+°³¶°°‰comhd1:	;cdbhd load, hl adrcdbhd, de i/o addres
+°³¶±°‰	;Z=1 no error, Z=0 error
+°³¶²°‰	call	comhd2		;r/w
+°³¶³°‰	or	a
+°³¶´°‰	ret	z
+°³¶µ°‰	ld	hl,cdbhds	;sense com.
+°³¶¶°‰	ld	de,stathd
+°³¶·°‰	call	comhd2		;sense stat
+°³¶¸°‰	inc	a
+°³¶¹°‰	ret
+°³·°°‰;
+°³·±°‰comhd2:	;A=0 no error, A not 0 error
+°³·²°‰	ld	b,6
+°³·³°‰	push	hl
+°³·´°‰	ld	c,acpioad
+°³·µ°‰	outi			;out 1. byte cdb
+°³·¶°‰	in	a,(acpioad)	;b ready activ
+°³··°‰	xor	a
+°³·¸°‰	out	(acpiobd),a	;sel activ
+°³·¹°‰la23:	call	abfrag
+°³¸°°‰	outi			;out comand
+°³¸±°‰	jr	nz,la23
+°³¸²°‰	ld	a,20h
+°³¸³°‰	out	(acpiobd),a	;sel off
+°³¸´°‰	pop	hl
+°³¸µ°‰	ld	a,(hl)
+°³¸¶°‰	ex	de,hl
+°³¸·°‰	cp	8		;read comand
+°³¸¸°‰	jr	z,la29
+°³¸¹°‰	cp	3		;sense comand
+°³¹°°‰	jr	z,la29
+°³¹±°‰la24:	call	abfrag
+°³¹²°‰	bit	2,a
+°³¹³°‰	jr	nz,la29		;input
+°³¹´°‰	outi
+°³¹µ°‰	jr	la24
+°³¹¶°‰la29:	call	abfrag
+°³¹·°‰la30:	bit	0,a
+°³¹¸°‰	jr	z,la26		;bussy?
+°³¹¹°‰	cp	6fh
+°´°°°‰	jr	z,la27		;stat?
+°´°±°‰	cp	65h
+°´°²°‰	jr	nz,la29		;data?
+°´°³°‰	call	abfrag
+°´°´°‰	ini
+°´°µ°‰	jr	la30
+°´°¶°‰la27:	in	a,(c)
+°´°·°‰la26:	ret
+°´°¸°‰;
+°´°¹°‰abfrag:	in	a,(acpiobd)
+°´±°°‰	and	7fh
+°´±±°‰	bit	6,a		;ack
+°´±²°‰	ret	nz
+°´±³°‰	jr	abfrag
+°´±´°‰;
+°´±µ°‰mod:	;Mini FD Var. 03
+°´±¶°‰	ld	a,0fh
+°´±·°‰	out	(fdpioad),a
+°´±¸°‰	ld	a,46h
+°´±¹°‰	ld	(cdbfd1),a
+°´²°°‰	ld	hl,0503h
+°´²±°‰	ld	(cdbfd1+5),hl
+°´²²°‰	ld	(cdbfd2+5),hl
+°´²³°‰	ld	hl,0ff35h
+°´²´°‰	ld	(cdbfd1+7),hl
+°´²µ°‰	ld	a,35h
+°´²¶°‰	ld	(cdbfd2+7),a
+°´²·°‰	ret
+°´²¸°‰;
+°´²¹°‰ctc3i:	;introutine ctc3
+°´³°°‰	ld	(intab-2),sp
+°´³±°‰	ld	sp,intab-2
+°´³²°‰	push	af
+°´³³°‰	push	hl
+°´³´°‰	ld	hl,(count1)
+°´³µ°‰	ld	a,h
+°´³¶°‰	or	l
+°´³·°‰	jr	z,la03
+°´³¸°‰	dec	hl
+°´³¹°‰	ld	(count1),hl
+°´´°°‰	ld	a,h
+°´´±°‰	or	l
+°´´²°‰	jr	nz,la03
+°´´³°‰	in	a,(fdpioad)
+°´´´°‰	and	0feh
+°´´µ°‰	out	(fdpioad),a	;drive out mini fd
+°´´¶°‰la03:	pop	hl
+°´´·°‰	pop	af
+°´´¸°‰	ld	sp,(intab-2)
+°´´¹°‰	ei
+°´µ°°‰	reti
+°´µ±°‰;
+°´µ²°‰test:	ld	a,(bios+5ah)
+°´µ³°‰	cp	(variant and 0f0h)/16
+°´µ´°‰	jr	nz,la35
+°´µµ°‰	ld	hl,(bios+33h)	;'BW'
+°´µ¶°‰	ld	de,'WB'
+°´µ·°‰	sbc	hl,de
+°´µ¸°‰	jr	nz,la35
+°´µ¹°‰	ld	hl,(ccp+1)
+°´¶°°‰	ld	de,ccp+35ch
+°´¶±°‰	sbc	hl,de
+°´¶²°‰	ret	z
+°´¶³°‰la35:	ld	a,'S'
+°´¶´°‰	ld	(text3+6),a
+°´¶µ°‰	ret
+°´¶¶°‰;
+°´¶·°‰la01:	jr	la01		;halt
+°´¶¸°‰;
+°´¶¹°‰;
+°´·°°‰cdbdr:	db	4		;drive ready
+°´·±°‰	db	0
+°´·²°‰;
+°´·³°‰cdbsp0:	db	07h		;track 0
+°´·´°‰	db	00h
+°´·µ°‰;
+°´·¶°‰cdbsp:	db	0fh		;track 0 (1)
+°´··°‰	db	0
+°´·¸°‰	db	8
+°´·¹°‰;
+°´¸°°‰cdbfd1:	db      06h		;read cyl 0 head 0 sector 1-26
+°´¸±°‰	db	00h
+°´¸²°‰	db	00h
+°´¸³°‰	db	00h
+°´¸´°‰	db	01h
+°´¸µ°‰	db 	00h
+°´¸¶°‰	db	1ah
+°´¸·°‰	db	07h
+°´¸¸°‰	db	80h
+°´¸¹°‰;
+°´¹°°‰cdbfd2:	db	46h		;read cyl 0 (1) head 1 (0) sector 1-26
+°´¹±°‰	db	04h
+°´¹²°‰	db	0
+°´¹³°‰	db	01h
+°´¹´°‰	db	01h
+°´¹µ°‰	db	01h
+°´¹¶°‰	db	1ah
+°´¹·°‰	db	0eh
+°´¹¸°‰	db	0ffh
+°´¹¹°‰;
+°µ°°°‰dma1:	dw	ccp             ;dma adr
+°µ°±°‰	db	0ffh		;12k byte to read
+°µ°²°‰	db	6fh
+°µ°³°‰;
+°µ°´°‰;
+°µ°µ°‰cdbhd:	db	8
+°µ°¶°‰	db	0
+°µ°·°‰	db	0
+°µ°¸°‰	db	0
+°µ°¹°‰	db	20		;10k byte, 512 byte per sector
+°µ±°°‰	db	0
+°µ±±°‰;
+°µ±²°‰cdbhds:	db	3,0
+°µ±³°‰;
+°µ±´°‰cdbhdc:	db	0ch
+°µ±µ°‰;
+°µ±¶°‰tab1:	db	2,9,1bh		;5" FD
+°µ±·°‰	db	3,5,35h
+°µ±¸°‰	db	1,16,0eh
+°µ±¹°‰;
+°µ²°°‰tab2:	db	2,16,1bh	;8" FD
+°µ²±°‰	db	3,8,35h
+°µ²²°‰	db	1,26,0eh
+°µ²³°‰;
+°µ²´°‰statfd:	ds	7		;floppy status bytes
+°µ²µ°‰stathd:	ds	4		;HD status byte
+°µ²¶°‰count1:	dw	750		;15 sec
+°µ²·°‰count2:	db	18
+°µ²¸°‰;
+°µ²¹°‰;
+°µ³°°‰text1:	db	'load Floppy Disk'
+°µ³±°‰text1e	equ	$
+°µ³²°‰;
+°µ³³°‰text3:	db	'Error R'
+°µ³´°‰text3e	equ	$
+°µ³µ°‰;
+°µ³¶°‰;
+°µ³·°‰	ds	intab-$
+°µ³¸°‰	dw	0
+°µ³¹°‰	dw	0
+°µ´°°‰	dw	0
+°µ´±°‰	dw	ctc3i
+°µ´²°‰	ds	vdu-2-$
+°µ´³°‰varl:	db	variant and 0fh
+°µ´´°‰varh:	db	variant and 0f0h
+°µ´µ°‰	db	'robotron Loader '
+°µ´¶°‰	db	(variant and 0f0h)/16 or 30h
+°µ´·°‰	db	'.14'
+°µ´¸°‰	db	6
+°µ´¹°‰;
+°µµ°°‰;
+°µµ±°‰phsiz1	equ	$-begph1
+°µµ²°‰	.dephase
+°µµ³°‰beglo2	equ	$-100h
+°µµ´°‰	.phase	vdu+1920
+°µµµ°‰begph2	equ	$
+°µµ¶°‰;
+°µµ·°‰load:   ;initialize cpu board ctc as time out clock
+°µµ¸°‰	ld	a,low intab	;int vector ctc
+°µµ¹°‰	out	(ctc0),a
+°µ¶°°‰	ld	a,0a5h
+°µ¶±°‰	out	(ctc3),a
+°µ¶²°‰	ld	a,192
+°µ¶³°‰	out	(ctc3),a	;20 ms
+°µ¶´°‰	ei	
+°µ¶µ°‰	ld	a,(varh)
+°µ¶¶°‰	push	af
+°µ¶·°‰	cp	30h		;var 03
+°µ¶¸°‰	call	z,mod
+°µ¶¹°‰la31:	ld	bc,2000h	;2,5 sec
+°µ·°°‰	ld	hl,cdbdr
+°µ·±°‰	call	drrdy
+°µ·²°‰	jr	nz,la07		;rdy
+°µ·³°‰	pop     af
+°µ·´°‰	push	af
+°µ·µ°‰	cp	40h
+°µ·¶°‰	jr	z,la08		;var 04
+°µ··°‰	ld	hl,text1
+°µ·¸°‰	ld	de,vdu+80
+°µ·¹°‰	ld	bc,text1e-text1
+°µ¸°°‰	ldir
+°µ¸±°‰	jr	la31
+°µ¸²°‰la08:	in	a,(fdpiobd)
+°µ¸³°‰	or	0c0h
+°µ¸´°‰	out	(fdpiobd),a		;drive out (FD)
+°µ¸µ°‰	call	syshd
+°µ¸¶°‰	jr	la25
+°µ¸·°‰la07:	call	sysfd
+°µ¸¸°‰la25:	call	z,test
+°µ¸¹°‰	jr	z,la12
+°µ¹°°‰        ld	hl,text3
+°µ¹±°‰	ld	de,vdu+160
+°µ¹²°‰	ld	bc,text3e-text3
+°µ¹³°‰	ldir
+°µ¹´°‰     	jp	la01		;halt
+°µ¹µ°‰la12:	ld	hl,charfd
+°µ¹¶°‰	ld	bc,0300h
+°µ¹·°‰	call	comout		;char FD
+°µ¹¸°‰	pop	af
+°µ¹¹°‰	cp	40h		;var 04
+°¶°°°‰	ld	hl,cdbhdc
+°¶°±°‰	ld	de,charhd
+°¶°²°‰	call	z,comhd1	;char HD
+°¶°³°‰	ld	a,10h
+°¶°´°‰	out	(bspiobd),a	;lrom off
+°¶°µ°‰	jp 	bios		;go to cp/m
+°¶°¶°‰;
+°¶°·°‰;
+°¶°¸°‰;
+°¶°¹°‰phsiz2	equ	$-begph2		
+°¶±°°‰		.dephase	
+°¶±±°‰endpro	equ	$-100h		
+°¶±²°‰		end		
+                                                                                                                            

@@ -28,7 +28,12 @@ k1520_add_test(i8279 SRC primitives/test_i8279.cpp LIBS k1520_i8279 LABELS "${_l
 k1520_add_test(i8275 SRC primitives/test_i8275.cpp LIBS k1520_i8275 LABELS "${_lbl}")
 # U8272/µPD765-Floppy-Controller (PC 1715W, doc/design/21_pc1715.md AP-W2)
 k1520_add_test(upd765 SRC primitives/test_upd765.cpp LIBS k1520_upd765 k1520_testsupport LABELS "${_lbl}")
+# DMA 8257 und Floppy-Controller K5126 (Entwurf 55 K10)
+k1520_add_test(i8257 SRC primitives/test_i8257.cpp LIBS k1520_i8257 LABELS "${_lbl}")
+k1520_add_test(k5126 SRC cards/test_k5126.cpp LIBS k1520_k5126 k1520_testsupport LABELS "${_lbl}")
 # Z80-DMA UA858 (PC 1715W, doc/design/21_pc1715.md AP-W2a)
+# Winchester-Controller WD1010 je Kommando und Fehlerfall (Entwurf 55a, AP K12)
+k1520_add_test(wd1010 SRC primitives/test_wd1010.cpp LIBS k1520_wd1010 LABELS "${_lbl};fach_k8915")
 k1520_add_test(z80_dma SRC primitives/test_z80_dma.cpp LIBS k1520_z80dma LABELS "${_lbl}")
 # Z80-DMA vollstaendig gegen das Datenblatt (P8000 AP P9c, doc/p8000/z80_dma.md)
 k1520_add_test(z80_dma_voll SRC primitives/test_z80_dma_voll.cpp LIBS k1520_z80dma LABELS "${_lbl}")
@@ -38,6 +43,9 @@ k1520_add_test(reti  SRC primitives/test_reti.cpp
 
 # ── core/bus/ ────────────────────────────────────────────────────────────────
 k1520_add_test(bus   SRC bus/test_bus.cpp          LIBS k1520_bus LABELS "${_lbl}")
+# Zyklusart /M1-/RD-/WR am Bus und /MEMDI an K7024/K7023 (Entwurf 55 K1)
+k1520_add_test(zyklus SRC bus/test_zyklus.cpp LIBS k1520_z80 k1520_bus k1520_k2526 k1520_k7023 k1520_k7024 k1520_em
+                      LABELS "${_lbl}")
 
 # ── core/cards/ ──────────────────────────────────────────────────────────────
 k1520_add_test(k2526 SRC cards/test_k2526.cpp
@@ -194,6 +202,29 @@ endif()
 
 # RAM-Floppy RAF 128/512/2M mit echtem Z80 (doc/design/22_raf512.md AP-R1)
 k1520_add_test(raf   SRC cards/test_raf.cpp        LIBS k1520_raf k1520_z80 LABELS "${_lbl}")
+
+# NANOS-RAF 256K, 1-4 Karten, mit K3526/K7024 und echtem Z80 (Entwurf 55 K2)
+k1520_add_test(nanos_raf SRC cards/test_nanos_raf.cpp
+                         LIBS k1520_ramfloppy k1520_k3526 k1520_k7024 k1520_z80 LABELS "${_lbl}")
+
+# OSS 062-8471 (CP/A-Umfang), mit K3526/K7024 und echtem Z80 (Entwurf 55 K3)
+k1520_add_test(oss   SRC cards/test_oss.cpp
+                     LIBS k1520_ramfloppy k1520_k3526 k1520_k7024 k1520_z80 LABELS "${_lbl}")
+
+# MKD256 256/512 KB, mit K3526/K7024 und echtem Z80 (Entwurf 55 K4)
+k1520_add_test(mkd256 SRC cards/test_mkd256.cpp
+                      LIBS k1520_ramfloppy k1520_k3526 k1520_k7024 k1520_z80 LABELS "${_lbl}")
+
+# Farb-BWS von Heiko Poppe (Entwurf 55 K7), mit K3526, MKD256 und OSS
+k1520_add_test(bws_poppe SRC cards/test_bws_poppe.cpp
+                         LIBS k1520_bws_poppe k1520_ramfloppy k1520_k3526 LABELS "${_lbl}"
+                         DEFS "ZG_BELEG=\"${CMAKE_SOURCE_DIR}/doc/EPROMS/BWS_Poppe/ZG6480.BIN\"")
+
+# XT-Festplattenadapter WD1002/OMTI (Entwurf 55 K9)
+k1520_add_test(xt_adapter SRC cards/test_xt_adapter.cpp LIBS k1520_xt_adapter LABELS "${_lbl}")
+
+# Festplattencontroller 045-8767 des K8915 (Entwurf 55a, AP K12)
+k1520_add_test(hdc8767 SRC cards/test_hdc8767.cpp LIBS k1520_hdc8767 LABELS "${_lbl};fach_k8915")
 
 # GIDE-IDE-Karte mit echtem Z80 (Entwurf 50 AP G2)
 k1520_add_test(gide  SRC cards/test_gide.cpp       LIBS k1520_gide k1520_z80 LABELS "${_lbl}")

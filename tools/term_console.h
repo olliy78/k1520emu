@@ -292,8 +292,11 @@ public:
     static constexpr int kCols = 80;
     static constexpr int kRows = 24;
 
+    /// DSY5: Bit 7 heisst "Zeichen invers" (ANSI-Invers) statt Kursor.
+    void setInvers(bool an) { invers_ = an; }
+
     /// Erzwingt beim naechsten Zeichnen ein Vollbild (nach Wiedereintritt).
-    void invalidate() { last_.assign(kCols * kRows, 0xFFu); cursor_ = -1; }
+    void invalidate() { last_.assign(kCols * kRows, 0x00u); cursor_ = -1; }
 
     /**
      * @param cell  liefert das VRAM-Byte einer Zelle: cell(row, col)
@@ -309,16 +312,20 @@ public:
         for (int r = 0; r < kRows; ++r) {
             for (int c = 0; c < kCols; ++c) {
                 const uint8_t raw = cell(r, c);
-                if (raw & 0x80u) cursor_at = r * kCols + c;   // Bit 7 = Cursor
+                if (!invers_ && (raw & 0x80u)) cursor_at = r * kCols + c;   // Bit 7 = Cursor
+                const bool inv = invers_ && (raw & 0x80u);
                 uint8_t ch = raw & 0x7Fu;
                 if (ch < 0x20u) ch = ' ';                     // < 0x20 zeigt der K7024 leer
+                const uint8_t neu = inv ? uint8_t(ch | 0x80u) : ch;
                 const size_t idx = (size_t)r * kCols + c;
-                if (last_[idx] == ch) continue;
-                last_[idx] = ch;
+                if (last_[idx] == neu) continue;
+                last_[idx] = neu;
                 char pos[24];
                 snprintf(pos, sizeof pos, "\x1b[%d;%dH", r + 1, c + 1);
                 o += pos;
+                if (inv) o += "\x1b[7m";
                 o += (char)ch;
+                if (inv) o += "\x1b[0m";
             }
         }
 
@@ -351,6 +358,7 @@ private:
     std::vector<uint8_t> last_;
     std::string last_status_;
     int cursor_ = -1;
+    bool invers_ = false;
 };
 
 }  // namespace k1520term

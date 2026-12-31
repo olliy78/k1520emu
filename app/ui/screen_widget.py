@@ -356,6 +356,58 @@ void main() {
 """
 
 
+#: Farbweg (Farb-BWS): Regler auf diesen Werten zeigen die Palette unveraendert.
+FARBE_HELLIGKEIT_NEUTRAL = 2.3
+FARBE_KONTRAST_NEUTRAL = 0.9
+
+
+def farbtextur(indizes: bytes, palette) -> bytes:
+    """Farbindex je Bildpunkt -> RGB-Texturdaten (3 Byte je Bildpunkt)."""
+    aus = bytearray(3 * len(indizes))
+    for kanal in range(3):
+        tabelle = bytes(palette[i][kanal] if i < len(palette) else 0 for i in range(256))
+        aus[kanal::3] = indizes.translate(tabelle)
+    return bytes(aus)
+
+
+def farbtabelle(palette, faktor: float) -> list:
+    """Farbtabelle der schlichten Flaeche (CRT aus): Palette mal *faktor* (Helligkeit)."""
+    return [qRgb(*(min(255, max(0, int(round(k * faktor)))) for k in farbe)) for farbe in palette]
+
+
+def _farbshader() -> str:
+    """Der CRT-Shader fuer ein Farbbild: Roehre, Raster, Maske, Vignette, Ecken und Flimmern wie
+    im einfarbigen (dessen Quelltext unveraendert bleibt), nur die Farbberechnung ist eine andere
+    -- ohne Phosphorfarben und ohne die Uebersteuerungseffekte."""
+    kopf = _FRAG_SHADER[:_FRAG_SHADER.index("    // How hard the brightness knob")]
+    schluss = _FRAG_SHADER[_FRAG_SHADER.index("    // Aperture-grille style vertical mask"):]
+    kopf = kopf.replace(
+        "float sampleOn(vec2 uv) {",
+        "vec3 sampleRgb(vec2 uv) {\n"
+        "    float inside = (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0)\n"
+        "                   ? 0.0 : 1.0;\n"
+        "    return texture2D(uScreen, clamp(uv, 0.0, 1.0), gLodBias).rgb * inside;\n"
+        "}\n\n"
+        "float sampleOn(vec2 uv) {")
+    farbe = (
+        "    float veilFade = clamp(uBrightness - 2.0, 0.0, 1.0);\n"
+        "    vec3 roh = sampleRgb(uv);\n"
+        "    vec3 col = clamp((roh - 0.5) * (uContrast / %.4f) + 0.5, 0.0, 1.0);\n"
+        "    col = clamp(col * (uBrightness / %.4f), 0.0, 1.0) * inR;\n\n"
+        % (FARBE_KONTRAST_NEUTRAL, FARBE_HELLIGKEIT_NEUTRAL))
+    return kopf + farbe + schluss
+
+
+_FRAG_SHADER_EINFACH_FARBE = """
+#version 120
+uniform sampler2D uScreen;
+varying vec2 vUv;
+void main() {
+    gl_FragColor = vec4(texture2D(uScreen, vUv).rgb, 1.0);
+}
+"""
+
+
 def _set_anisotropy(tex, level: float = 16.0):
     """Anisotrope Filterung einschalten, wo die GL sie hergibt.
 
@@ -414,6 +466,8 @@ class ScreenWidget(QWidget):
         self._fb_h = FB_HEIGHT
         self._texture_stale = False
         self._pending_upload = False
+        # Palette eines Farbbildes (Farb-BWS), None = einfarbig.
+        self._fb_palette = None
 
         # Die Zeichenflaeche (GL oder Qt) fuellt das Widget; sie wird in
         # parameter_geaendert() gewechselt, sobald params.crt_on es verlangt.
@@ -700,6 +754,11 @@ class ScreenWidget(QWidget):
         if groesse and groesse != (self._fb_w, self._fb_h):
             self._fb_w, self._fb_h = groesse
             self._texture_stale = True
+        holen = getattr(self.emulator, "framebuffer_palette", None)
+        palette = holen() if holen else None
+        if (palette is None) != (self._fb_palette is None):
+            self._texture_stale = True      # anderes Texturformat
+        self._fb_palette = palette
         # Copy the framebuffer out of the core and stage it for upload.
         self._fb_bytes = self.emulator.framebuffer_bytes()
         self.emulator.clear_framebuffer_dirty_flag()
@@ -723,6 +782,9 @@ class _GlFlaeche(QOpenGLWidget):
         # GL objects (created in initializeGL, recreated on context loss).
         self._program: Optional[QOpenGLShaderProgram] = None
         self._program_einfach: Optional[QOpenGLShaderProgram] = None
+        self._program_farbe: Optional[QOpenGLShaderProgram] = None
+        self._program_einfach_farbe: Optional[QOpenGLShaderProgram] = None
+        self._textur_farbe = False      # Format der bestehenden Textur
         self._filter_einfach: Optional[bool] = None    # Filterzustand der Textur
         self._vbo: Optional[QOpenGLBuffer] = None
         self._vao: Optional[QOpenGLVertexArrayObject] = None
@@ -777,6 +839,11 @@ class _GlFlaeche(QOpenGLWidget):
             if self._program_einfach is not None:
                 self._program_einfach.removeAllShaders()
                 self._program_einfach = None
+            for name in ("_program_farbe", "_program_einfach_farbe"):
+                prog = getattr(self, name)
+                if prog is not None:
+                    prog.removeAllShaders()
+                    setattr(self, name, None)
             self._filter_einfach = None
             self._loc_pos = -1
             self._loc_uv = -1
@@ -814,6 +881,22 @@ class _GlFlaeche(QOpenGLWidget):
             self._program_einfach = prog
         return self._program_einfach
 
+    def _farbprogramm(self, einfach: bool) -> QOpenGLShaderProgram:
+        """Die Programme des Farbwegs, erst beim ersten Farbbild gebaut."""
+        name = "_program_einfach_farbe" if einfach else "_program_farbe"
+        if getattr(self, name) is None:
+            prog = QOpenGLShaderProgram()
+            quelle = _FRAG_SHADER_EINFACH_FARBE if einfach else _farbshader()
+            if not (prog.addShaderFromSourceCode(QOpenGLShader.Vertex, _VERT_SHADER)
+                    and prog.addShaderFromSourceCode(QOpenGLShader.Fragment, quelle)):
+                raise RuntimeError("Farb-Shader:\n" + prog.log())
+            prog.bindAttributeLocation("aPos", self._loc_pos)   # gleiches VAO
+            prog.bindAttributeLocation("aUv", self._loc_uv)
+            if not prog.link():
+                raise RuntimeError("Farb-Shader link:\n" + prog.log())
+            setattr(self, name, prog)
+        return getattr(self, name)
+
     def _build_geometry(self):
         # Fullscreen quad as a triangle strip: (pos.xy, uv.xy).
         # uv (0,0) at the top-left so framebuffer row 0 renders at the top.
@@ -847,8 +930,10 @@ class _GlFlaeche(QOpenGLWidget):
         self._vao.release()
 
     def _build_texture(self):
+        farbe = self._b._fb_palette is not None
+        self._textur_farbe = farbe
         tex = QOpenGLTexture(QOpenGLTexture.Target2D)
-        tex.setFormat(QOpenGLTexture.R8_UNorm)
+        tex.setFormat(QOpenGLTexture.RGB8_UNorm if farbe else QOpenGLTexture.R8_UNorm)
         tex.setSize(self._b._fb_w, self._b._fb_h)
         # Full mip chain so minification (small/scaled-down window) samples an
         # averaged level instead of dropping thin glyph strokes.  Trilinear
@@ -858,12 +943,21 @@ class _GlFlaeche(QOpenGLWidget):
         tex.setMagnificationFilter(QOpenGLTexture.Linear)
         _set_anisotropy(tex)
         tex.setWrapMode(QOpenGLTexture.ClampToEdge)
-        tex.allocateStorage(QOpenGLTexture.Red, QOpenGLTexture.UInt8)
+        tex.allocateStorage(QOpenGLTexture.RGB if farbe else QOpenGLTexture.Red,
+                            QOpenGLTexture.UInt8)
         self._texture = tex
 
     def _upload_texture(self):
         """Upload the staged framebuffer bytes into the GL texture."""
         if self._b._fb_bytes is None or self._texture is None:
+            return
+        if self._textur_farbe:
+            if len(self._b._fb_bytes) < self._b._fb_w * self._b._fb_h:
+                return                          # Groesse noch im Wechsel
+            self._texture.setData(QOpenGLTexture.RGB, QOpenGLTexture.UInt8,
+                                  farbtextur(self._b._fb_bytes, self._b._fb_palette))
+            if self._b.params.crt_on:
+                self._texture.generateMipMaps()
             return
         try:
             # Fast path: sub-image the raw single-channel bytes in place, then
@@ -931,7 +1025,10 @@ class _GlFlaeche(QOpenGLWidget):
         f.glViewport(vx, vy, vw, vh)
 
         einfach = not self._b.params.crt_on
-        prog = self._einfaches_programm() if einfach else self._program
+        if self._textur_farbe:
+            prog = self._farbprogramm(einfach)
+        else:
+            prog = self._einfaches_programm() if einfach else self._program
         # Filter nur bei Moduswechsel umstellen; ohne Mipmaps genuegt Linear.  Beim
         # Zurueckschalten auf CRT fehlt die Mipkette bis zum naechsten Bild.
         if self._filter_einfach != einfach:
@@ -941,13 +1038,15 @@ class _GlFlaeche(QOpenGLWidget):
             if not einfach:
                 self._texture.generateMipMaps()
         prog.bind()
-        if einfach:
+        if einfach and self._textur_farbe:
+            pass                        # der Farbweg ohne CRT hat keine Regler
+        elif einfach:
             f.glUniform3f(prog.uniformLocation("uPhosphorOn"),
                           *[float(c) for c in self._b.params.phosphor_on])
             f.glUniform3f(prog.uniformLocation("uPhosphorOff"),
                           *[float(c) for c in self._b.params.phosphor_off])
         else:
-            self._set_uniforms(f)
+            self._set_uniforms(f, prog)
 
         f.glActiveTexture(GL_TEXTURE0)
         self._texture.bind()
@@ -962,7 +1061,7 @@ class _GlFlaeche(QOpenGLWidget):
         self._texture.release()
         prog.release()
 
-    def _set_uniforms(self, f):
+    def _set_uniforms(self, f, prog=None):
         """Set all shader uniforms via the typed glUniform* calls.
 
         NB: QOpenGLShaderProgram.setUniformValue(loc, <python float>) resolves to
@@ -970,7 +1069,7 @@ class _GlFlaeche(QOpenGLWidget):
         uniform, which then silently stays 0.  Using the explicit glUniform1f /
         glUniform2f / glUniform3f functions avoids that overload trap.
         """
-        prog = self._program
+        prog = prog or self._program
         p = self._b.params
 
         def u(name):
@@ -1037,10 +1136,17 @@ class _QtFlaeche(QWidget):
         prm = b.params
         # Helligkeitsregler: 2,0 = Farben unveraendert, 0 = dunkel, 4 = doppelt so hell.
         faktor = max(0.0, float(prm.brightness)) / 2.0
-        farben = (tuple(prm.phosphor_on), tuple(prm.phosphor_off), faktor)
-        if farben != self._farben:
-            self._bild.setColorTable(self._tabelle(*farben))
-            self._farben = farben
+        if b._fb_palette is not None:
+            faktor = max(0.0, float(prm.brightness)) / FARBE_HELLIGKEIT_NEUTRAL
+            farben = (b._fb_palette, faktor)
+            if farben != self._farben:
+                self._bild.setColorTable(farbtabelle(*farben))
+                self._farben = farben
+        else:
+            farben = (tuple(prm.phosphor_on), tuple(prm.phosphor_off), faktor)
+            if farben != self._farben:
+                self._bild.setColorTable(self._tabelle(*farben))
+                self._farben = farben
         # 4:3-Roehrenflaeche, mittig im Widget.
         bw, bh = self.width(), self.height()
         if bw / max(1, bh) > DISPLAY_ASPECT:

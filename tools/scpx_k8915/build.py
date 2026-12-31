@@ -38,5 +38,25 @@ def soll():
     return d
 
 
+# Zweite Diskette: SCPX 8915 mit BIOS 8.3 (Festplatte am Controller 045-8767, Entwurf 55a §5).  Bootabbild und
+# DISGEN/FORMAT/POWER/RADE/INTE12/PRINST in `inhalt_hd/`; PIP, STAT, SUBM, DUMP aus `inhalt/`.
+DISK_HD = db.Diskette(__file__, 'k8915_scpx8915_83_hd_system.hfe', fs='scpx8915_ds80_5x1024_boot',
+                      boot='boot_scpx8915_83hd.bin')
+
+
+def soll_hd():
+    d = db.ordner(os.path.join(HIER, 'inhalt_hd'))
+    d['LIESMICH.TXT'] = db.liesmich(d['LIESMICH.TXT'])
+    alt = db.ordner(os.path.join(HIER, 'inhalt'))
+    d.update({n: alt[n] for n in ('PIP.COM', 'STAT.COM', 'SUBM.COM', 'DUMP.COM')})
+    d['WM.HLP'] = db.wm_hlp()
+    d.update(db.gemeinsam(
+        'TP.COM', 'TPHT.OVR', 'TPOVLY1.OVR', 'TPDRUCK.OVR', 'TPINSCPA.COM', 'WM.COM', 'DIENST.COM', 'BASIC.COM',
+        'PASCAL.COM', 'PASCAL.TXT', 'PASCAL.RES', 'PASSAVE.COM', 'PASINST.COM', 'M80.COM', 'LINKMT.COM', 'MLOAD.COM',
+        'Z1.COM', 'ZSID.COM', 'RAMTEST.COM', 'DIMA.COM', 'UNERA.COM', 'DISKCOPY.COM'))
+    d.update(db.beigaben('SERTEST.COM', 'LBREAD.COM', 'LBPUNCH.COM'))
+    return d
+
+
 if __name__ == '__main__':
-    DISK.main(soll, __doc__)
+    db.main_mehrere([(DISK, soll), (DISK_HD, soll_hd)], __doc__)

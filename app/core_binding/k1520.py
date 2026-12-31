@@ -238,6 +238,10 @@ _lib.k1520_fb_height.restype = ctypes.c_int
 _lib.k1520_fb_dirty.argtypes = [K1520Handle]
 _lib.k1520_fb_dirty.restype = ctypes.c_bool
 
+# k1520_fb_palette(K1520Handle, uint32_t* rgb, int cap) -> int (0 = einfarbiges Bild)
+_lib.k1520_fb_palette.argtypes = [K1520Handle, ctypes.POINTER(ctypes.c_uint32), ctypes.c_int]
+_lib.k1520_fb_palette.restype = ctypes.c_int
+
 # k1520_fb_clear_dirty(K1520Handle) -> void
 _lib.k1520_fb_clear_dirty.argtypes = [K1520Handle]
 _lib.k1520_fb_clear_dirty.restype = None
@@ -694,6 +698,8 @@ _lib.k1520_screen_select.argtypes = [K1520Handle, ctypes.c_int]
 _lib.k1520_screen_select.restype = ctypes.c_int
 _lib.k1520_screen_selected.argtypes = [K1520Handle]
 _lib.k1520_screen_selected.restype = ctypes.c_int
+_lib.k1520_a5120_afs.argtypes = [K1520Handle]
+_lib.k1520_a5120_afs.restype = ctypes.c_int
 _lib.k1520_a5120_laderom.argtypes = [K1520Handle]
 _lib.k1520_a5120_laderom.restype = ctypes.c_int
 _lib.k1520_a5120_tastatur.argtypes = [K1520Handle]
@@ -752,6 +758,45 @@ _lib.k1520_aup_code.argtypes = [ctypes.c_int, ctypes.c_int, ctypes.c_int]
 _lib.k1520_aup_code.restype = ctypes.c_int
 _lib.k1520_aup_tastenname.argtypes = [ctypes.c_int, ctypes.c_int]
 _lib.k1520_aup_tastenname.restype = ctypes.c_char_p
+# Festplattencontroller 045-8767 des K8915 (doc/design/55a_k8915_festplatte.md)
+_lib.k1520_hdc_install.argtypes = [K1520Handle, ctypes.c_char_p]
+_lib.k1520_hdc_install.restype = ctypes.c_bool
+_lib.k1520_hdc_installed.argtypes = [K1520Handle]
+_lib.k1520_hdc_installed.restype = ctypes.c_bool
+_lib.k1520_hdc_error.argtypes = [K1520Handle]
+_lib.k1520_hdc_error.restype = ctypes.c_char_p
+_lib.k1520_hdc_image_mount.argtypes = [K1520Handle, ctypes.c_char_p]
+_lib.k1520_hdc_image_mount.restype = ctypes.c_bool
+_lib.k1520_hdc_image_eject.argtypes = [K1520Handle]
+_lib.k1520_hdc_image_eject.restype = ctypes.c_bool
+_lib.k1520_hdc_image_create.argtypes = [K1520Handle, ctypes.c_char_p, ctypes.c_int, ctypes.c_bool]
+_lib.k1520_hdc_image_create.restype = ctypes.c_bool
+_lib.k1520_hdc_image_path.argtypes = [K1520Handle]
+_lib.k1520_hdc_image_path.restype = ctypes.c_char_p
+_lib.k1520_hdc_set_write_protect.argtypes = [K1520Handle, ctypes.c_bool]
+_lib.k1520_hdc_set_write_protect.restype = ctypes.c_bool
+_lib.k1520_hdc_status.argtypes = [K1520Handle] + [ctypes.POINTER(ctypes.c_int)] * 5 + [ctypes.POINTER(ctypes.c_uint64)]
+_lib.k1520_hdc_status.restype = ctypes.c_bool
+
+# XT-Festplattenadapter (doc/design/55_k1520_karten.md K9)
+_lib.k1520_xt_install.argtypes = [K1520Handle, ctypes.c_char_p, ctypes.c_int, ctypes.c_int]
+_lib.k1520_xt_install.restype = ctypes.c_bool
+_lib.k1520_xt_installed.argtypes = [K1520Handle]
+_lib.k1520_xt_installed.restype = ctypes.c_bool
+_lib.k1520_xt_error.argtypes = [K1520Handle]
+_lib.k1520_xt_error.restype = ctypes.c_char_p
+_lib.k1520_xt_image_mount.argtypes = [K1520Handle, ctypes.c_char_p, ctypes.c_int, ctypes.c_int]
+_lib.k1520_xt_image_mount.restype = ctypes.c_bool
+_lib.k1520_xt_image_eject.argtypes = [K1520Handle]
+_lib.k1520_xt_image_eject.restype = ctypes.c_bool
+_lib.k1520_xt_image_create.argtypes = [K1520Handle, ctypes.c_char_p, ctypes.c_int, ctypes.c_int]
+_lib.k1520_xt_image_create.restype = ctypes.c_bool
+_lib.k1520_xt_image_path.argtypes = [K1520Handle]
+_lib.k1520_xt_image_path.restype = ctypes.c_char_p
+_lib.k1520_xt_set_write_protect.argtypes = [K1520Handle, ctypes.c_bool]
+_lib.k1520_xt_set_write_protect.restype = ctypes.c_bool
+_lib.k1520_xt_status.argtypes = [K1520Handle] + [ctypes.POINTER(ctypes.c_int)] * 7 + [ctypes.POINTER(ctypes.c_uint64)]
+_lib.k1520_xt_status.restype = ctypes.c_bool
 # GIDE (doc/design/50_gun_gide.md, AP G4)
 _lib.k1520_gide_install.argtypes = [K1520Handle, ctypes.c_int, ctypes.c_bool, ctypes.c_char_p, ctypes.c_char_p]
 _lib.k1520_gide_install.restype = ctypes.c_bool
@@ -869,6 +914,21 @@ _lib.k1520_raf_load.argtypes = [K1520Handle, ctypes.c_char_p]
 _lib.k1520_raf_load.restype = ctypes.c_bool
 _lib.k1520_raf_save.argtypes = [K1520Handle, ctypes.c_char_p]
 _lib.k1520_raf_save.restype = ctypes.c_bool
+# RAM-Floppy mit Speicherfenster (doc/design/55_k1520_karten.md)
+_lib.k1520_ramfloppy_install.argtypes = [K1520Handle, ctypes.c_char_p, ctypes.c_int]
+_lib.k1520_ramfloppy_install.restype = ctypes.c_bool
+_lib.k1520_ramfloppy_variant.argtypes = [K1520Handle]
+_lib.k1520_ramfloppy_variant.restype = ctypes.c_char_p
+_lib.k1520_ramfloppy_size.argtypes = [K1520Handle]
+_lib.k1520_ramfloppy_size.restype = ctypes.c_uint32
+_lib.k1520_ramfloppy_basis.argtypes = [K1520Handle]
+_lib.k1520_ramfloppy_basis.restype = ctypes.c_int
+_lib.k1520_ramfloppy_peek.argtypes = [K1520Handle, ctypes.c_uint32]
+_lib.k1520_ramfloppy_peek.restype = ctypes.c_uint8
+_lib.k1520_ramfloppy_load.argtypes = [K1520Handle, ctypes.c_char_p]
+_lib.k1520_ramfloppy_load.restype = ctypes.c_bool
+_lib.k1520_ramfloppy_save.argtypes = [K1520Handle, ctypes.c_char_p]
+_lib.k1520_ramfloppy_save.restype = ctypes.c_bool
 
 # k1520_em_variant(K1520Handle) -> const char*   ("" | "em064" | "em256" | "em1024")
 _lib.k1520_em_variant.argtypes = [K1520Handle]
@@ -1135,7 +1195,7 @@ A5120_AUSFUEHRUNG_MASCHINE = {"a5120-alt": "alt", "a5120-kmbg": "kmbg"}
 # Lade-ROM und Tastatur des A5120 fuer k1520_create_a5120_konfig (doc/a5120_alt/bcu.md, Modell
 # „BCU 880“): "v06" liest Zylinder 1 (BCU-Disketten „SYL auf Spur 1“).  "vorgabe" = die Tastatur
 # der Ausfuehrung (neu: K7637, alt/kmbg: K7636).
-A5120_LADEROME = {"v09_2": 0, "v09_1": 1, "v06": 2, "ul4": 3}
+A5120_LADEROME = {"v09_2": 0, "v09_1": 1, "v06": 2, "ul4": 3, "bc25_lr3": 4, "bc25_lr1": 5}
 A5120_TASTATUREN = {"vorgabe": 0, "k7637": 1, "k7636": 2}
 # Einzeloptionen des A5120 fuer K1520Emulator(konfig={...}) (Entwurf 33 N4); die Werte sind die
 # des Konfigurationstexts von k1520_create_a5120_text.  Schluessel "ausfuehrung" ist die Huelle
@@ -1143,10 +1203,11 @@ A5120_TASTATUREN = {"vorgabe": 0, "k7637": 1, "k7636": 2}
 A5120_KONFIG_WERTE = {
     "ausfuehrung": ("neu", "alt", "kmbg"),
     "ram": ("k3526", "k3525_1", "k3525_2", "k3525_4"),
-    "bildschirm": ("k7024", "k7023", "beide"),
+    "bildschirm": ("k7024", "k7023", "beide", "dsy5", "bws", "bws64"),
     "schalter": ("k7024", "k7023"),
     "tastatur": ("k7637", "k7636"),
-    "laderom": ("v09_2", "v09_1", "v06", "ul4"),
+    "laderom": ("v09_2", "v09_1", "v06", "ul4", "bc25_lr3", "bc25_lr1"),
+    "afs": ("k5122", "k5120", "k5126"),
     "kassette": ("0", "1"),
     "em": ("none", "em064", "em256", "em1024", "em1024+mapper", "em1024+mapper+4m"),
     # Einschaltzustand des EM zufaellig: Startzahl 0..4294967295, 0 = festes Muster (keine Werteliste).
@@ -1167,7 +1228,7 @@ A5120_KONFIG_WERTE = {
     "sicherheitsstecker_geraet": ("passt", "falsch"),
 }
 # Reihenfolge der Kartenzahl, wie k1520_a5120_bildschirm sie meldet.
-A5120_BILDSCHIRME = ("k7024", "k7023", "beide")
+A5120_BILDSCHIRME = ("k7024", "k7023", "beide", "dsy5", "bws")
 
 
 def a5120_konfig_text(konfig: dict) -> str:
@@ -1523,7 +1584,8 @@ class K1520Emulator:
                  konfig: Optional[dict] = None, aup: bool = False,
                  aup_sonder: bool = False, gide=None, usb=None, net=None, sound=None,
                  drucker: Optional[str] = None, geraet: Optional[str] = None,
-                 interface: Optional[str] = None):
+                 interface: Optional[str] = None,
+                 ramfloppy: Optional[str] = None, ramfloppy_basis: Optional[int] = None, xt=None, hdc=None):
         """Initialize emulator instance.
 
         Args:
@@ -1563,9 +1625,16 @@ class K1520Emulator:
             em: Erweiterungsmodul des A5120.16 — ``None``/``"none"`` = ohne EM,
                 ``"em064"``, ``"em256"``, ``"em1024"`` (Neuentwicklung, 1 MB) ``"em1024+mapper"`` oder ``"em1024+mapper+4m"`` (4 MB Haupt-RAM)
                 (EM1024 mit Seitenabbildung und Schutz, Entwurf 52).  Nur am A5120 (sonst ValueError).
+            ramfloppy: RAM-Floppy mit Speicherfenster — ``"nanos1"`` … ``"nanos4"``
+                ``"oss"``, ``"mkd256"`` oder ``"mkd512"`` (nur A5120/A5130/K8924); ``ramfloppy_basis`` = erstes Tor (Vorgabe C0H).
             raf: RAM-Floppy — ``None``/``"none"`` = ohne, ``"raf128"``, ``"raf512"``
                 oder ``"raf2m"``; an jeder Maschine.  Wird direkt nach dem Anlegen
                 gesteckt (vor dem ersten Lauf); Fehler → ValueError.
+            hdc: Festplattencontroller 045-8767 (70H-7FH; nur K8915 V3) — ``None``/``False`` = ohne,
+                ``True`` oder ``{"abbild": pfad, "schreibschutz": bool}``.
+            xt: XT-Festplattenadapter (WD1002, 40H-43H; nur A5120/A5130/K8924) — ``None``/``False`` = ohne,
+                ``True`` = ohne Platte, sonst ein dict mit ``abbild``, ``zylinder`` (0 = aus der Groesse),
+                ``koepfe`` (0 = 4) und ``schreibschutz``.  Direkt nach dem Anlegen gesteckt; Fehler → ValueError.
             gide: IDE-Karte GIDE stecken (an jeder Maschine ausser P8000) — ``None``/``False`` = ohne,
                 ``True`` = Vorgaben (Basis 0x90, RTC bestückt), sonst ein dict mit den Schlüsseln
                 ``basis``, ``rtc`` (bool), ``abbild`` (Plattenabbild), ``rtc_zustand`` (Batteriedatei),
@@ -1603,8 +1672,8 @@ class K1520Emulator:
                 PC ↔ MC80 über die IFSS, Issue #24); ``True``/``"1"`` stecken es.
             konfig: nur A5120 — Einzeloptionen als Wörterbuch (Entwurf 33), Schlüssel
                 ``ram`` (``k3526`` | ``k3525_1``/``_2``/``_4``), ``bildschirm`` (``k7024`` |
-                ``k7023`` | ``beide``), ``schalter`` (Anfangsstellung bei ``beide``),
-                ``tastatur`` (``k7637``/``k7636``), ``laderom``, ``kassette`` (bool), ``em``, ``k3521``/``k3521_memdi`` (akkugepuffertes RAM),
+                ``k7023`` | ``beide`` | ``dsy5`` | ``bws`` | ``bws64``), ``schalter`` (Anfangsstellung bei ``beide``),
+                ``tastatur`` (``k7637``/``k7636``), ``laderom``, ``afs`` (``k5122``/``k5120``/``k5126``), ``kassette`` (bool), ``em``, ``k3521``/``k3521_memdi`` (akkugepuffertes RAM),
                 ``ausfuehrung`` (Hülle).  Nicht zusammen mit den Parametern ``ausfuehrung``,
                 ``tastatur``, ``laderom``, ``em``, ``tape`` — sonst ``ValueError``.
                 Fehler im Kern (z. B. ``em`` mit ``ram=k3525_*``) → ``RuntimeError``.
@@ -1747,6 +1816,35 @@ class K1520Emulator:
                 _lib.k1520_destroy(handle)
                 self._handle = None
                 raise ValueError(reason or f"RAF {raf!r} nicht steckbar")
+        if ramfloppy and ramfloppy != "none":
+            if not _lib.k1520_ramfloppy_install(handle, ramfloppy.encode("ascii", "replace"),
+                                                -1 if ramfloppy_basis is None else int(ramfloppy_basis)):
+                reason = _lib.k1520_last_init_error()
+                reason = reason.decode("utf-8", "replace") if reason else ""
+                _lib.k1520_destroy(handle)
+                self._handle = None
+                raise ValueError(reason or f"RAM-Floppy {ramfloppy!r} nicht steckbar")
+        if xt:
+            x = {} if xt is True else dict(xt)
+            if not _lib.k1520_xt_install(handle, os.fsencode(x.get("abbild") or ""),
+                                         int(x.get("zylinder", 0)), int(x.get("koepfe", 0))):
+                reason = _lib.k1520_xt_error(handle)
+                reason = reason.decode("utf-8", "replace") if reason else ""
+                _lib.k1520_destroy(handle)
+                self._handle = None
+                raise ValueError(reason or "XT-Festplattenadapter nicht steckbar")
+            if x.get("schreibschutz"):
+                _lib.k1520_xt_set_write_protect(handle, True)
+        if hdc:
+            x = {} if hdc is True else dict(hdc)
+            if not _lib.k1520_hdc_install(handle, os.fsencode(x.get("abbild") or "")):
+                reason = _lib.k1520_hdc_error(handle)
+                reason = reason.decode("utf-8", "replace") if reason else ""
+                _lib.k1520_destroy(handle)
+                self._handle = None
+                raise ValueError(reason or "Festplattencontroller 045-8767 nicht steckbar")
+            if x.get("schreibschutz"):
+                _lib.k1520_hdc_set_write_protect(handle, True)
         if gide:
             g = {} if gide is True else dict(gide)
             if not _lib.k1520_gide_install_ex(handle, int(g.get("basis", 0x90)), bool(g.get("rtc", True)),
@@ -1868,7 +1966,9 @@ class K1520Emulator:
 
     @property
     def bildschirm(self) -> str:
-        """A5120: Bildschirmbestückung laut Kern — ``"k7024"``, ``"k7023"`` oder ``"beide"``
+        """A5120: Bildschirmbestückung laut Kern — ``"k7024"``, ``"k7023"``, ``"beide"`` oder
+        ``"dsy5"`` (K7024 mit Invers durch Bit 7; ``bildschirm_schalter`` meldet dort ``"k7024"``),
+        ``"bws"`` (Farb-BWS; auch bei ``konfig={"bildschirm": "bws64"}``)
         (zwei Karten mit Umschalter); sonst ``""``."""
         n = _lib.k1520_a5120_bildschirm(self._handle)
         return A5120_BILDSCHIRME[n] if 0 <= n < len(A5120_BILDSCHIRME) else ""
@@ -1891,6 +1991,12 @@ class K1520Emulator:
             raise ValueError("ein Bildschirm-Umschalter gibt es nur mit bildschirm=beide")
         if _lib.k1520_screen_select(self._handle, A5120_BILDSCHIRME.index(k)) != 0:
             raise ValueError("Umschalter nicht umgelegt")
+
+    @property
+    def afs(self) -> str:
+        """A5120: Floppy-Controller laut Kern (``"k5122"``/``"k5120"``/``"k5126"``); sonst ``""``."""
+        n = _lib.k1520_a5120_afs(self._handle)
+        return ("k5122", "k5120", "k5126")[n] if n in (0, 1, 2) else ""
 
     @property
     def laderom(self) -> str:
@@ -2514,6 +2620,17 @@ class K1520Emulator:
             size = width * height if (width and height) else 1920
             return ctypes.string_at(fb_ptr, size) if fb_ptr else bytes(size)
 
+    def framebuffer_palette(self) -> Optional[tuple]:
+        """Farbbild (Farb-BWS): die Palette als Tupel ``(r, g, b)`` je Farbindex, dann ist jedes
+        Byte von :meth:`framebuffer_bytes` ein Index.  ``None`` = einfarbiges Bild."""
+        with kern_sperre():
+            n = _lib.k1520_fb_palette(self._handle, None, 0)
+            if n <= 0:
+                return None
+            buf = (ctypes.c_uint32 * n)()
+            _lib.k1520_fb_palette(self._handle, buf, n)
+        return tuple(((v >> 16) & 0xFF, (v >> 8) & 0xFF, v & 0xFF) for v in buf)
+
     def is_framebuffer_dirty(self) -> bool:
         """Check if framebuffer was updated since last clear."""
         return _lib.k1520_fb_dirty(self._handle)
@@ -2816,6 +2933,78 @@ class K1520Emulator:
 
     # ─── Speicher-/Portzugriff (Diagnose, Tests) ─────────────────────────────
 
+    # ─── XT-Festplattenadapter ─────────────────────────────────────────────
+    def xt_installed(self) -> bool:
+        return bool(_lib.k1520_xt_installed(self._handle))
+
+    def xt_error(self) -> str:
+        v = _lib.k1520_xt_error(self._handle)
+        return v.decode("utf-8", "replace") if v else ""
+
+    def xt_image_mount(self, pfad, zylinder: int = 0, koepfe: int = 0) -> bool:
+        return bool(_lib.k1520_xt_image_mount(self._handle, os.fsencode(pfad), int(zylinder), int(koepfe)))
+
+    def xt_image_eject(self) -> bool:
+        return bool(_lib.k1520_xt_image_eject(self._handle))
+
+    def xt_image_create(self, pfad, zylinder: int = 0, koepfe: int = 0) -> bool:
+        """Leere, unformatierte Platte anlegen (0/0 = 612 Zylinder, 4 Köpfe)."""
+        return bool(_lib.k1520_xt_image_create(self._handle, os.fsencode(pfad), int(zylinder), int(koepfe)))
+
+    def xt_image_path(self) -> str:
+        v = _lib.k1520_xt_image_path(self._handle)
+        return os.fsdecode(v) if v else ""
+
+    def xt_set_write_protect(self, an: bool) -> bool:
+        return bool(_lib.k1520_xt_set_write_protect(self._handle, bool(an)))
+
+    def xt_status(self) -> Optional[dict]:
+        """Zustand des Adapters ohne Nebenwirkung (``None`` ohne Karte)."""
+        w = [ctypes.c_int() for _ in range(7)]
+        z = (ctypes.c_uint64 * 4)()
+        if not _lib.k1520_xt_status(self._handle, *[ctypes.byref(v) for v in w], z):
+            return None
+        namen = ("phase", "letzter_befehl", "fehlercode", "abbild_vorhanden", "schreibschutz", "zylinder", "koepfe")
+        d = {n: v.value for n, v in zip(namen, w)}
+        d.update(kommandos=z[0], gelesen=z[1], geschrieben=z[2], fehler=z[3])
+        return d
+
+    # ─── Festplattencontroller 045-8767 (K8915) ────────────────────────────
+    def hdc_installed(self) -> bool:
+        return bool(_lib.k1520_hdc_installed(self._handle))
+
+    def hdc_error(self) -> str:
+        v = _lib.k1520_hdc_error(self._handle)
+        return v.decode("utf-8", "replace") if v else ""
+
+    def hdc_image_mount(self, pfad) -> bool:
+        return bool(_lib.k1520_hdc_image_mount(self._handle, os.fsencode(pfad)))
+
+    def hdc_image_eject(self) -> bool:
+        return bool(_lib.k1520_hdc_image_eject(self._handle))
+
+    def hdc_image_create(self, pfad, zylinder: int = 0, formatiert: bool = True) -> bool:
+        """Neue Platte (0 = 1024 Zylinder); ``formatiert=False`` = leer, mit INTE12 zu formatieren."""
+        return bool(_lib.k1520_hdc_image_create(self._handle, os.fsencode(pfad), int(zylinder), bool(formatiert)))
+
+    def hdc_image_path(self) -> str:
+        v = _lib.k1520_hdc_image_path(self._handle)
+        return os.fsdecode(v) if v else ""
+
+    def hdc_set_write_protect(self, an: bool) -> bool:
+        return bool(_lib.k1520_hdc_set_write_protect(self._handle, bool(an)))
+
+    def hdc_status(self) -> Optional[dict]:
+        """Zustand des Controllers ohne Nebenwirkung (``None`` ohne Karte)."""
+        w = [ctypes.c_int() for _ in range(5)]
+        z = (ctypes.c_uint64 * 6)()
+        if not _lib.k1520_hdc_status(self._handle, *[ctypes.byref(v) for v in w], z):
+            return None
+        namen = ("status", "fehlerregister", "abbild_vorhanden", "schreibschutz", "zylinder")
+        d = {n: v.value for n, v in zip(namen, w)}
+        d.update(kommandos=z[0], gelesen=z[1], geschrieben=z[2], formatiert=z[3], dma_bytes=z[4], fehler=z[5])
+        return d
+
     # ─── GIDE ──────────────────────────────────────────────────────────────
     def gide_installed(self) -> bool:
         """True, wenn die GIDE gesteckt ist (``K1520Emulator(gide=...)``)."""
@@ -3007,6 +3196,35 @@ class K1520Emulator:
     def net_w5100_read(self, adr: int) -> int:
         """Register/Speicher des W5100 (15-Bit-Adresse); -1 ohne Karte."""
         return int(_lib.k1520_net_w5100_read(self._handle, int(adr)))
+
+    # ─── RAM-Floppy mit Speicherfenster (NANOS …) ──────────────────────────
+    @property
+    def ramfloppy_variant(self) -> str:
+        """Bestückung: "" (keine), "nanos1" … "nanos4"."""
+        v = _lib.k1520_ramfloppy_variant(self._handle)
+        return v.decode("ascii", "replace") if v else ""
+
+    @property
+    def ramfloppy_size(self) -> int:
+        """Kapazität in Byte (0 ohne Karte)."""
+        return int(_lib.k1520_ramfloppy_size(self._handle))
+
+    @property
+    def ramfloppy_basis(self) -> int:
+        """Erstes E/A-Tor oder -1 ohne Karte."""
+        return int(_lib.k1520_ramfloppy_basis(self._handle))
+
+    def ramfloppy_peek(self, adr: int) -> int:
+        """Byte des Inhalts an linearer Adresse (0xFF ohne Karte/außerhalb)."""
+        return int(_lib.k1520_ramfloppy_peek(self._handle, adr))
+
+    def ramfloppy_load(self, pfad) -> bool:
+        """Inhalt aus Rohdatei laden; False ohne Karte oder bei falscher Größe."""
+        return bool(_lib.k1520_ramfloppy_load(self._handle, os.fsencode(pfad)))
+
+    def ramfloppy_save(self, pfad) -> bool:
+        """Inhalt als Rohdatei sichern; False ohne Karte."""
+        return bool(_lib.k1520_ramfloppy_save(self._handle, os.fsencode(pfad)))
 
     # ─── RAM-Floppy RAF ────────────────────────────────────────────────────
     @property
@@ -3206,6 +3424,15 @@ class K1520Emulator:
         Beim K8915 über ``k1520_screen_char`` von der Karte: die CPU-Sicht
         (``mem_read``) zeigt bei 1000H je nach Port A8H das RAM der ZRE.
         """
+        if self._machine == "a5120" and self.bildschirm == "bws":
+            # Farb-BWS: 80x24 oder 64x32 (im Betrieb umschaltbar); Zeichen-RAM der Karte, auch wenn
+            # gerade das Farb-RAM eingeblendet ist.
+            breit = self.framebuffer_size()[0] == 640
+            spalten, reihen = (80, 24) if breit else (64, 32)
+            return "\n".join(
+                "".join(chr(_lib.k1520_screen_char(self._handle, c, r) & 0x7F)
+                        for c in range(spalten))
+                for r in range(reihen))
         if self._ausfuehrung in ("alt", "kmbg") or (
                 self._machine == "a5120" and _lib.k1520_screen_selected(self._handle) == 1):
             # K7023: 16 Zeilen à 64 Zeichen (BAB1), Kursor in Bit 7.  Auch bei einer Maschine
