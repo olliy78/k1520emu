@@ -16,6 +16,7 @@
 
 #include "core/cards/gide/gide.h"
 #include "core/primitives/z80.h"
+#include "core/util/os_compat.h"
 
 using k1520::Gide;
 
@@ -30,7 +31,7 @@ struct TempDir {
     TempDir() {
         static std::atomic<int> n{0};
         p = std::filesystem::temp_directory_path() /
-            ("k1520_gide_rtc_" + std::to_string(::getpid()) + "_" + std::to_string(n++));
+            ("k1520_gide_rtc_" + std::to_string(k1520::os::processId()) + "_" + std::to_string(n++));
         std::filesystem::create_directories(p);
     }
     ~TempDir() { std::error_code ec; std::filesystem::remove_all(p, ec); }

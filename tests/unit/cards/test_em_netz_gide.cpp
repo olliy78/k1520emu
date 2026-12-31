@@ -4,7 +4,6 @@
  *   laeuft als Schatten mit.  Verglichen werden gelesene Bytes, jeder Zyklus am IDE-Stecker und LH.
  */
 #include <gtest/gtest.h>
-#include <unistd.h>
 
 #include <filesystem>
 #include <memory>
@@ -15,6 +14,7 @@
 #include "core/cards/em_netz/schatten.h"
 #include "core/cards/gide/gide.h"
 #include "core/cards/k3526/k3526.h"
+#include "core/util/os_compat.h"
 
 using emnetz::Pegel;
 using k1520::AtaGeraet;
@@ -33,7 +33,7 @@ struct Rig {
 
     Rig() {
         static int n = 0;
-        dir = std::filesystem::temp_directory_path() / ("k1520_netzgide_" + std::to_string(::getpid()) + "_" + std::to_string(n++));
+        dir = std::filesystem::temp_directory_path() / ("k1520_netzgide_" + std::to_string(k1520::os::processId()) + "_" + std::to_string(n++));
         std::filesystem::create_directories(dir);
         EM::Config c; c.variante = EM::Variante::EM1024; c.mapper = true;
         em = std::make_unique<EM>(bus, c);

@@ -2,10 +2,9 @@
 // BIOS SCPX 8915 8.3 (CTC-Vektor, DMA-Programm, Latch 72H) gegen WD1010, DMA und CTC.
 #include "core/bus/k1520_bus.h"
 #include "core/cards/hdc8767/hdc8767.h"
+#include "core/util/os_compat.h"
 
 #include <gtest/gtest.h>
-
-#include <unistd.h>
 
 #include <array>
 #include <filesystem>
@@ -26,7 +25,7 @@ struct Hdc8767Karte : ::testing::Test {
     void SetUp() override {
         const auto* info = ::testing::UnitTest::GetInstance()->current_test_info();
         dir = std::filesystem::temp_directory_path() /
-              ("k1520_hdc_" + std::to_string(::getpid()) + "_" + info->name());
+              ("k1520_hdc_" + std::to_string(k1520::os::processId()) + "_" + info->name());
         std::filesystem::remove_all(dir);
         std::filesystem::create_directories(dir);
         abbild = dir / "platte.img";
