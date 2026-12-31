@@ -37,8 +37,9 @@
  */
 K5122::K5122(K1520Bus& bus,
                  std::array<DriveProfile, 4> profiles,
-                 uint32_t cpu_hz)
-    : bus_(bus), cpu_hz_(cpu_hz)
+                 uint32_t cpu_hz,
+                 const Config& config)
+    : bus_(bus), cpu_hz_(cpu_hz), bauart_(config.bauart)
 {
     for (int i = 0; i < 4; ++i) {
         drives_[i] = FloppyDriveV2(profiles[i]);
@@ -987,7 +988,8 @@ void K5122::startReadTransfer() {
     // `stream_has_marks_ = true` — die ZVE2 hielt den Bus, der Index-Timeout der ZVE1
     // kam nie, CP/A-FORMAT stand (Entwurf 40 §11, Waechter
     // K5122Test.RauschspurOhneSektorGibtDenBusFrei).
-    if (ibm_track.empty() || sektoren.empty()) {
+    // K5120: eine 8"-MFM-Spur (500 kbit/s) liefert bei festen 250 kbit/s keine Adressmarke.
+    if (ibm_track.empty() || sektoren.empty() || spurZuSchnell(ibm_track.encoding)) {
         // Diskette liegt ein, Spur ist aber unbeschrieben: der Datenseparator laeuft
         // frei mit und liefert weiter Bytes — nur eben ohne Adressmarke (kein MKE).
         // Genau das streamen wir (markenloser 0x4E-Fluss); die Leseroutine findet
@@ -1319,6 +1321,8 @@ void K5122::commitFormatTrack() {
         // 8″-SD-Laufwerke (MF3200) formatieren FM, 5¼″/8″-DD MFM.  So bleibt die gecachte
         // Spur codierungstreu → der anschliessende Verify-Read (FM-Steuerwort) findet sie.
         TrackImage trk = TrackCodec::buildTrack(sektoren, fmt_enc);
+        // K5120 an 8"-MFM: mit halbem Takt geschrieben, nicht lesbar — Spur bleibt leer.
+        if (spurZuSchnell(fmt_enc)) trk = TrackImage{};
         bool ok = drives_[selected_drive_].writeTrackAt(fmt_cyl_, fmt_head_, trk);
         LOG_INFO("K5122", ">>> FORMAT-WRITE D%d C=%u H=%u: %zu Sektoren a %uB %s %s",
                  selected_drive_, static_cast<unsigned>(fmt_cyl_),

@@ -154,6 +154,7 @@ REGELN = [
     ("core/cards/nanos_raf/**", ("fach_a5120",), "NANOS-RAF", True),
     ("core/cards/oss/**", ("fach_a5120",), "OSS 062-8471", True),
     ("core/cards/mkd256/**", ("fach_a5120",), "MKD256", True),
+    ("core/cards/xt_adapter/**", ("fach_a5120",), "XT-Festplattenadapter", True),
     # GIDE/ATA: Blattkarte ohne langsame Faelle (alle Gide-Tests sind schnell, kein fach_gide noetig)
     ("core/cards/gide/**", (), "GIDE (keine langsamen Faelle)", True),
     ("core/cards/gun_usb/**", (), "GUN-USB (keine langsamen Faelle)", True),

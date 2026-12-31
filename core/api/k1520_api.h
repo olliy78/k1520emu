@@ -127,6 +127,7 @@ K1520_API K1520Handle k1520_create_a5120_konfig(int ausfuehrung, int laderom, in
  * @param konfig `schluessel=wert` getrennt durch `;` oder `,` (Gross-/Kleinschreibung egal);
  *               NULL/"" = Vorgabe (wie k1520_create).  Schluessel:
  *               - `ausfuehrung` neu|alt|kmbg — Huelle, wird zuerst ausgewertet, der Rest ueberschreibt
+ *               - `afs`        k5122 (Vorgabe) | k5120 (Floppy-Controller, 250 kbit/s, kein 8"-MFM)
  *               - `ram`        k3526 (Vorgabe) | k3525_1 | k3525_2 | k3525_4 (16/32/64 KB K3525)
  *               - `bildschirm` k7024 (Vorgabe) | k7023 | beide (zwei Karten + Umschalter,
  *                              k1520_screen_select) | dsy5 (K7024 mit Invers durch Bit 7)
@@ -154,6 +155,8 @@ K1520_API K1520Handle k1520_create_a5120_text(const char* konfig,
 /** @brief Bildschirmbestueckung eines A5120: 0 = K7024, 1 = K7023, 2 = beide, 3 = DSY5, 4 = Farb-BWS;
  *         -1 bei einer anderen Maschine. */
 K1520_API int k1520_a5120_bildschirm(K1520Handle h);
+/** @brief Floppy-Controller eines A5120: 0 = K5122, 1 = K5120; -1 bei einer anderen Maschine. */
+K1520_API int k1520_a5120_afs(K1520Handle h);
 /**
  * @brief Umschalter K7024/K7023 (nur bei bildschirm=beide) umlegen: 0 = K7024, 1 = K7023.
  * @return 0 = umgelegt; -1 = keine A5120 mit zwei Bildschirmkarten oder ungueltige Karte.
@@ -1357,6 +1360,35 @@ K1520_API const char* k1520_hd_rom_typ(const char* firmware);
 /** @brief Dateinamenkuerzel eines Plattentyps ("K5504.50" → "k5504"); "" bei unbekanntem Typ.
  *  Plattenabbilder heissen `<name>.<kuerzel>.img` (P24). */
 K1520_API const char* k1520_hd_typ_kuerzel(const char* typ);
+
+/* ─── XT-Festplattenadapter: WD1002S-WX2 / OMTI auf E/A 40H-43H (doc/design/55_k1520_karten.md K9) ───
+ * Nur A5120/A5130/K8924 (CP/A `hdsk=1`, Laufwerk H:).  Bestueckung nach dem Anlegen, VOR dem ersten
+ * k1520_run/k1520_reset; nicht zusammen mit der AUP (gleiche Tore).  Kein Interrupt, kein Save-State.
+ * Platte: Rohabbild Zylinder x Koepfe x 17 x 512 Byte (.img / .img.gz).  Geometrie: zylinder 0 = aus
+ * der Abbildgroesse, koepfe 0 = 4.  Ohne Karte: false / "". */
+
+/** @brief Steckt den Adapter; @p abbild = Plattenabbild ("" oder NULL = keine Platte).
+ *  Fehler (Maschine, Zeitpunkt, Tor belegt, Abbild): false, Grund in k1520_xt_error. */
+K1520_API bool        k1520_xt_install(K1520Handle h, const char* abbild, int zylinder, int koepfe);
+K1520_API bool        k1520_xt_installed(K1520Handle h);
+/** @brief Grund des letzten gescheiterten k1520_xt_*-Aufrufs. */
+K1520_API const char* k1520_xt_error(K1520Handle h);
+K1520_API bool        k1520_xt_image_mount(K1520Handle h, const char* pfad, int zylinder, int koepfe);
+/** @brief Platte trennen (ausstehendes Schreiben sofort); false ohne Karte. */
+K1520_API bool        k1520_xt_image_eject(K1520Handle h);
+/** @brief Leere, UNFORMATIERTE Platte anlegen (zylinder 0 = 612, koepfe 0 = 4; .gz = gepackt); eine
+ *  vorhandene Datei wird NICHT ueberschrieben.  @p h darf NULL sein. */
+K1520_API bool        k1520_xt_image_create(K1520Handle h, const char* pfad, int zylinder, int koepfe);
+/** @brief Pfad der eingelegten Platte ("" = keine). */
+K1520_API const char* k1520_xt_image_path(K1520Handle h);
+/** @brief Schreibschutz (Schreiben/Formatieren meldet "Write Fault"). */
+K1520_API bool        k1520_xt_set_write_protect(K1520Handle h, bool an);
+/** @brief Zustand ohne Nebenwirkung.  @p phase 0 Leerlauf, 1 Kommando, 2 Daten vom Rechner, 3 Daten zum
+ *  Rechner, 4 arbeitet, 5 Ergebnis.  @p zaehler = 4 Werte: Kommandos, Sektoren gelesen, geschrieben,
+ *  Fehler.  Jeder Zeiger darf NULL sein.  false ohne Karte. */
+K1520_API bool        k1520_xt_status(K1520Handle h, int* phase, int* letzter_befehl, int* fehlercode,
+                                      int* abbild_vorhanden, int* schreibschutz, int* zylinder, int* koepfe,
+                                      uint64_t* zaehler);
 
 /* ─── GIDE: IDE-Karte mit ATA-Platte und RTC 72421 (doc/design/50_gun_gide.md, AP G4) ───────
  * Bestueckung nach dem Anlegen, VOR dem ersten k1520_run/k1520_reset; alle Maschinen mit K1520-Bus

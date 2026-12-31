@@ -107,6 +107,37 @@ inline bool steckeRamFloppy(K1520Machine& m, const std::string& opt, std::string
 }
 
 /**
+ * @brief Steckt den XT-Festplattenadapter (`--xt`, `--xt-image`, Entwurf 55 K9) in @p m, wenn @p an.
+ *        Vor dem ersten Lauf; @p abbild leer = ohne Platte.  false + Grund in @p err.
+ */
+inline bool steckeXt(K1520Machine& m, bool an, const std::string& abbild, std::string& err) {
+    if (!an) return true;
+    if (!m.installXtAdapter(abbild)) { err = m.xtFehler(); return false; }
+    return true;
+}
+
+/** @brief Zustand des XT-Adapters als Text (Debugbefehl `xt`), ohne Nebenwirkung. */
+inline std::string xtText(const k1520::XtAdapter& x) {
+    static const char* PHASE[] = {"Leerlauf", "Kommando", "Daten vom Rechner", "Daten zum Rechner", "arbeitet",
+                                  "Ergebnis"};
+    char b[256];
+    const auto& k = x.letztesKommando();
+    snprintf(b, sizeof b, "  XT  Tore 40H-43H  Phase %s  Status %02XH  letztes Kommando %02X %02X %02X %02X %02X %02X"
+             "  Sense %02XH\n", PHASE[static_cast<int>(x.phase())], x.status(), k[0], k[1], k[2], k[3], k[4], k[5],
+             x.fehlercode());
+    std::string s = b;
+    const auto& z = x.zaehler();
+    snprintf(b, sizeof b, "  Zaehler: %llu Kommandos, %llu Sektoren gelesen, %llu geschrieben, %llu Fehler\n",
+             (unsigned long long)z.kommandos, (unsigned long long)z.sektoren_gelesen,
+             (unsigned long long)z.sektoren_geschrieben, (unsigned long long)z.fehler);
+    s += b;
+    if (!x.mediumVorhanden()) return s + "  keine Platte\n";
+    snprintf(b, sizeof b, "  Platte: %u Zylinder, %u Koepfe, 17 Sektoren%s: ", x.geometrie().zylinder,
+             x.geometrie().koepfe, x.schreibschutz() ? ", schreibgeschuetzt" : "");
+    return s + b + x.pfad() + "\n";
+}
+
+/**
  * @brief Steckt die GIDE (`--gide[=basis]`, `--gide-image`, Entwurf 50 AP G4) in @p m, wenn @p an.
  *        @p basis < 0 = Vorgabe 90H.  Die RTC ist bestueckt (Wirtszeit, nur im Speicher).
  */
@@ -382,7 +413,7 @@ inline bool parseAusfuehrung(const char* ausf, const char* lw, A5120Machine::Con
                              const char* tastatur = nullptr, const char* ram = nullptr,
                              const char* bildschirm = nullptr, const char* schalter = nullptr,
                              const char* k3521 = nullptr, const char* k3521_memdi = nullptr,
-                             const char* k3521_datei = nullptr) {
+                             const char* k3521_datei = nullptr, const char* afs = nullptr) {
     // `--laderom v06|v09_1|v09_2` (AP A7, doc/a5120_alt/laderom.md): gestecktes Lade-ROM.
     K2526::Laderom lr = cfg.laderom;
     if (laderom) {
@@ -422,6 +453,7 @@ inline bool parseAusfuehrung(const char* ausf, const char* lw, A5120Machine::Con
     if (ram        && !a5120konfig::wert(cfg, "ram", ram, err)) { err = "--" + err; return false; }
     if (bildschirm && !a5120konfig::wert(cfg, "bildschirm", bildschirm, err)) { err = "--" + err; return false; }
     if (schalter   && !a5120konfig::wert(cfg, "schalter", schalter, err)) { err = "--" + err; return false; }
+    if (afs        && !a5120konfig::wert(cfg, "afs", afs, err)) { err = "--" + err; return false; }
     // `--k3521 ADR|aus`, `--k3521-memdi bus|memdi1|memdi2`, `--k3521-datei PFAD` (N10b): Datei
     // unveraendert uebernehmen (der Konfigurationstext wuerde Gross-/Kleinschreibung ueberfahren).
     if (k3521      && !a5120konfig::wert(cfg, "k3521", k3521, err)) { err = "--" + err; return false; }

@@ -2,6 +2,7 @@
 
 **Nutzungsrechte ungeklärt, nur Testeingaben, nicht im Paket.** Die Systeme enthalten CP/A (AdW/IIR), GIDE-CP/A (K. Wilfling,
 Farb-BWS-Treiber H. Poppe) und Treiber weiterer Autoren; `HDFORMAT`, `SETCOLOR`, `FARBON` sind fremde Programme.
+Ausnahme: `HDFORMAT.COM` und `HDPARAM.DAT` hat der Anwender am 2026-12-31 zur Weitergabe im Paket freigegeben.
 
 ## Dateien
 

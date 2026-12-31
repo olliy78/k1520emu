@@ -39,6 +39,7 @@
  *     --usb[=basis]  GUN-USB (Z80-PIO + VDIP1, 4 Tore ab basis, Vorgabe 84H) stecken, alle K1520-Maschinen ausser P8000;
  *                    --usb-dir <ordner> legt das Wirtsverzeichnis des "Sticks" ein (impliziert --usb)
  *     --net[=basis]  KCNet-Netzkarte (Z80-PIO + ATmega-Modell + W5100, Netz des Wirts, 4 Tore ab basis, Vorgabe 88H) stecken
+ *     --xt           XT-Festplattenadapter (WD1002, 40H-43H; nur A5120); --xt-image <datei> legt eine Platte ein
  *     --gide[=basis] GIDE (IDE-Karte + RTC 72421, Tore basis+4..basis+F, Vorgabe 90H) stecken, alle K1520-Maschinen;
  *                    --gide-image <datei> legt ein ATA-Plattenabbild ein (impliziert --gide)
  *     --cpu u8000    jeden Befehl des U8001 als Zeile "U8 …" (Deckel -W); impliziert --em
@@ -47,6 +48,7 @@
  *                    ausgabe/--until screen lesen dann die K7023 (64×16)
  *     --laufwerke P0,P1,..  Laufwerksprofile ab A: ersetzen (z. B. K5601,K5601 fuer ein
  *                    umgeruestetes altes Geraet); gilt auch ohne --ausfuehrung
+ *     --afs k5122|k5120  Floppy-Controller (Vorgabe k5122; k5120 = 250 kbit/s, kein 8"-MFM)
  *     --laderom v06|v09_1|v09_2  gestecktes Lade-ROM der K2526 (Vorgabe v09_2 = zre.rom;
  *                    v06 startet BCU 880 „SYL auf Spur 1“, doc/a5120_alt/laderom.md, AP A7)
  *     --tastatur k7636|k7637  Tastatur abweichend von der Ausfuehrung (BCU 880 V1.2:
@@ -345,6 +347,7 @@ int main(int argc, char** argv) {
     const char* tastatur_opt = nullptr;       // --tastatur k7636|k7637 (AP A7)
     int         bedien_opt = 0;               // --sicherheitsstecker 0..6: Sicherheitsstecker der K7637 (AP S3b)
     const char* ram_opt = nullptr;            // --ram k3526|k3525_1|k3525_2|k3525_4 (Entwurf 33 N4)
+    const char* afs_opt = nullptr;            // --afs k5122|k5120 (Entwurf 55 K6)
     const char* bildschirm_opt = nullptr;     // --bildschirm k7024|k7023|beide|dsy5|bws|bws64
     const char* schalter_opt = nullptr;       // --schalter k7024|k7023: Anfangsstellung bei beide
     const char* k3521_opt = nullptr;          // --k3521 ADR|aus: akkugepuffertes RAM (N10b)
@@ -376,6 +379,7 @@ int main(int argc, char** argv) {
     bool        limit_set     = false;   // -c angegeben? (Vorgabe je Maschine verschieden)
     K8915TraceOpts k8o;
     bool gide_opt = false; int gide_basis = -1; std::string gide_image;   // --gide[=basis] / --gide-image: IDE-Karte GIDE
+    bool xt_opt = false; std::string xt_image;                            // --xt / --xt-image: XT-Festplattenadapter
     bool net_opt = false; int net_basis = -1;   // --net[=basis]: KCNet
     bool usb_opt = false; int usb_basis = -1; std::string usb_dir;   // --usb[=basis] / --usb-dir: GUN-USB
     std::string ramfloppy_opt;           // --ramfloppy nanos1..4[@basis]|oss|mkd256|mkd512 (Entwurf 55, nur A5120)
@@ -435,6 +439,8 @@ int main(int argc, char** argv) {
         else if (!strcmp(argv[i], "--atp-zusatz")) { k8o.atp_zusatz = true; }          // Vorgabe seit AP-B2; bleibt als Kurzform
         else if (!strcmp(argv[i], "--ohne-atp-zusatz")) { k8o.atp_zusatz = false; }
         else if (!strcmp(argv[i], "--ptape")) { ptape_opt = true; k8o.ptape = true; }
+        else if (!strcmp(argv[i], "--xt")) xt_opt = true;
+        else if (!strcmp(argv[i], "--xt-image") && i+1 < argc) { xt_opt = true; xt_image = argv[++i]; }
         else if (dbgm::parseGideOpt(argv[i], gide_basis)) { gide_opt = true; k8o.gide = true; k8o.gide_basis = gide_basis; }
         else if (!strcmp(argv[i], "--gide-image") && i+1 < argc) { gide_opt = true; k8o.gide = true; gide_image = k8o.gide_image = argv[++i]; }
         else if (k8o.sound.parse(argv[i])) { }   // --sound[=basis] / --sound-takt/-kanal/-chip / --wav (Entwurf 51 S6)
@@ -511,6 +517,7 @@ int main(int argc, char** argv) {
         else if (!strcmp(argv[i], "--tastatur") && i+1 < argc) { tastatur_opt = argv[++i]; nur_a5120.push_back("--tastatur"); }
         else if (!strcmp(argv[i], "--sicherheitsstecker") && i+1 < argc) { bedien_opt = atoi(argv[++i]); nur_a5120.push_back("--sicherheitsstecker"); }
         else if (!strcmp(argv[i], "--ram") && i+1 < argc) { ram_opt = argv[++i]; nur_a5120.push_back("--ram"); }
+        else if (!strcmp(argv[i], "--afs") && i+1 < argc) { afs_opt = argv[++i]; nur_a5120.push_back("--afs"); }
         else if (!strcmp(argv[i], "--bildschirm") && i+1 < argc) { bildschirm_opt = argv[++i]; nur_a5120.push_back("--bildschirm"); }
         else if (!strcmp(argv[i], "--schalter") && i+1 < argc) { schalter_opt = argv[++i]; nur_a5120.push_back("--schalter"); }
         else if (!strcmp(argv[i], "--k3521") && i+1 < argc) { k3521_opt = argv[++i]; nur_a5120.push_back("--k3521"); }
@@ -607,6 +614,10 @@ int main(int argc, char** argv) {
         const std::string* s = prn.find(a); return s ? ("  ; " + *s) : std::string();
     };
 
+    if (xt_opt && (machine_k8915 || machine_prg710 || machine_pc1715 || machine_mc80 || machine_sd1157 ||
+                   machine_p8000 || machine_p8000_terminal)) {
+        fprintf(stderr, "--xt: XT-Festplattenadapter nur am A5120/A5130/K8924\n"); return 2;
+    }
     if (machine_k8915 && !ramfloppy_opt.empty() && ramfloppy_opt != "none") {
         fprintf(stderr, "--ramfloppy: RAM-Floppy nur am A5120/A5130/K8924\n"); return 2;
     }
@@ -724,7 +735,7 @@ int main(int argc, char** argv) {
         if (!a5120konfig::saat(em_zufall_opt, mcfg.em_zufall)) { fprintf(stderr, "--em-zufall: Zahl 0..4294967295 erwartet (0 = aus)\n"); return 2; }
     }
     { std::string err;
-      if (!dbgm::parseAusfuehrung(ausf_opt, lw_opt, mcfg, err, laderom_opt, tastatur_opt, ram_opt, bildschirm_opt, schalter_opt, k3521_opt, k3521_memdi_opt, k3521_datei_opt)) { fprintf(stderr, "%s\n", err.c_str()); return 2; }
+      if (!dbgm::parseAusfuehrung(ausf_opt, lw_opt, mcfg, err, laderom_opt, tastatur_opt, ram_opt, bildschirm_opt, schalter_opt, k3521_opt, k3521_memdi_opt, k3521_datei_opt, afs_opt)) { fprintf(stderr, "%s\n", err.c_str()); return 2; }
       if (aup_opt && (!a5120konfig::wert(mcfg, "aup", "1", err) ||
                       (aup_alpha_opt && !a5120konfig::wert(mcfg, "aup_alpha", aup_alpha_opt, err)) ||
                       (aup_sonder_opt && !a5120konfig::wert(mcfg, "aup_sonder", "1", err)))) {
@@ -759,6 +770,7 @@ int main(int argc, char** argv) {
       if (!dbgm::steckeRamFloppy(machine, ramfloppy_opt, err)) { fprintf(stderr, "--ramfloppy: %s\n", err.c_str()); return 2; }
       if (!dbgm::steckeK6022(machine, ptape_opt, err)) { fprintf(stderr, "--ptape: %s\n", err.c_str()); return 2; }
       if (!dbgm::steckeK5020(machine, tape_opt, tape1_opt, tape2_opt, err)) { fprintf(stderr, "--tape: %s\n", err.c_str()); return 2; }
+      if (!dbgm::steckeXt(machine, xt_opt, xt_image, err)) { fprintf(stderr, "--xt: %s\n", err.c_str()); return 2; }
       if (!dbgm::steckeGide(machine, gide_opt, gide_basis, gide_image, err)) { fprintf(stderr, "--gide: %s\n", err.c_str()); return 2; }
       if (!dbgm::steckeUsb(machine, usb_opt, usb_basis, usb_dir, err)) { fprintf(stderr, "--usb: %s\n", err.c_str()); return 2; }
       if (!dbgm::steckeNet(machine, net_opt, net_basis, err)) { fprintf(stderr, "--net: %s\n", err.c_str()); return 2; }

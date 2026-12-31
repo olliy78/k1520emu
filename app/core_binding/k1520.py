@@ -698,6 +698,8 @@ _lib.k1520_screen_select.argtypes = [K1520Handle, ctypes.c_int]
 _lib.k1520_screen_select.restype = ctypes.c_int
 _lib.k1520_screen_selected.argtypes = [K1520Handle]
 _lib.k1520_screen_selected.restype = ctypes.c_int
+_lib.k1520_a5120_afs.argtypes = [K1520Handle]
+_lib.k1520_a5120_afs.restype = ctypes.c_int
 _lib.k1520_a5120_laderom.argtypes = [K1520Handle]
 _lib.k1520_a5120_laderom.restype = ctypes.c_int
 _lib.k1520_a5120_tastatur.argtypes = [K1520Handle]
@@ -756,6 +758,25 @@ _lib.k1520_aup_code.argtypes = [ctypes.c_int, ctypes.c_int, ctypes.c_int]
 _lib.k1520_aup_code.restype = ctypes.c_int
 _lib.k1520_aup_tastenname.argtypes = [ctypes.c_int, ctypes.c_int]
 _lib.k1520_aup_tastenname.restype = ctypes.c_char_p
+# XT-Festplattenadapter (doc/design/55_k1520_karten.md K9)
+_lib.k1520_xt_install.argtypes = [K1520Handle, ctypes.c_char_p, ctypes.c_int, ctypes.c_int]
+_lib.k1520_xt_install.restype = ctypes.c_bool
+_lib.k1520_xt_installed.argtypes = [K1520Handle]
+_lib.k1520_xt_installed.restype = ctypes.c_bool
+_lib.k1520_xt_error.argtypes = [K1520Handle]
+_lib.k1520_xt_error.restype = ctypes.c_char_p
+_lib.k1520_xt_image_mount.argtypes = [K1520Handle, ctypes.c_char_p, ctypes.c_int, ctypes.c_int]
+_lib.k1520_xt_image_mount.restype = ctypes.c_bool
+_lib.k1520_xt_image_eject.argtypes = [K1520Handle]
+_lib.k1520_xt_image_eject.restype = ctypes.c_bool
+_lib.k1520_xt_image_create.argtypes = [K1520Handle, ctypes.c_char_p, ctypes.c_int, ctypes.c_int]
+_lib.k1520_xt_image_create.restype = ctypes.c_bool
+_lib.k1520_xt_image_path.argtypes = [K1520Handle]
+_lib.k1520_xt_image_path.restype = ctypes.c_char_p
+_lib.k1520_xt_set_write_protect.argtypes = [K1520Handle, ctypes.c_bool]
+_lib.k1520_xt_set_write_protect.restype = ctypes.c_bool
+_lib.k1520_xt_status.argtypes = [K1520Handle] + [ctypes.POINTER(ctypes.c_int)] * 7 + [ctypes.POINTER(ctypes.c_uint64)]
+_lib.k1520_xt_status.restype = ctypes.c_bool
 # GIDE (doc/design/50_gun_gide.md, AP G4)
 _lib.k1520_gide_install.argtypes = [K1520Handle, ctypes.c_int, ctypes.c_bool, ctypes.c_char_p, ctypes.c_char_p]
 _lib.k1520_gide_install.restype = ctypes.c_bool
@@ -1166,6 +1187,7 @@ A5120_KONFIG_WERTE = {
     "schalter": ("k7024", "k7023"),
     "tastatur": ("k7637", "k7636"),
     "laderom": ("v09_2", "v09_1", "v06", "ul4"),
+    "afs": ("k5122", "k5120"),
     "kassette": ("0", "1"),
     "em": ("none", "em064", "em256", "em1024", "em1024+mapper", "em1024+mapper+4m"),
     # Einschaltzustand des EM zufaellig: Startzahl 0..4294967295, 0 = festes Muster (keine Werteliste).
@@ -1543,7 +1565,7 @@ class K1520Emulator:
                  aup_sonder: bool = False, gide=None, usb=None, net=None, sound=None,
                  drucker: Optional[str] = None, geraet: Optional[str] = None,
                  interface: Optional[str] = None,
-                 ramfloppy: Optional[str] = None, ramfloppy_basis: Optional[int] = None):
+                 ramfloppy: Optional[str] = None, ramfloppy_basis: Optional[int] = None, xt=None):
         """Initialize emulator instance.
 
         Args:
@@ -1588,6 +1610,9 @@ class K1520Emulator:
             raf: RAM-Floppy — ``None``/``"none"`` = ohne, ``"raf128"``, ``"raf512"``
                 oder ``"raf2m"``; an jeder Maschine.  Wird direkt nach dem Anlegen
                 gesteckt (vor dem ersten Lauf); Fehler → ValueError.
+            xt: XT-Festplattenadapter (WD1002, 40H-43H; nur A5120/A5130/K8924) — ``None``/``False`` = ohne,
+                ``True`` = ohne Platte, sonst ein dict mit ``abbild``, ``zylinder`` (0 = aus der Groesse),
+                ``koepfe`` (0 = 4) und ``schreibschutz``.  Direkt nach dem Anlegen gesteckt; Fehler → ValueError.
             gide: IDE-Karte GIDE stecken (an jeder Maschine ausser P8000) — ``None``/``False`` = ohne,
                 ``True`` = Vorgaben (Basis 0x90, RTC bestückt), sonst ein dict mit den Schlüsseln
                 ``basis``, ``rtc`` (bool), ``abbild`` (Plattenabbild), ``rtc_zustand`` (Batteriedatei),
@@ -1626,7 +1651,7 @@ class K1520Emulator:
             konfig: nur A5120 — Einzeloptionen als Wörterbuch (Entwurf 33), Schlüssel
                 ``ram`` (``k3526`` | ``k3525_1``/``_2``/``_4``), ``bildschirm`` (``k7024`` |
                 ``k7023`` | ``beide`` | ``dsy5`` | ``bws`` | ``bws64``), ``schalter`` (Anfangsstellung bei ``beide``),
-                ``tastatur`` (``k7637``/``k7636``), ``laderom``, ``kassette`` (bool), ``em``, ``k3521``/``k3521_memdi`` (akkugepuffertes RAM),
+                ``tastatur`` (``k7637``/``k7636``), ``laderom``, ``afs`` (``k5122``/``k5120``), ``kassette`` (bool), ``em``, ``k3521``/``k3521_memdi`` (akkugepuffertes RAM),
                 ``ausfuehrung`` (Hülle).  Nicht zusammen mit den Parametern ``ausfuehrung``,
                 ``tastatur``, ``laderom``, ``em``, ``tape`` — sonst ``ValueError``.
                 Fehler im Kern (z. B. ``em`` mit ``ram=k3525_*``) → ``RuntimeError``.
@@ -1777,6 +1802,17 @@ class K1520Emulator:
                 _lib.k1520_destroy(handle)
                 self._handle = None
                 raise ValueError(reason or f"RAM-Floppy {ramfloppy!r} nicht steckbar")
+        if xt:
+            x = {} if xt is True else dict(xt)
+            if not _lib.k1520_xt_install(handle, os.fsencode(x.get("abbild") or ""),
+                                         int(x.get("zylinder", 0)), int(x.get("koepfe", 0))):
+                reason = _lib.k1520_xt_error(handle)
+                reason = reason.decode("utf-8", "replace") if reason else ""
+                _lib.k1520_destroy(handle)
+                self._handle = None
+                raise ValueError(reason or "XT-Festplattenadapter nicht steckbar")
+            if x.get("schreibschutz"):
+                _lib.k1520_xt_set_write_protect(handle, True)
         if gide:
             g = {} if gide is True else dict(gide)
             if not _lib.k1520_gide_install_ex(handle, int(g.get("basis", 0x90)), bool(g.get("rtc", True)),
@@ -1923,6 +1959,12 @@ class K1520Emulator:
             raise ValueError("ein Bildschirm-Umschalter gibt es nur mit bildschirm=beide")
         if _lib.k1520_screen_select(self._handle, A5120_BILDSCHIRME.index(k)) != 0:
             raise ValueError("Umschalter nicht umgelegt")
+
+    @property
+    def afs(self) -> str:
+        """A5120: Floppy-Controller laut Kern (``"k5122"``/``"k5120"``); sonst ``""``."""
+        n = _lib.k1520_a5120_afs(self._handle)
+        return ("k5122", "k5120")[n] if n in (0, 1) else ""
 
     @property
     def laderom(self) -> str:
@@ -2858,6 +2900,42 @@ class K1520Emulator:
         return _lib.k1520_head_loaded(self._handle)
 
     # ─── Speicher-/Portzugriff (Diagnose, Tests) ─────────────────────────────
+
+    # ─── XT-Festplattenadapter ─────────────────────────────────────────────
+    def xt_installed(self) -> bool:
+        return bool(_lib.k1520_xt_installed(self._handle))
+
+    def xt_error(self) -> str:
+        v = _lib.k1520_xt_error(self._handle)
+        return v.decode("utf-8", "replace") if v else ""
+
+    def xt_image_mount(self, pfad, zylinder: int = 0, koepfe: int = 0) -> bool:
+        return bool(_lib.k1520_xt_image_mount(self._handle, os.fsencode(pfad), int(zylinder), int(koepfe)))
+
+    def xt_image_eject(self) -> bool:
+        return bool(_lib.k1520_xt_image_eject(self._handle))
+
+    def xt_image_create(self, pfad, zylinder: int = 0, koepfe: int = 0) -> bool:
+        """Leere, unformatierte Platte anlegen (0/0 = 612 Zylinder, 4 Köpfe)."""
+        return bool(_lib.k1520_xt_image_create(self._handle, os.fsencode(pfad), int(zylinder), int(koepfe)))
+
+    def xt_image_path(self) -> str:
+        v = _lib.k1520_xt_image_path(self._handle)
+        return os.fsdecode(v) if v else ""
+
+    def xt_set_write_protect(self, an: bool) -> bool:
+        return bool(_lib.k1520_xt_set_write_protect(self._handle, bool(an)))
+
+    def xt_status(self) -> Optional[dict]:
+        """Zustand des Adapters ohne Nebenwirkung (``None`` ohne Karte)."""
+        w = [ctypes.c_int() for _ in range(7)]
+        z = (ctypes.c_uint64 * 4)()
+        if not _lib.k1520_xt_status(self._handle, *[ctypes.byref(v) for v in w], z):
+            return None
+        namen = ("phase", "letzter_befehl", "fehlercode", "abbild_vorhanden", "schreibschutz", "zylinder", "koepfe")
+        d = {n: v.value for n, v in zip(namen, w)}
+        d.update(kommandos=z[0], gelesen=z[1], geschrieben=z[2], fehler=z[3])
+        return d
 
     # ─── GIDE ──────────────────────────────────────────────────────────────
     def gide_installed(self) -> bool:

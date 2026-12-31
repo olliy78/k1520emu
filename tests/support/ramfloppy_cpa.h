@@ -39,17 +39,19 @@ inline std::string muster(int kbyte = 12) {
     return s;
 }
 
-inline std::unique_ptr<DiskVolume> oeffne(const std::string& disk, bool nur_lesen, std::string& err) {
+inline std::unique_ptr<DiskVolume> oeffne(const std::string& disk, bool nur_lesen, std::string& err,
+                                          const char* profil = "cpa_ds80_5x1024_boot") {
     static std::string         f;
     static const FormatCatalog fk = FormatCatalog::loadDefault(&f);
     static const FsCatalog     fs = FsCatalog::loadDefault(fk, &f);
-    return DiskVolume::open(disk, "cpa_ds80_5x1024_boot", fk, fs, err, nur_lesen);
+    return DiskVolume::open(disk, profil, fk, fs, err, nur_lesen);
 }
 
 inline ::testing::AssertionResult aufDiskette(const std::string& disk, const std::string& quelle,
-                                              const std::string& name) {
+                                              const std::string& name,
+                                              const char* profil = "cpa_ds80_5x1024_boot") {
     std::string err;
-    auto vol = oeffne(disk, false, err);
+    auto vol = oeffne(disk, false, err, profil);
     if (!vol) return ::testing::AssertionFailure() << err;
     FileRef ref;
     ref.name = name;

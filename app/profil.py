@@ -148,6 +148,8 @@ class Programmprofil:
     #: Uhr (`app/gide.py`, doc/design/50_gun_gide.md G6).  Spaeter haengen sich USB (U3) und
     #: Netzwerk (N3) in dieselbe Gruppe.  Nicht am P8000 (kein K1520-Bus) und nicht am MC80.
     erweiterungskarten: bool = True
+    #: XT-Festplattenadapter auf 40H-43H (`app/xt.py`, Entwurf 55 K9): nur das A5120-Programm.
+    xt_wahl: bool = False
     #: Vorauswahl der E/A-Basis der Steckkarten (`app/kartenwahl.py`): so gewaehlt, dass die Vorauswahlen
     #: aller drei Karten UNTEREINANDER und mit RAF, Kassette K5020, Lochstreifen K6022 und den festen Karten
     #: der Maschine disjunkt sind (Waechter `test_vorauswahl_kollidiert_nirgends`).
@@ -391,6 +393,9 @@ class Programmprofil:
                 "laderom": hardware["laderom"],
                 "em": self.modell_em(modell, hardware) or "none",
             }
+            # Floppy-Controller: nur die abweichende Wahl (K5122 ist die Kern-Vorgabe).
+            if hardware.get("afs", "k5122") != "k5122":
+                konfig["afs"] = hardware["afs"]
             # Sicherheitsstecker (AP S3b, K7636 seit S4): nur wenn gesteckt.
             if hardware.get("sicherheitsstecker", "0") != "0":
                 konfig["sicherheitsstecker"] = hardware["sicherheitsstecker"]
@@ -578,6 +583,7 @@ BS600_HINWEIS = ("BS600: Die Fassung BS620 läuft nur am PRG 710-1 (Tastatur K76
                  "BS610 gehört zum PRG 710.")
 
 A5120 = Programmprofil(
+    xt_wahl=True,
     ramfloppy_typen=("nanos1", "nanos2", "nanos3", "nanos4", "oss", "mkd256", "mkd512"),
     maschine="a5120",
     programm="a5120emu",
@@ -632,6 +638,10 @@ A5120 = Programmprofil(
          (("0", "keiner"), ("1", "01 Chefschalter"), ("2", "02 1. Bedienebene"),
           ("3", "03 (Stopfen 1+2)"), ("4", "04 (Stopfen 3)"), ("5", "05 (Stopfen 1+3)"),
           ("6", "06 5. Bedienebene")), ()),
+        ("afs", "Floppy-Controller:",
+         "K5122 (Vorgabe) oder die ältere K5120: feste Datenrate 250 kbit/s, deshalb keine 8\"-"
+         "Disketten in MFM; Software und Lade-ROM sind dieselben.",
+         (("k5122", "K5122"), ("k5120", "K5120 (250 kbit/s)")), ()),
         ("laderom", "Lade-ROM:",
          "Lade-ROM der K2526.  V0.6 liest die BCU-Disketten „SYL auf Spur 1“; UL4 (Wilfling) bootet nach der Diskette von der GIDE-Platte (Basis D0H, Karte unter Erweiterungskarten stecken).",
          (("v09_2", "V0.9_2"), ("v09_1", "V0.9_1"), ("v06", "V0.6"), ("ul4", "UL4 (GIDE-Boot)")), ()),

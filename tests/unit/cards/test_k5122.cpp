@@ -1502,3 +1502,95 @@ TEST_F(K5122Test, HF_WaehltDenHohenTakt) {
     EXPECT_FALSE(card.debugState().hfHoch) << "Latch 0 wirkt nicht auf einen Eingang";
     EXPECT_EQ(card.debugState().bytePeriod, grund);
 }
+
+// ─── Bauart K5120 (Entwurf 55 K6, doc/a5120_alt/k5120.md) ────────────────────
+
+namespace {
+struct Aufbau5120 {
+    K1520Bus bus;
+    K5122    card;
+    Aufbau5120(K5122::Bauart b, const char* profil)
+        : card(bus, {builtinDriveProfile(profil), builtinDriveProfile(profil),
+                     builtinDriveProfile(profil), builtinDriveProfile(profil)},
+               2450000, K5122::Config{b}) {
+        card.ioWrite(0x13, 0xFF);   // Tor B Modus 3 wie das Lade-ROM/BIOS
+        card.ioWrite(0x13, 0xF3);   // Bit 2 und 3 als Ausgang (K5122-Treiber)
+    }
+    /// Lese-Transfer mit Pfadbyte 0x85 (MFM) bzw. 0x87 (FM); liefert die ersten 64 Bytes.
+    std::vector<uint8_t> lies(uint8_t pfad) {
+        card.ioWrite(0x10, pfad);
+        card.ioWrite(0x10, 0xFF);
+        card.ioWrite(0x10, 0xF5);
+        std::vector<uint8_t> v;
+        for (int i = 0; i < 64; ++i) v.push_back(card.ioRead(0x16));
+        return v;
+    }
+};
+
+bool hatFE(const std::vector<uint8_t>& v) {
+    return std::find(v.begin(), v.end(), 0xFE) != v.end();
+}
+}  // namespace
+
+/** @brief /SYN liest 1 (Eingang); Schreiben auf Bit 2 aendert die Datenrate nicht. */
+TEST_F(K5122Test, K5120_SynLesbarHfOhneWirkung) {
+    Aufbau5120 alt(K5122::Bauart::K5122, "K5601");
+    Aufbau5120 neu(K5122::Bauart::K5120, "K5601");
+    EXPECT_EQ(neu.card.bauart(), K5122::Bauart::K5120);
+    neu.card.ioWrite(0x13, 0xFF);
+    neu.card.ioWrite(0x13, 0xF7);   // Bit 2 Eingang (/SYN)
+    EXPECT_NE(neu.card.ioRead(0x12) & 0x04, 0) << "/SYN inaktiv";
+
+    for (auto* a : {&alt, &neu}) {
+        a->card.ioWrite(0x13, 0xFF);
+        a->card.ioWrite(0x13, 0xF3);
+        a->card.ioWrite(0x12, 0x00);   // /HF = 0 bzw. CP/A-K5120-Frequenzcode
+    }
+    EXPECT_TRUE(alt.card.debugState().hfHoch);
+    EXPECT_EQ(alt.card.debugState().bytePeriod, 39) << "K5122 unveraendert: 500 kbit/s";
+    EXPECT_FALSE(neu.card.debugState().hfHoch);
+    EXPECT_EQ(neu.card.debugState().bytePeriod, 156) << "FM-Vorgabe des K5601, 125 kbit/s";
+    neu.lies(0x85);
+    EXPECT_EQ(neu.card.debugState().bytePeriod, 78) << "5,25\"-MFM = 250 kbit/s";
+}
+
+/** @brief 8 Zoll: FM geht, MFM (500 kbit/s) liefert an der K5120 keine Marke. */
+TEST_F(K5122Test, K5120_AchtZollFmJaMfmNein) {
+    auto path = tmpImg1();
+    for (auto bauart : {K5122::Bauart::K5122, K5122::Bauart::K5120}) {
+        for (auto enc : {Encoding::MFM, Encoding::FM}) {
+            Aufbau5120 a(bauart, "MF6400");
+            ASSERT_TRUE(a.card.mountDisk(0, path, fmt1));
+            const auto sektoren = TrackCodec::parseTrack(a.card.drive(0).track(0));
+            ASSERT_FALSE(sektoren.empty());
+            ASSERT_TRUE(a.card.drive(0).writeTrackAt(0, 0, TrackCodec::buildTrack(sektoren, enc)));
+            a.card.ioWrite(0x18, 0xEE);
+            const bool erwartet = !(bauart == K5122::Bauart::K5120 && enc == Encoding::MFM);
+            EXPECT_EQ(hatFE(a.lies(enc == Encoding::MFM ? 0x85 : 0x87)), erwartet)
+                << "bauart " << int(bauart) << " enc " << int(enc);
+            a.card.unmountDisk(0);
+        }
+    }
+    std::filesystem::remove(path);
+}
+
+/** @brief Vollspur-Schreiben in 8"-MFM an der K5120 hinterlaesst eine unlesbare Spur. */
+TEST_F(K5122Test, FormatWrite_K5120AchtZollMfmUnlesbar) {
+    auto path = tmpImg1();
+    for (auto bauart : {K5122::Bauart::K5122, K5122::Bauart::K5120}) {
+        Aufbau5120 a(bauart, "MF6400");
+        ASSERT_TRUE(a.card.mountDisk(0, path, fmt1));
+        a.card.ioWrite(0x18, 0xEE);
+        const auto sektoren = TrackCodec::parseTrack(a.card.drive(0).track(0));
+        const auto strom = TrackCodec::buildTrack(sektoren, Encoding::MFM);
+        a.card.ioWrite(0x10, 0xFF);
+        a.card.ioWrite(0x10, 0xF4);                       // /STR=0, /WE=0
+        for (uint8_t b : strom.bytes) a.card.ioWrite(0x14, b);
+        a.card.ioWrite(0x10, 0xFF);
+        for (int i = 0; i < 40; ++i) a.card.update(100'000);   // Schreib-Idle: Spur committen
+        const auto nachher = TrackCodec::parseTrack(a.card.drive(0).track(0));
+        EXPECT_EQ(nachher.empty(), bauart == K5122::Bauart::K5120) << int(bauart);
+        a.card.unmountDisk(0);
+    }
+    std::filesystem::remove(path);
+}

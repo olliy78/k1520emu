@@ -18,6 +18,7 @@
  *   tastatur    = k7637 | k7636
  *   laderom     = v09_2 | v09_1 | v06 | ul4
  *   kassette    = 0 | 1
+ *   afs         = k5122 | k5120      Floppy-Controller
  *   em          = none | em064 | em256
  *   k3521       = aus | <Hex-Adresse im 4-KB-Raster, 0 .. f000>[+<Hex>...]   akkugepuffertes RAM K3521.30
  *                 (bis zu 4 Karten mit '+' verbunden, z. B. k3521=8000+9000 — das Komma trennt schon die Paare; N10h; Basen duerfen sich nicht ueberdecken)
@@ -108,6 +109,10 @@ inline bool wert(A5120Machine::Config& cfg, const std::string& schluessel_in,
         else if (v == "v06")   cfg.laderom = K2526::Laderom::V06;
         else if (v == "ul4")   cfg.laderom = K2526::Laderom::UL4;
         else { err = "laderom: unbekannt '" + v + "' (v09_2|v09_1|v06|ul4)"; return false; }
+    } else if (k == "afs") {
+        if      (v == "k5122") cfg.afs = C::Afs::K5122;
+        else if (v == "k5120") cfg.afs = C::Afs::K5120;
+        else { err = "afs: unbekannt '" + v + "' (k5122|k5120)"; return false; }
     } else if (k == "kassette") {
         if      (v == "1" || v == "ja")   cfg.kassette = true;
         else if (v == "0" || v == "nein") cfg.kassette = false;
@@ -182,7 +187,7 @@ inline bool wert(A5120Machine::Config& cfg, const std::string& schluessel_in,
         else { err = "sicherheitsstecker_geraet: unbekannt '" + v + "' (passt|falsch)"; return false; }
     } else {
         err = "A5120-Konfiguration: unbekannter Schluessel '" + k +
-              "' (ausfuehrung|ram|bildschirm|schalter|tastatur|laderom|kassette|em|k3521|k3521_memdi|aup|aup_alpha|aup_sonder|sicherheitsstecker|sicherheitsstecker_geraet)";
+              "' (ausfuehrung|afs|ram|bildschirm|schalter|tastatur|laderom|kassette|em|k3521|k3521_memdi|aup|aup_alpha|aup_sonder|sicherheitsstecker|sicherheitsstecker_geraet)";
         return false;
     }
     return true;

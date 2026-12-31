@@ -66,7 +66,9 @@ A5120Machine::A5120Machine(const Config& cfg)
     , ass_(bus_)
     // Laufwerksbestueckung aus der Config; Default = A5120-Standard-Buerokonfiguration
     // (4× K5601, 5,25"-MFM). Per C-API/GUI/Config-Datei ueberschreibbar.
-    , afs_(bus_, profilesFromConfig(cfg))
+    , afs_(bus_, profilesFromConfig(cfg), 2450000,
+           K5122::Config{cfg.afs == Config::Afs::K5120 ? K5122::Bauart::K5120
+                                                       : K5122::Bauart::K5122})
     // Laufwerksverwaltung + Formatkatalog (wirft, wenn data/formats.yaml fehlt).
     , lw_(afs_, profilesFromConfig(cfg))
 {
@@ -389,6 +391,7 @@ void A5120Machine::resetHardware() {
     k6022Reset();           // K6022 (gesteckt?): PIOs zurueck, Band und Stanzband bleiben
     k5020Reset();             // K5020 (gesteckt?): PIOs zurueck, Baender bleiben liegen
     gideReset();             // GIDE (gesteckt?): LH, Platte; Medium bleibt
+    xtReset();               // XT-Adapter (gesteckt?): Controller im Leerlauf; Platte bleibt
     gunUsbReset();           // GUN-USB (gesteckt?): PIO, VDIP1; Stick bleibt
     gunNetReset();           // KCNet (gesteckt?): PIO, Automat, W5100
     soundReset();             // SOUND-Karte (gesteckt?): AY und CTC
@@ -426,6 +429,7 @@ void A5120Machine::powerOn() {
     rafPowerOn();       // RAF ohne Stand-by-Pufferung: Inhalt weg (Entwurf 22 §3.4)
     ramFloppyPowerOn();
     gidePowerOn();
+    xtPowerOn();
     gunUsbPowerOn();
     gunNetPowerOn();
     soundPowerOn();
@@ -1119,6 +1123,7 @@ int A5120Machine::run(int max_cycles) {
         ctc_fired      = k6022Takt(used) || ctc_fired;   // Lochstreifen (gesteckt?)
         ctc_fired      = k5020Takt(used) || ctc_fired;   // Kassette (gesteckt?)
         gideTakt(total_cycles_);   // GIDE (gesteckt?): Platte und RTC in Maschinenzeit
+        xtTakt(total_cycles_);     // XT-Platte (gesteckt?): verzoegertes Zurueckschreiben
         gunNetTakt(total_cycles_);   // KCNet (gesteckt?): Kommando 03 in Maschinenzeit
         ctc_fired = soundTakt(used, total_cycles_) || ctc_fired;   // SOUND-Karte (gesteckt?): CTC-Takt + AY-Zeit
         if (ctc_fired) bus_.markIntDirty();

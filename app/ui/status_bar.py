@@ -449,6 +449,8 @@ class MachineStatus(QWidget):
         # Leuchte „IDE" der GIDE-Karte (nur mit gesteckter Karte).
         self.ide = IdeFeld()
         self._lay.addWidget(self.ide)
+        self.xt = IdeFeld(text="HD")
+        self._lay.addWidget(self.xt)
         self.usb = IdeFeld(text="USB")
         self._lay.addWidget(self.usb)
         self.net = IdeFeld(text="NET")

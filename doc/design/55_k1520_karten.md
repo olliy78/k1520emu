@@ -43,9 +43,8 @@ Programmierung, Lücken und Herkunft zusammenfasst.  Die Links gelten, solange `
 **Nicht gefunden:** Handbuch oder Schaltplan zu MKD256, DSY5 und XT-Adapter, Schaltplan der NANOS-Karte.
 
 **Lizenz:** Alle Unterlagen gehören ihren Autoren.  Handbücher und Fremdquellen kommen nicht ins Repository.  Ob ROM-Inhalte und
-Gastprogramme (Lade-ROM des BC25, `HDFORMAT.COM`) eingecheckt werden dürfen, entscheidet der Anwender (§9 F4).  Für den
-Zeichengenerator `ZG6480.BIN` der Farb-BWS hat er die Übernahme am 2026-12-31 freigegeben (`doc/EPROMS/BWS_Poppe/`); die
-Freigabe gilt nur für diese Datei.
+Gastprogramme eingecheckt werden dürfen, entscheidet der Anwender; freigegeben (2026-12-31) sind `ZG6480.BIN`
+(`doc/EPROMS/BWS_Poppe/`), das Lade-ROM des BC25 und `HDFORMAT.COM` samt `HDPARAM.DAT` (§9 F4).
 
 ## 3. Befunde je Karte
 
@@ -264,11 +263,12 @@ Regeln wie in Entwurf 50 §8 (Bau und Test nur über `tools/dev.sh`, Code ohne U
 | **K3** ✔ | OSS | K1 | §6 |
 | **K4** ✔ | MKD256 | K1 | §6, 256 und 512 KB, Bild bleibt heil |
 | **K5** ✔ | DSY5 | K0 | §6 |
-| **K6** | K5120 | K0 | §6 |
+| **K6** ✔ | K5120 | K0 | §6 |
 | **K7** ✔ | Farb-BWS: Karte und Farbweg (§5.3) | K1 | §6; einfarbige Karten bitgleich |
 | **K8** | entfällt (PIO-Drucker, §3.6) | – | – |
-| **K9** | XT-Adapter | K0 | §6 |
+| **K9** ✔ | XT-Adapter | K0 | §6 |
 | **K10** | K5126: 8257, Karte, Lade-ROM, 5,25″-Weg; danach 8″-Profil doppelseitig | K0 | §6 |
+| **K12** | K8915 mit Festplatte (HDC 045-8767), Entwurf `55a_k8915_festplatte.md`; vor K11 | K10 | dort §3 |
 | **K11** | Abschluss: Merkposten `k1520_karten.md`, Handbuch, `CLAUDE.md`-Absatz, `tools/test_auswahl.py`, Paket | alle | `tools/dev.sh test-merge` |
 
 Reihenfolge: K0 → K1 → K2 → K3 → K4 → K5 → K6 → K7 → K9 → K10 → K11.  K5, K6 und K9 hängen nicht an K1 und können in
@@ -547,6 +547,23 @@ die Netzkarte faellt dann mit Meldung weg.
 - Waechter: `K7024Dsy5.*`, `A5120Bildschirm.Dsy5*`/`ZwischenstandDsy5`, `Dsy5Cpa.*` (OSDSY5.COM), `py_a5120_konfig`,
   `py_a5120_modelle`, `py_bildschirm_schalter`.
 
+### K6: AFS K5120 (2026-12-30)
+
+- Bauart der K5122 (`K5122::Config`, `A5120Machine::Config::afs`): /HF wirkt nicht (Steuer-PIO B2 = /SYN, liest 1),
+  Datenrate 250 kbit/s.  K5122 bitgleich (im heissen Weg ein zusaetzlicher Vergleich in `hfHoheFrequenz`).
+- **8″-MFM** (500 kbit/s, nur an MF6400): Lesen liefert Fluss ohne Adressmarken (Index-Zeitablauf des Gastes meldet den
+  Fehler), Vollspur-Schreiben hinterlaesst eine leere Spur [?].  Nicht nachgebildet: /SYN als Signal, MK/MKE-Unterschiede,
+  Profil K5600.00, Einzelsektor-Schreiben in eine 8″-MFM-Spur (ohne Marke nicht erreichbar).
+- **Lade-ROM:** kein eigenes; `doc/EPROMS/K5120/` enthaelt nur die Marken- und Schreib-PROMs der Karte.  Vorgabe
+  `zre.rom` (v09_2) startet die K5120.
+- Auswahl `afs=k5122|k5120` (Konfigurationstext, `--afs`, Python `konfig`/`.afs`, `k1520_a5120_afs`, Feld
+  *Floppy-Controller*); nicht im Zwischenstand.  Die K5126 wird als eigene Karte ein dritter Wert.
+- **Versuch K5122-CP/A auf der K5120:** startet unveraendert bis zum Prompt, `DIR` geht (es schreibt nur /HF = 1).
+  `OSK5120.COM` auf eigener Startdiskette: Kaltstart, FORMAT B: (Spur 0-2 mit Vergleichslesen), Datei hin und bytegleich
+  zurueck.  Befund am Rand (auch auf der K5122, also Gast): auf einer nur in Spur 0-2 bzw. 0-9 formatierten Diskette meldet
+  CP/A `Bdos Err On B: Select`; der Test schreibt deshalb auf eine voll formatierte zweite Diskette.
+- Waechter: `K5122Test.K5120_*`, `K5122Test.FormatWrite_K5120*`, `K5120Cpa.*`, `py_a5120_konfig`, `py_a5120_modelle`.
+
 ### K7: Farb-BWS von Heiko Poppe (2026-12-31)
 
 - Karte `core/cards/bws_poppe/`, nach `BWS_64_80_COLOR.vhd`: Fenster F800H-FFFFH (Zeichen- bzw. Farb-RAM), Register an F1H
@@ -562,6 +579,27 @@ die Netzkarte faellt dann mit Meldung weg.
 - Farb-RAM nach Netz-Ein 07H [?] (am Geraet unbestimmt).
 - Zwischenstand: Version 11 nur mit dieser Karte; ein Stand mit/ohne Farb-BWS wird von der anderen Bestueckung abgelehnt.
 - Waechter: `BwsPoppe.*`, `BwsCpa.*` (OSBWS/FARBON/SETCOLOR), `BwsZwischenstand.*`, `BwsMaschine.*`, `py_farb_bws`.
+
+### K9: XT-Festplattenadapter (2026-12-31)
+
+- Karte `core/cards/xt_adapter/`, Steckweg `installXtAdapter` (nur A5120/A5130/K8924), C-ABI `k1520_xt_*`, Python `xt=`,
+  `--xt`/`--xt-image`, Debugger `xt`, Oberflaeche (`app/xt.py`, Zeile unter *Erweiterungskarten*, Kasten *XT-Festplatte*,
+  Leuchte **HD**, `general.xt`).  Nicht im Save-State (wie die GIDE).  Keine Interrupts, kein DMA; 43H ohne Wirkung.
+- Abbild ueber `AtaGeraet` (Sperrdatei, `.img.gz`, verzoegertes Zurueckschreiben); dafuer dort `sektorLesen`/
+  `sektorSchreiben`/`leer`.  Geometrie: 4 Koepfe, Zylinder aus der Dateigroesse.
+- **Zeit:** der Controller ist sofort bereit.  Eine Ausnahme: nach jedem geschriebenen Sektor steht er fuer genau eine
+  Statusabfrage nur auf BUSY, weil `bioshd` dort genau das erwartet (sonst Fehler `L`).
+- **Unformatiert** [?]: der Formatzustand je Spur liegt nur im Speicher (wie bei der P8000-Winchester).  Ein beim
+  Einlegen vollstaendig aus 00H bestehendes Abbild gilt als unformatiert, jedes andere als formatiert.
+- Sense (4 Byte) und Fehlercodes nach dem WD-Handbuch; Kommandos 00-08, 0A-0F; unbekannt = 20H.
+- **HDFORMAT:** mindestens 1 Zylinder MS/DOS angeben, sonst beginnt CP/M auf Zylinder 0/Kopf 0 und das Verzeichnis
+  ueberschreibt den MasterBootRecord.  Der Test nimmt 40 Zylinder (eigene `HDPARAM.DAT`).
+- `HDFORMAT.COM`/`HDPARAM.DAT` sind seit 2026-12-31 zur Weitergabe im Paket freigegeben (Anwender; die fruehere
+  Festlegung "reine Testeingaben" entfaellt).  Die Auslieferungsdiskette samt CP/A mit `hdsk=1` kommt in K11.
+- **TPA:** `HDFORMAT.COM` verlangt `(0006H) >= CD42H`, sonst `Not enough memory`.  Die geprueften CP/A-Systeme liegen
+  darunter (BD06H..C406H), SCPX 1.7 darueber (D006H).  Der Test formatiert unter SCPX 1.7 (HDFORMAT spricht den
+  Controller selbst an) und nutzt H: danach unter `OSHDXT`.  Fuer die Auslieferungsdiskette in K11 beachten.
+- Waechter: `XtAdapter*`, `XtMaschine.*`, `XtCpa.*`, `py_xt_api`, `py_xt_gui`.
 
 ## 8. Risiken
 
@@ -580,5 +618,5 @@ die Netzkarte faellt dann mit Meldung weg.
 | F1 | OSS nur im CP/A-Umfang? | ja, voller Umfang erst mit SIOS 2.x |
 | F2 | K5126 mit dem BC25-CP/M als Prüfstein bauen? | ja, als letzte Karte, zuerst 5,25″ |
 | F3 | `BIOSHD*.MAC` in die WB übernehmen und die Sperre von `hdsk` aufheben? | ja, dort in eigenem Zweig |
-| F4 | `ZG6480.BIN`, BC25-Lade-ROM, `HDFORMAT.COM` ins Repository und ins Paket? | `ZG6480.BIN`: **ja** (2026-12-31); die beiden anderen offen |
+| F4 | `ZG6480.BIN`, BC25-Lade-ROM, `HDFORMAT.COM` ins Repository und ins Paket? | **ja** (Anwender, 2026-12-31): alle drei; BC25-Disketten werden nachgebaut (keine Archivabbilder, wegen Anwenderdaten) |
 | F5 | Schaltpläne, Fotos oder Karten zu MKD256, DSY5, NANOS, XT-Adapter vorhanden? | würden die Schlüsse in §3 ersetzen |

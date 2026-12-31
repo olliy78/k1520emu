@@ -16,6 +16,7 @@
 #pragma once
 #include "core/bus/k1520_bus.h"
 #include "core/cards/gide/gide.h"
+#include "core/cards/xt_adapter/xt_adapter.h"
 #include "core/cards/gun_usb/gun_usb.h"
 #include "core/cards/gun_net/gun_net.h"
 #include "core/cards/k5020/k5020.h"
@@ -391,6 +392,38 @@ public:
         return &k5020_->laufwerk(drive);
     }
 
+    // ─── XT-Festplattenadapter WD1002/OMTI auf 40H-43H (Entwurf 55 K9) ─────────────
+    // Wie die GIDE: nach dem Anlegen, VOR dem ersten run()/reset().  Nur A5120/A5130/K8924
+    // (@ref unterstuetztXtAdapter; CP/A `hdsk=1`, Laufwerk H:).  Kein Interrupt, kein Save-State.
+    virtual bool unterstuetztXtAdapter() const { return false; }
+    /**
+     * @brief Steckt den Adapter.
+     * @param abbild Plattenabbild ("" = ohne Platte); @param g Geometrie (Zylinder 0 = aus der Groesse)
+     * @return false (Grund in @ref xtFehler), nichts veraendert.
+     */
+    bool installXtAdapter(const std::string& abbild = "",
+                          k1520::XtAdapter::Geometrie g = k1520::XtAdapter::Geometrie()) {
+        xt_fehler_.clear();
+        if (!unterstuetztXtAdapter()) {
+            xt_fehler_ = "Diese Maschine nimmt keinen XT-Festplattenadapter auf (nur A5120/A5130/K8924)";
+            return false;
+        }
+        if (!bestueckbar_) { xt_fehler_ = "XT-Festplattenadapter nur vor dem ersten Lauf/Reset steckbar"; return false; }
+        if (xt_)           { xt_fehler_ = "Es steckt bereits ein XT-Festplattenadapter"; return false; }
+        auto karte = std::make_unique<k1520::XtAdapter>();
+        const std::string grund = karte->belegtGrund(systemBus());   // erst pruefen, dann anmelden
+        if (!grund.empty()) { xt_fehler_ = grund; return false; }
+        if (!abbild.empty() && !karte->abbildOeffnen(abbild, g, &xt_fehler_)) return false;
+        karte->attachToBus(systemBus());
+        xt_ = std::move(karte);
+        return true;
+    }
+    /** @brief Der gesteckte Adapter (nullptr = keiner). */
+    k1520::XtAdapter*       xtAdapter()       { return xt_.get(); }
+    const k1520::XtAdapter* xtAdapter() const { return xt_.get(); }
+    /** @brief Grund des letzten gescheiterten @ref installXtAdapter ("" = keiner). */
+    const std::string& xtFehler() const { return xt_fehler_; }
+
     // ─── GIDE: IDE-Karte mit ATA-Platte und RTC 72421 (doc/design/50_gun_gide.md, AP G4) ──────
     // Wie K5020/K6022: nach dem Anlegen, VOR dem ersten run()/reset() gesteckt.  Die Basis (Jumper
     // ja4..ja7) und das Vorhandensein der RTC stellt der Aufrufer ein (@p cfg); die Karte belegt
@@ -739,6 +772,13 @@ protected:
     /** @brief Ende jeder run()-Scheibe: gebundene Baender nach der Schreibpause zurueckschreiben. */
     void k5020AutoFlush() { if (k5020_) k5020_->autoFlush(); }
 
+    /** @brief Laufweg, je Befehl: absolute Maschinentakte an die XT-Platte (verzoegertes Zurueckschreiben). */
+    void xtTakt(uint64_t takte) { if (xt_) xt_->takt(takte); }
+    /** @brief Systemweiter /RESET: Controller in den Leerlauf; die Platte bleibt. */
+    void xtReset() { if (xt_) xt_->reset(); }
+    /** @brief Netz-Ein. */
+    void xtPowerOn() { if (xt_) xt_->powerOn(); }
+
     /** @brief Laufweg, je Befehl: absolute Maschinentakte an die GIDE (Platte, RTC). */
     void gideTakt(uint64_t takte) { if (gide_) gide_->takt(takte); }
     /** @brief Systemweiter /RESET: LH und Platte zurueck; Medium und RTC bleiben. */
@@ -792,6 +832,8 @@ protected:
     std::unique_ptr<K5020> k5020_;
     /// Wie k5020_ (die GIDE fasst den Bus im Destruktor nicht an; der Destruktor der Platte schreibt zurueck).
     std::unique_ptr<k1520::Gide> gide_;
+    /// Wie gide_ (der XT-Adapter fasst den Bus im Destruktor nicht an; die Platte schreibt dort zurueck).
+    std::unique_ptr<k1520::XtAdapter> xt_;
     /// Wie gide_ (die GUN-USB fasst den Bus im Destruktor nicht an).
     std::unique_ptr<k1520::GunUsb> gun_usb_;
     /// Wie gun_usb_ (zuletzt zerstoert: der Destruktor stoppt den Arbeitsfaden des W5100).
@@ -814,6 +856,7 @@ private:
     std::string ram_floppy_fehler_;
     std::string k6022_fehler_;
     std::string k5020_fehler_;
+    std::string xt_fehler_;
     std::string gide_fehler_;
     std::string gun_usb_fehler_;
     std::string gun_net_fehler_;

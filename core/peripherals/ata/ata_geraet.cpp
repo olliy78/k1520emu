@@ -193,6 +193,23 @@ bool AtaGeraet::abbildAnlegen(const std::string& pfad, uint64_t sektoren, std::s
     return true;
 }
 
+bool AtaGeraet::sektorLesen(uint64_t lba, uint8_t* daten) const {
+    if (!medium_ || lba >= gesamt_) return false;
+    std::copy_n(img_.begin() + static_cast<std::ptrdiff_t>(lba * SEKTORBYTES), SEKTORBYTES, daten);
+    return true;
+}
+
+bool AtaGeraet::sektorSchreiben(uint64_t lba, const uint8_t* daten) {
+    if (!medium_ || lba >= gesamt_) return false;
+    std::copy_n(daten, SEKTORBYTES, img_.begin() + static_cast<std::ptrdiff_t>(lba * SEKTORBYTES));
+    markiereSchmutzig(lba);
+    return true;
+}
+
+bool AtaGeraet::leer() const {
+    return std::all_of(img_.begin(), img_.end(), [](uint8_t b) { return b == 0; });
+}
+
 void AtaGeraet::warteFaden() {
     if (faden_.joinable()) faden_.join();
 }
