@@ -253,6 +253,7 @@ int main(int argc, char** argv){
     SoundOpts sound_opt;   // --sound[=basis] / --sound-takt/-kanal/-chip / --wav
     bool usb_opt = false; int usb_basis = -1; std::string usb_dir;   // --usb[=basis] / --usb-dir
     bool net_opt = false; int net_basis = -1;   // --net[=basis]: KCNet-Netzkarte
+    const char* ramfloppy_opt = nullptr; // --ramfloppy nanos1..4[@basis]|oss|mkd256|mkd512 (Entwurf 55)
     const char* raf_opt = nullptr; // --raf none|raf128|raf512|raf2m: RAM-Floppy auf 88H/89H
     const char* mon8_opt = nullptr; const char* mon16_opt = nullptr; // --mon8/--mon16: ROM-Fassung der Monitore (P8000)
     const char* plattepar_opt = nullptr; // --plattepar aus|ergaenzen: Parametersatz einer Platte ohne PAR ergaenzen (Kern-Vorgabe) oder nicht (p8000emu-Vorgabe)
@@ -307,6 +308,7 @@ int main(int argc, char** argv){
         else if (!strcmp(argv[i],"--aup-sonder")) aup_opt=aup_sonder_opt=true;
         else if (!strcmp(argv[i],"--aup-alpha") && i+1<argc) { aup_opt=true; aup_alpha_opt=argv[++i]; }
         else if (!strcmp(argv[i],"--raf") && i+1<argc) raf_opt=argv[++i];
+        else if (!strcmp(argv[i],"--ramfloppy") && i+1<argc) ramfloppy_opt=argv[++i];
         else if (!strcmp(argv[i],"--wdc") && i+1<argc) wdc_opt=argv[++i];
         else if (!strcmp(argv[i],"--plattepar") && i+1<argc) plattepar_opt=argv[++i];
         else if (!strcmp(argv[i],"--mon8") && i+1<argc) mon8_opt=argv[++i];
@@ -466,6 +468,10 @@ int main(int argc, char** argv){
             fprintf(stderr,"--raf: unbekannte Karte '%s' (none|raf128|raf512|raf2m)\n",raf_opt); return 2; }
         if (!keine && !m.base().installRaf(rt)){
             fprintf(stderr,"--raf: %s\n",m.base().rafFehler().c_str()); return 2; }
+    }
+    if (ramfloppy_opt){
+        std::string err;
+        if (!dbgm::steckeRamFloppy(m.base(), ramfloppy_opt, err)){ fprintf(stderr,"--ramfloppy: %s\n",err.c_str()); return 2; }
     }
     if (bedien_opt){
         auto* a5 = dynamic_cast<A5120Machine*>(&m.base());
@@ -3559,6 +3565,7 @@ int main(int argc, char** argv){
               "  SOUND   ay        (mit --sound) AY-Register, Kanaele (Tonperiode/Hz, Pegel), Huellkurve, Ports, Karten-CTC (ohne Nebenwirkung)\n"
               "  GUN-USB usb       (mit --usb) Basis, Stick, Zaehler, Ausgabe-FIFO, PIO-Zustand (ohne Nebenwirkung)\n"
               "  KCNet   net       (mit --net) Basis, Version, Link, Zaehler, W5100-Sockets (SR, Ziel, Wirtsport), PIO (ohne Nebenwirkung)\n"
+              "  RAMFLOPPY ramfloppy (mit --ramfloppy) Typ, Groesse, Latches je Karte;  ramfloppy <adr> [len]  Hexdump\n"
               "  RAF     raf       (mit --raf) Typ, Kapazitaet, Latch, gesperrt, Sektor aus dem Latch\n"
               "          raf <S>   Hexdump des 128-B-Sektors S in TREIBER-Lesart: Byte 0 zuerst, also\n"
               "                    rueckwaerts aus der Karte gelesen (INIR/OTIR ohne Autoinkrement)\n"
@@ -4799,6 +4806,27 @@ int main(int argc, char** argv){
                         fprintf(stderr,"%02X ",v); asc[i]=(v>=0x20&&v<0x7F)?(char)v:'.'; }
                         else { fprintf(stderr,"   "); asc[i]=' '; } }
                     fprintf(stderr," |%s|\n",asc); } } }
+        else if (cmd=="ramfloppy"){   // RAM-Floppy mit Fenster: Latches bzw. Hexdump des Inhalts
+            const RamFloppyKarte* r = m.base().ramFloppy();
+            if (!r){ fprintf(stderr,"  keine RAM-Floppy gesteckt (--ramfloppy nanos1..nanos4|oss|mkd256|mkd512)\n"); }
+            else if (t.size()<2){
+                fprintf(stderr,"  %s  %u KByte  ab Port %02XH\n",r->typ().c_str(),(unsigned)(r->kapazitaet()/1024),r->basis());
+                std::istringstream z(r->latchText()); std::string l;
+                while (std::getline(z,l)) fprintf(stderr,"  %s\n",l.c_str()); }
+            else {
+                const long adr=parseNum(t[1]);
+                const long len=t.size()>2 ? parseNum(t[2]) : 128;
+                if (adr<0 || (uint32_t)adr>=r->kapazitaet() || len<=0)
+                    fprintf(stderr,"  ? Adresse 0..%X, Laenge > 0\n",(unsigned)(r->kapazitaet()-1));
+                else
+                    for (long o=0;o<len && (uint32_t)(adr+o)<r->kapazitaet();o+=16){
+                        char asc[17]; fprintf(stderr,"  %06lX: ",adr+o);
+                        for (int i=0;i<16;++i){
+                            const bool da = o+i<len && (uint32_t)(adr+o+i)<r->kapazitaet();
+                            const uint8_t v = da ? r->peek((uint32_t)(adr+o+i)) : 0;
+                            if (da) fprintf(stderr,"%02X ",v); else fprintf(stderr,"   ");
+                            asc[i]=(da&&v>=0x20&&v<0x7F)?(char)v:' '; }
+                        asc[16]=0; fprintf(stderr," |%s|\n",asc); } } }
         else if (cmd=="raf"){   // RAM-Floppy: Zustand bzw. ein 128-B-Sektor in Treiber-Lesart
             const RAF* r = m.base().raf();
             if (!r){ fprintf(stderr,"  keine RAF gesteckt (--raf raf128|raf512|raf2m)\n"); }

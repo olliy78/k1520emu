@@ -21,6 +21,7 @@
 #include "core/cards/k5020/k5020.h"
 #include "core/cards/k6022/k6022.h"
 #include "core/cards/raf/raf.h"
+#include "core/cards/ramfloppy/ramfloppy.h"
 #include "core/cards/sound_k1520/sound_k1520.h"
 #include "core/audio/ausgabe.h"
 #include "core/peripherals/floppy_drive/disk_image.h"
@@ -287,6 +288,40 @@ public:
     /** @brief Die gesteckte K6022 (nullptr = keine). */
     K6022*       k6022()       { return k6022_.get(); }
     const K6022* k6022() const { return k6022_.get(); }
+    // ─── RAM-Floppys mit Speicherfenster (Entwurf 55 §5.2: NANOS-RAF, OSS, MKD256) ──
+    // Wie die RAF: nach dem Anlegen, VOR dem ersten run()/reset().  Nur A5120/A5130/K8924
+    // (@ref unterstuetztRamFloppy).  Eine Maschine haelt EINE solche Bestueckung.
+    virtual bool unterstuetztRamFloppy() const { return false; }
+    /**
+     * @brief Steckt die Bestueckung @p typ (@ref ramFloppyTypen).
+     * @param basis erstes E/A-Tor, -1 = Vorgabe der Karte.
+     * @return false (Grund in @ref ramFloppyFehler), nichts veraendert.
+     */
+    bool installRamFloppy(const std::string& typ, int basis = -1) {
+        ram_floppy_fehler_.clear();
+        if (!unterstuetztRamFloppy()) {
+            ram_floppy_fehler_ = "Diese Maschine nimmt keine RAM-Floppy '" + typ + "' auf (nur A5120/A5130/K8924)";
+            return false;
+        }
+        if (!bestueckbar_) {
+            ram_floppy_fehler_ = "RAM-Floppy nur vor dem ersten Lauf/Reset steckbar";
+            return false;
+        }
+        if (ram_floppy_) {
+            ram_floppy_fehler_ = "Es steckt bereits eine RAM-Floppy (" + ram_floppy_->typ() + ")";
+            return false;
+        }
+        auto karte = ramFloppyErzeugen(typ, basis, ram_floppy_fehler_);
+        if (!karte || !karte->attachToBus(systemBus(), ram_floppy_fehler_)) return false;
+        ram_floppy_ = std::move(karte);
+        return true;
+    }
+    /** @brief Die gesteckte RAM-Floppy (nullptr = keine). */
+    RamFloppyKarte*       ramFloppy()       { return ram_floppy_.get(); }
+    const RamFloppyKarte* ramFloppy() const { return ram_floppy_.get(); }
+    /** @brief Grund des letzten gescheiterten @ref installRamFloppy ("" = keiner). */
+    const std::string& ramFloppyFehler() const { return ram_floppy_fehler_; }
+
     /** @brief Grund des letzten gescheiterten @ref installK6022 ("" = keiner). */
     const std::string& k6022Fehler() const { return k6022_fehler_; }
     /// Feste Basis der K6022 in allen Maschinen (Entwurf 23 §2).
@@ -660,6 +695,11 @@ protected:
     /** @brief Systemweiter /RESET: nur das Latch sperrt, der Inhalt bleibt (§3.4). */
     void rafReset() { if (raf_) raf_->reset(); }
 
+    /** @brief Netz-Ein der RAM-Floppy: Inhalt verworfen. */
+    void ramFloppyPowerOn() { if (ram_floppy_) ram_floppy_->powerOn(); }
+    /** @brief Systemweiter /RESET: Latches aus, der Inhalt bleibt. */
+    void ramFloppyReset() { if (ram_floppy_) ram_floppy_->reset(); }
+
     /** @brief CPU-Takt fuer die Zeichenzeiten der K6022 (alle drei Maschinen: 2,4576 MHz). */
     virtual uint32_t k6022TaktHz() const { return 2'457'600; }
     /**
@@ -740,6 +780,8 @@ protected:
     /// Erst NACH Bus und Karten der abgeleiteten Klasse zerstoert — unschaedlich, die
     /// RAF fasst den Bus in ihrem Destruktor nicht an.
     std::unique_ptr<RAF> raf_;
+    /// Wie raf_ (die Karte fasst den Bus im Destruktor nicht an).
+    std::unique_ptr<RamFloppyKarte> ram_floppy_;
     /// Wie raf_: nach Bus und Karten der abgeleiteten Klasse zerstoert; die K6022 fasst
     /// den Bus im Destruktor nicht an (Bus samt Kette sind dann schon fort).
     std::unique_ptr<K6022> k6022_;
@@ -766,6 +808,7 @@ protected:
 private:
     bool        bestueckbar_ = true;
     std::string raf_fehler_;
+    std::string ram_floppy_fehler_;
     std::string k6022_fehler_;
     std::string k5020_fehler_;
     std::string gide_fehler_;

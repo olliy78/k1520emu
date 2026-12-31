@@ -198,6 +198,18 @@ endif()
 # RAM-Floppy RAF 128/512/2M mit echtem Z80 (doc/design/22_raf512.md AP-R1)
 k1520_add_test(raf   SRC cards/test_raf.cpp        LIBS k1520_raf k1520_z80 LABELS "${_lbl}")
 
+# NANOS-RAF 256K, 1-4 Karten, mit K3526/K7024 und echtem Z80 (Entwurf 55 K2)
+k1520_add_test(nanos_raf SRC cards/test_nanos_raf.cpp
+                         LIBS k1520_ramfloppy k1520_k3526 k1520_k7024 k1520_z80 LABELS "${_lbl}")
+
+# OSS 062-8471 (CP/A-Umfang), mit K3526/K7024 und echtem Z80 (Entwurf 55 K3)
+k1520_add_test(oss   SRC cards/test_oss.cpp
+                     LIBS k1520_ramfloppy k1520_k3526 k1520_k7024 k1520_z80 LABELS "${_lbl}")
+
+# MKD256 256/512 KB, mit K3526/K7024 und echtem Z80 (Entwurf 55 K4)
+k1520_add_test(mkd256 SRC cards/test_mkd256.cpp
+                      LIBS k1520_ramfloppy k1520_k3526 k1520_k7024 k1520_z80 LABELS "${_lbl}")
+
 # GIDE-IDE-Karte mit echtem Z80 (Entwurf 50 AP G2)
 k1520_add_test(gide  SRC cards/test_gide.cpp       LIBS k1520_gide k1520_z80 LABELS "${_lbl}")
 k1520_add_test(gide_rtc SRC cards/test_gide_rtc.cpp LIBS k1520_gide k1520_z80 LABELS "${_lbl}")

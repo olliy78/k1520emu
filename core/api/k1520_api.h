@@ -868,6 +868,29 @@ K1520_API bool        k1520_raf_load(K1520Handle h, const char* pfad);
 /** @brief Inhalt als Rohdatei sichern; false ohne RAF. */
 K1520_API bool        k1520_raf_save(K1520Handle h, const char* pfad);
 
+/* ─── RAM-Floppy mit Speicherfenster (doc/design/55_k1520_karten.md) ────────
+ * NANOS-RAF 256K (1 bis 4 Karten), OSS 062-8471 (48 KB, ohne Stand-by-Ablage) oder
+ * MKD256 (256/512 KB, Tor 88H).  Bestueckung nach dem Anlegen, VOR dem ersten
+ * k1520_run/k1520_reset; nur A5120/A5130/K8924.  Ohne Karte: Variante "", Groesse 0,
+ * Basis -1, peek 0xFF, load/save false. */
+
+/** @brief Steckt @p typ ("nanos1".."nanos4", "oss", "mkd256", "mkd512"; NULL/""/"none" = keine, true ohne Karte).
+ *  @p basis erstes E/A-Tor, -1 = Vorgabe (NANOS C0H, weitere Karten +8).  Unbekannter Typ,
+ *  belegtes Tor, falsche Maschine oder zu spaet: false, Grund in k1520_last_init_error. */
+K1520_API bool        k1520_ramfloppy_install(K1520Handle h, const char* typ, int basis);
+/** @brief "" = keine, sonst der Typ. */
+K1520_API const char* k1520_ramfloppy_variant(K1520Handle h);
+/** @brief Kapazitaet in Byte (0 ohne Karte). */
+K1520_API uint32_t    k1520_ramfloppy_size(K1520Handle h);
+/** @brief Erstes E/A-Tor oder -1 ohne Karte. */
+K1520_API int         k1520_ramfloppy_basis(K1520Handle h);
+/** @brief Byte an linearer Adresse des Inhalts (Test/Debug). */
+K1520_API uint8_t     k1520_ramfloppy_peek(K1520Handle h, uint32_t adr);
+/** @brief Stand-by-Ablage laden; false ohne Karte oder bei Groesse != Kapazitaet. */
+K1520_API bool        k1520_ramfloppy_load(K1520Handle h, const char* pfad);
+/** @brief Inhalt als Rohdatei sichern; false ohne Karte. */
+K1520_API bool        k1520_ramfloppy_save(K1520Handle h, const char* pfad);
+
 /* ─── K3521.30, akkugepuffertes 4-KB-RAM (Entwurf 33 N10b) ───────────────────
  * Gesteckt ueber den Konfigurationstext von k1520_create_a5120_text (k3521=…).  Ohne Karte
  * (und an anderen Maschinen): basis -1, peek 0xFF, die Schreibaufrufe false. */

@@ -258,9 +258,9 @@ Regeln wie in Entwurf 50 §8 (Bau und Test nur über `tools/dev.sh`, Code ohne U
 |---|---|---|---|
 | **K0** ✔ | Bestandsaufnahme: Portkarte am Code, /MEMDI bei K7024/K7023, Tempo-Ausgangswert, Testsysteme mit der WB bauen | – | Tabelle hier in §7a, Testsysteme eingecheckt |
 | **K1** ✔ | Bus: Zyklusart (§5.1) | K0 | alle Bestandstests grün, EM bitgleich, Tempo gehalten |
-| **K2** | NANOS-RAF | K1 | §6 |
-| **K3** | OSS | K1 | §6 |
-| **K4** | MKD256 | K1 | §6, 256 und 512 KB, Bild bleibt heil |
+| **K2** ✔ | NANOS-RAF | K1 | §6 |
+| **K3** ✔ | OSS | K1 | §6 |
+| **K4** ✔ | MKD256 | K1 | §6, 256 und 512 KB, Bild bleibt heil |
 | **K5** ✔ | DSY5 | K0 | §6 |
 | **K6** ✔ | K5120 | K0 | §6 |
 | **K7** | Farb-BWS: Karte und Farbweg (§5.3) | K1 | §6; einfarbige Karten bitgleich |
@@ -475,6 +475,61 @@ Falle: ein nicht eingebettetes `fetchOpcode`, das `fetchByte` ruft, kostete rund
 **Waechter:** `Zyklus.*` (`tests/unit/bus/test_zyklus.cpp`): Zyklusfolge je Befehlsklasse (Praefixe, DD CB d op, LDIR, IM2,
 PUSH/POP), LDIR mit einem nur beim Lesen ziehenden Treiber, Vorrang bei zwei Treibern, /M1 von ZVE1 und ZVE2, K7024/K7023
 unter /MEMDI, EM-Fenster ueber dem Bild.
+
+### K2: NANOS-RAF, 1 bis 4 Karten (2026-12-30)
+
+**Umgesetzt:**
+
+- Unterbau `core/cards/ramfloppy/`: `RamFloppyKarte` (BusDevice + MemdiDriver + linearer Inhalt: Ablage, Save-State, Stecken mit
+  Torpruefung) und die Typtabelle (`ramFloppyTypen`, `ramFloppyErzeugen`).  Karte `core/cards/nanos_raf/`; alle 1-4 Karten sind
+  EIN Geraet (ein Flagvergleich im heissen Pfad, gleichzeitig eingeschaltete Karten werden alle beschrieben, gelesen wird die erste).
+- `K1520Machine::installRamFloppy(typ, basis)` (nur A5120Machine), C-ABI `k1520_ramfloppy_*`, Python `ramfloppy=`/`ramfloppy_basis=`,
+  `--ramfloppy typ[@basis]` (`k1520dbg`, `boot_trace`), Debuggerbefehl `ramfloppy`.
+- Oberflaeche: Eintraege im Feld *RAM-Disk* (`Programmprofil.ramfloppy_typen`), Konfiguration `machine.ramfloppy` nur mit Karte,
+  Ablage je Typ `nanos<n>_<programm>.bin`.
+- Zustandsdatei: Version 10 mit Kartenblock nur bei gesteckter Karte, sonst weiter 9.  Ein Stand ohne Block laedt in eine
+  Maschine mit Karte (Inhalt bleibt, Latches aus).
+- [?] Ohne READEN zieht die Karte beim Lesen nicht.  [?] /MEMDI gleichzeitig mit dem EM: das EM gewinnt (zuerst angemeldet).
+
+**Waechter:** `NanosRaf.*`, `NanosMaschine.*`, `NanosCpa.*` (OSNAN1/OSNAN4: Banner, PIP hin und zurueck bytegleich, RESET,
+ohne Karte `??`), `py_ramfloppy_api`, `py_ramfloppy_gui`.
+
+**Offen:** Merkposten, Handbuch-Gesamtbild und `CLAUDE.md`-Absatz in K11.  Die Netz-Vorauswahl C0H kollidiert mit der NANOS-Basis;
+die Netzkarte faellt dann mit Meldung weg.
+
+### K3: OSS 062-8471, CP/A-Umfang (2026-12-31)
+
+**Umgesetzt:** Typ `oss` im Unterbau aus K2 (`core/cards/oss/`), Auswahl/Konfiguration/C-ABI/Werkzeuge wie NANOS.
+
+- Tore EEH/EFH fest (belegt: Handbuch Abb. 5, AB0 nicht dekodiert); 3CH legt 4000H–FFFFH auf die Karte (auch Befehlsholen,
+  belegt Abschn. 15.5.1), 00H und /RESET schalten ab.  Jedes andere Steuerwort schaltet ab, eine Warnung je Wert.
+  [?] Am Geraet schriebe 3AH in den Seitensteuerspeicher.
+- Inhalt nach Netz-Ein und /RESET: A5H.  Neuer Schalter `RamFloppyKarte::standbyFaehig()` (Oberflaeche:
+  `app/raf.py::OHNE_STANDBY`, Kaestchen ausgegraut, keine Datei).  Ein Zwischenstand ohne Kartenblock setzt die OSS
+  wie ein RESET zurueck.
+- [?] Handbuch 15.3.1 Nr. 5: die damalige Bildspeicherkarte stoert den Parallelbetrieb ab F800H; im Emulator folgt sie
+  /MEMDI (K1).  Der CP/A-Treiber nutzt nur bis F7FFH.
+
+**Waechter:** `Oss.*`, `OssCpa.*` (`OSOSS.COM`), `OssMaschine.*`, `py_ramfloppy_api`, `py_ramfloppy_gui`.
+**Nicht gebaut (nur SIOS):** Seitensteuerung, Interruptzaehler, Speicher-/E/A-Schutz, NMI.
+
+### K4: MKD256, 256 und 512 KB (2026-12-31)
+
+**Umgesetzt:** Typen `mkd256`/`mkd512` (`core/cards/mkd256/`), Auswahl/Konfiguration/Stand-by/C-ABI/Werkzeuge wie NANOS.
+
+- Tor 88H nur schreiben; Lesen wirkt allein auf Datenlesezyklen (auch Operanden), Schreiben allein auf Schreibzyklen,
+  Befehlsholen nie.  `mkd256` antwortet bei Block 2 nicht: der Treiber liest den Hauptspeicher und meldet 256 KB.
+- [?] Nicht genau ein Seiten- und ein Blockbit: keine Antwort.  [?] Beide Richtungsbits: beides wirkt.
+  [?] /RESET: aus, Inhalt bleibt.
+- **Debugger-Sicht:** `A5120Machine::memReadDebug` (Disassembler, `where`, `mem`, C-ABI `k1520_mem_read`) liest wie ein
+  Befehlsholzyklus.  Sonst zeigte er bei eingeschaltetem Lesen die Karte statt des Programms.  Fuer NANOS, OSS und EM
+  aendert das nichts.  Die beiden RAM-Beobachter der Maschine (`[03F8H]`, SCPX-Vektor) lesen ebenso.  Schreiben aus
+  dem Debugger wirkt wie ein Schreibzyklus.  Karteninhalt: `ramfloppy_peek` / Befehl `ramfloppy`.
+- **ZRE-Ladephase:** nach /RESET sind alle drei Kartenarten aus.  [?] Waere bei eingeblendetem Boot-ROM eine Karte
+  an, gewoenne im Modell die Karte (/MEMDI); ob das ROM der ZRE /MEMDI beachtet, ist nicht belegt.
+- ZVE2/DMA: die Sperre gilt fuer jeden Buszugriff; der Treiber sperrt die Interrupts und schaltet nach jedem `LDIR` ab.
+
+**Waechter:** `Mkd256.*`, `MkdCpa.*` (`OSMKD.COM`), `MkdMaschine.*`, `py_ramfloppy_api`, `py_ramfloppy_gui`.
 
 ### K5: Bildschirm DSY5 (2026-12-30)
 

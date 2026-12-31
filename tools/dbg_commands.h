@@ -37,6 +37,8 @@ inline const std::vector<std::string>& names() {
         "map","bank",
         // RAM-Floppy (--raf)
         "raf",
+        // RAM-Floppy mit Speicherfenster (--ramfloppy)
+        "ramfloppy",
         // Kassette (--tape)
         "tape",
         // GIDE (--gide)

@@ -89,6 +89,23 @@ inline bool steckeRaf(K1520Machine& m, const std::string& name, std::string& err
     return true;
 }
 
+/** @brief Steckt die RAM-Floppy `--ramfloppy typ[@basis]` (leer/`none` = nichts; Basis hex). */
+inline bool steckeRamFloppy(K1520Machine& m, const std::string& opt, std::string& err) {
+    if (opt.empty() || opt == "none") return true;
+    std::string typ = opt;
+    int basis = -1;
+    if (const size_t at = opt.find('@'); at != std::string::npos) {
+        typ = opt.substr(0, at);
+        const std::string z = opt.substr(at + 1);
+        char* ende = nullptr;
+        const long v = std::strtol(z.c_str(), &ende, 16);
+        if (z.empty() || *ende != 0 || v < 0 || v > 0xFF) { err = "ungueltige Basis '" + z + "' (hex 00..FF)"; return false; }
+        basis = static_cast<int>(v);
+    }
+    if (!m.installRamFloppy(typ, basis)) { err = m.ramFloppyFehler(); return false; }
+    return true;
+}
+
 /**
  * @brief Steckt die GIDE (`--gide[=basis]`, `--gide-image`, Entwurf 50 AP G4) in @p m, wenn @p an.
  *        @p basis < 0 = Vorgabe 90H.  Die RTC ist bestueckt (Wirtszeit, nur im Speicher).

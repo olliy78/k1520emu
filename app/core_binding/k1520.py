@@ -871,6 +871,21 @@ _lib.k1520_raf_load.argtypes = [K1520Handle, ctypes.c_char_p]
 _lib.k1520_raf_load.restype = ctypes.c_bool
 _lib.k1520_raf_save.argtypes = [K1520Handle, ctypes.c_char_p]
 _lib.k1520_raf_save.restype = ctypes.c_bool
+# RAM-Floppy mit Speicherfenster (doc/design/55_k1520_karten.md)
+_lib.k1520_ramfloppy_install.argtypes = [K1520Handle, ctypes.c_char_p, ctypes.c_int]
+_lib.k1520_ramfloppy_install.restype = ctypes.c_bool
+_lib.k1520_ramfloppy_variant.argtypes = [K1520Handle]
+_lib.k1520_ramfloppy_variant.restype = ctypes.c_char_p
+_lib.k1520_ramfloppy_size.argtypes = [K1520Handle]
+_lib.k1520_ramfloppy_size.restype = ctypes.c_uint32
+_lib.k1520_ramfloppy_basis.argtypes = [K1520Handle]
+_lib.k1520_ramfloppy_basis.restype = ctypes.c_int
+_lib.k1520_ramfloppy_peek.argtypes = [K1520Handle, ctypes.c_uint32]
+_lib.k1520_ramfloppy_peek.restype = ctypes.c_uint8
+_lib.k1520_ramfloppy_load.argtypes = [K1520Handle, ctypes.c_char_p]
+_lib.k1520_ramfloppy_load.restype = ctypes.c_bool
+_lib.k1520_ramfloppy_save.argtypes = [K1520Handle, ctypes.c_char_p]
+_lib.k1520_ramfloppy_save.restype = ctypes.c_bool
 
 # k1520_em_variant(K1520Handle) -> const char*   ("" | "em064" | "em256" | "em1024")
 _lib.k1520_em_variant.argtypes = [K1520Handle]
@@ -1526,7 +1541,8 @@ class K1520Emulator:
                  konfig: Optional[dict] = None, aup: bool = False,
                  aup_sonder: bool = False, gide=None, usb=None, net=None, sound=None,
                  drucker: Optional[str] = None, geraet: Optional[str] = None,
-                 interface: Optional[str] = None):
+                 interface: Optional[str] = None,
+                 ramfloppy: Optional[str] = None, ramfloppy_basis: Optional[int] = None):
         """Initialize emulator instance.
 
         Args:
@@ -1566,6 +1582,8 @@ class K1520Emulator:
             em: Erweiterungsmodul des A5120.16 — ``None``/``"none"`` = ohne EM,
                 ``"em064"``, ``"em256"``, ``"em1024"`` (Neuentwicklung, 1 MB) ``"em1024+mapper"`` oder ``"em1024+mapper+4m"`` (4 MB Haupt-RAM)
                 (EM1024 mit Seitenabbildung und Schutz, Entwurf 52).  Nur am A5120 (sonst ValueError).
+            ramfloppy: RAM-Floppy mit Speicherfenster — ``"nanos1"`` … ``"nanos4"``
+                ``"oss"``, ``"mkd256"`` oder ``"mkd512"`` (nur A5120/A5130/K8924); ``ramfloppy_basis`` = erstes Tor (Vorgabe C0H).
             raf: RAM-Floppy — ``None``/``"none"`` = ohne, ``"raf128"``, ``"raf512"``
                 oder ``"raf2m"``; an jeder Maschine.  Wird direkt nach dem Anlegen
                 gesteckt (vor dem ersten Lauf); Fehler → ValueError.
@@ -1750,6 +1768,14 @@ class K1520Emulator:
                 _lib.k1520_destroy(handle)
                 self._handle = None
                 raise ValueError(reason or f"RAF {raf!r} nicht steckbar")
+        if ramfloppy and ramfloppy != "none":
+            if not _lib.k1520_ramfloppy_install(handle, ramfloppy.encode("ascii", "replace"),
+                                                -1 if ramfloppy_basis is None else int(ramfloppy_basis)):
+                reason = _lib.k1520_last_init_error()
+                reason = reason.decode("utf-8", "replace") if reason else ""
+                _lib.k1520_destroy(handle)
+                self._handle = None
+                raise ValueError(reason or f"RAM-Floppy {ramfloppy!r} nicht steckbar")
         if gide:
             g = {} if gide is True else dict(gide)
             if not _lib.k1520_gide_install_ex(handle, int(g.get("basis", 0x90)), bool(g.get("rtc", True)),
@@ -3017,6 +3043,35 @@ class K1520Emulator:
     def net_w5100_read(self, adr: int) -> int:
         """Register/Speicher des W5100 (15-Bit-Adresse); -1 ohne Karte."""
         return int(_lib.k1520_net_w5100_read(self._handle, int(adr)))
+
+    # ─── RAM-Floppy mit Speicherfenster (NANOS …) ──────────────────────────
+    @property
+    def ramfloppy_variant(self) -> str:
+        """Bestückung: "" (keine), "nanos1" … "nanos4"."""
+        v = _lib.k1520_ramfloppy_variant(self._handle)
+        return v.decode("ascii", "replace") if v else ""
+
+    @property
+    def ramfloppy_size(self) -> int:
+        """Kapazität in Byte (0 ohne Karte)."""
+        return int(_lib.k1520_ramfloppy_size(self._handle))
+
+    @property
+    def ramfloppy_basis(self) -> int:
+        """Erstes E/A-Tor oder -1 ohne Karte."""
+        return int(_lib.k1520_ramfloppy_basis(self._handle))
+
+    def ramfloppy_peek(self, adr: int) -> int:
+        """Byte des Inhalts an linearer Adresse (0xFF ohne Karte/außerhalb)."""
+        return int(_lib.k1520_ramfloppy_peek(self._handle, adr))
+
+    def ramfloppy_load(self, pfad) -> bool:
+        """Inhalt aus Rohdatei laden; False ohne Karte oder bei falscher Größe."""
+        return bool(_lib.k1520_ramfloppy_load(self._handle, os.fsencode(pfad)))
+
+    def ramfloppy_save(self, pfad) -> bool:
+        """Inhalt als Rohdatei sichern; False ohne Karte."""
+        return bool(_lib.k1520_ramfloppy_save(self._handle, os.fsencode(pfad)))
 
     # ─── RAM-Floppy RAF ────────────────────────────────────────────────────
     @property

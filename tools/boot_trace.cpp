@@ -26,6 +26,7 @@
  *                    Kommunikationstransaktion der Karte (PIO A32, A33–A36, A22,
  *                    Quittungen, Moduswechsel, TREN/BUSRQ/BUSAK, RESET16, NVI) wird
  *                    eine Zeile "EM …" (Vorgabe em256)
+ *     --ramfloppy <typ[@basis]> NANOS-RAF, OSS (oss) oder MKD256 (mkd256, mkd512) stecken, nur A5120
  *     --raf <typ>    RAM-Floppy stecken (raf128|raf512|raf2m|none), vor dem ersten Lauf;
  *                    gilt fuer alle Maschinen (A5120, --em, --machine k8915|prg710[-1])
  *     --ohne-atp-zusatz   PRG 710/710-1: ATP-Zusatz abschalten (Vorgabe seit AP-B2 AN; `--atp-zusatz` bleibt als Kurzform)
@@ -379,6 +380,7 @@ int main(int argc, char** argv) {
     bool gide_opt = false; int gide_basis = -1; std::string gide_image;   // --gide[=basis] / --gide-image: IDE-Karte GIDE
     bool net_opt = false; int net_basis = -1;   // --net[=basis]: KCNet
     bool usb_opt = false; int usb_basis = -1; std::string usb_dir;   // --usb[=basis] / --usb-dir: GUN-USB
+    std::string ramfloppy_opt;           // --ramfloppy nanos1..4[@basis]|oss|mkd256|mkd512 (Entwurf 55, nur A5120)
     std::string raf_opt;                 // --raf none|raf128|raf512|raf2m: RAM-Floppy vor dem ersten Lauf stecken
     bool        ptape_opt = false;       // --ptape: Lochstreifen-Karte K6022 vor dem ersten Lauf stecken
     bool        tape_opt = false;        // --tape/--tape2/--tape-card: Kassettenkarte K5020
@@ -421,6 +423,7 @@ int main(int argc, char** argv) {
                 fprintf(stderr, "unbekannte Maschine '%s' (a5120 | k8915 | k8915-g2 | prg710 | prg710-1 | pc1715 | pc1715w | mc80 | mc80-30 | mc80-21 | mc80-22 | sd1157 | k6316 | k6313 | k6314 | k6311 (Drucker, dazu --interface v24|ifss) | p8000 | p8000-16 | p8000-terminal)\n", mn.c_str()); return 2; }
         }
         else if (!strcmp(argv[i], "--raf") && i+1 < argc) { raf_opt = argv[++i]; k8o.raf = raf_opt; }
+        else if (!strcmp(argv[i], "--ramfloppy") && i+1 < argc) ramfloppy_opt = argv[++i];
         else if (!strcmp(argv[i], "--wdc") && i+1 < argc) p8000_wdc = argv[++i];
         else if ((!strcmp(argv[i], "--hd") || !strcmp(argv[i], "--hd0")) && i+1 < argc) p8000_hd = argv[++i];
         else if (!strcmp(argv[i], "--hd1") && i+1 < argc) p8000_hd1 = argv[++i];
@@ -607,6 +610,9 @@ int main(int argc, char** argv) {
         const std::string* s = prn.find(a); return s ? ("  ; " + *s) : std::string();
     };
 
+    if (machine_k8915 && !ramfloppy_opt.empty() && ramfloppy_opt != "none") {
+        fprintf(stderr, "--ramfloppy: RAM-Floppy nur am A5120/A5130/K8924\n"); return 2;
+    }
     if (machine_k8915) {
         for (auto& f : nur_a5120)
             fprintf(stderr, "WARN: %s gibt es am K8915 nicht (A5120: ZVE2/DMA/Savestates/Boot-ROM-Schritte) - ignoriert\n", f.c_str());
@@ -751,6 +757,7 @@ int main(int argc, char** argv) {
                 mcfg.drive_profiles[2].c_str(), mcfg.drive_profiles[3].c_str());
     { std::string err;
       if (!dbgm::steckeRaf(machine, raf_opt, err)) { fprintf(stderr, "--raf: %s\n", err.c_str()); return 2; }
+      if (!dbgm::steckeRamFloppy(machine, ramfloppy_opt, err)) { fprintf(stderr, "--ramfloppy: %s\n", err.c_str()); return 2; }
       if (!dbgm::steckeK6022(machine, ptape_opt, err)) { fprintf(stderr, "--ptape: %s\n", err.c_str()); return 2; }
       if (!dbgm::steckeK5020(machine, tape_opt, tape1_opt, tape2_opt, err)) { fprintf(stderr, "--tape: %s\n", err.c_str()); return 2; }
       if (!dbgm::steckeGide(machine, gide_opt, gide_basis, gide_image, err)) { fprintf(stderr, "--gide: %s\n", err.c_str()); return 2; }

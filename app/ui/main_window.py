@@ -1442,7 +1442,7 @@ class MainWindow(QMainWindow):
             self.screen_widget.params, general, self.drives_widget.get_mounts(),
             self._gather_window_state(), drive_types=self._drive_types,
             schnittstellen=self.pcmc_widget.fuer_konfig(self._schnittstellen_fuer_konfig()),
-            machine=({"raf": self._raf, "raf_standby": bool(self._raf_standby)}
+            machine=(raf.fuer_konfig(self._raf, self._raf_standby)
                      if self.profil.raf_wahl else None))
         if self.eprom_widget is not None:
             data["eprom"] = self._eprom_zustand()
@@ -1709,7 +1709,7 @@ class MainWindow(QMainWindow):
             if not isinstance(machine, dict):
                 machine = {}
             if self.profil.raf_wahl:
-                self._raf = raf.normalize(machine.get("raf"))
+                self._raf = raf.aus_konfig(machine, self.profil.ramfloppy_typen)
                 self._raf_standby = raf.standby_normalize(machine.get("raf_standby"))
             else:
                 self._raf, self._raf_standby = raf.KEINE, False
@@ -2558,6 +2558,7 @@ class MainWindow(QMainWindow):
         def bauen(gide_param, usb_param, net_param):
             return K1520Emulator(types, machine=self.profil.modell_maschine(self._model),
                                  raf=raf.core_param(self._raf) if self.profil.raf_wahl else None,
+                                 ramfloppy=raf.ramfloppy_param(self._raf) if self.profil.raf_wahl else None,
                                  ptape=bool(self._ptape), gide=gide_param, usb=usb_param, net=net_param,
                                  sound=snd[0], **einzel, **kern)
 
@@ -3225,16 +3226,21 @@ class MainWindow(QMainWindow):
 
     # ── RAM-Disk RAF: Auswahl und Stand-by (doc/design/22_raf512.md §7) ──────
 
-    def _raf_ablage(self) -> str:
+    def _raf_variante(self, emu) -> str:
+        """Gesteckte RAM-Disk von *emu*: RAF- oder RAM-Floppy-Schlüssel, ``""`` = keine."""
+        return (emu.ramfloppy_variant or emu.raf_variant) if emu is not None else ""
+
+    def _raf_ablage(self, emu=None) -> str:
         """Stand-by-Ablage dieses Programms (`app/raf.py::ablage_pfad`)."""
-        return raf.ablage_pfad(self.profil.programm)
+        emu = emu if emu is not None else getattr(self, "emulator", None)
+        return raf.ablage_pfad(self.profil.programm, self._raf_variante(emu))
 
     def _raf_standby_wirkt(self, emu=None) -> bool:
         emu = emu if emu is not None else getattr(self, "emulator", None)
-        return bool(self._raf_standby and emu is not None and emu.raf_variant)
+        return bool(self._raf_standby and raf.standby_moeglich(self._raf_variante(emu)))
 
     def _raf_laden(self, emu=None) -> bool:
-        """Stand-by: die Ablage in die RAF von *emu* laden.
+        """Stand-by: die Ablage in die RAM-Disk von *emu* laden.
 
         Keine Datei ist kein Fehler (erster Start).  Passt ihre Größe nicht zum
         gewählten Typ, wird sie NICHT geladen — Hinweis in der Statuszeile, kein
@@ -3243,35 +3249,36 @@ class MainWindow(QMainWindow):
         emu = emu if emu is not None else self.emulator
         if not self._raf_standby_wirkt(emu):
             return False
-        pfad = self._raf_ablage()
+        pfad = self._raf_ablage(emu)
         if not os.path.isfile(pfad):
             return False
-        if emu.raf_load(pfad):
+        if (emu.ramfloppy_load if emu.ramfloppy_variant else emu.raf_load)(pfad):
             return True
         groesse = os.path.getsize(pfad)
         self._raf_hinweis = (f"RAM-Disk: die gesicherte Ablage ({groesse} Byte) passt "
-                             f"nicht zu {emu.raf_variant.upper()} — nicht geladen, "
+                             f"nicht zu {self._raf_variante(emu).upper()} — nicht geladen, "
                              f"sie wird beim nächsten Sichern ersetzt.")
         self.statusBar().showMessage(self._raf_hinweis, 10000)
         return False
 
     def _raf_sichern(self) -> bool:
-        """Stand-by: den Inhalt der laufenden RAF in die Ablage schreiben.
+        """Stand-by: den Inhalt der laufenden RAM-Disk in die Ablage schreiben.
 
-        Ohne Stand-by (oder ohne RAF) wird nichts geschrieben — eine vorhandene
+        Ohne Stand-by (oder ohne Karte) wird nichts geschrieben — eine vorhandene
         Ablage bleibt unangetastet.  Ebenso bei einer FRISCHEN, nie eingeschalteten
-        Maschine: deren RAF hält die Ablage selbst oder nichts — eine eben wegen
+        Maschine: deren Karte hält die Ablage selbst oder nichts — eine eben wegen
         falscher Größe abgelehnte Ablage würde sonst schon beim ersten Einschalten
         durch Nullen ersetzt, nicht erst, wenn es etwas zu sichern gibt.
         """
         if getattr(self, "_raf_frisch", False) or not self._raf_standby_wirkt():
             return False
-        pfad = self._raf_ablage()
+        emu = self.emulator
+        pfad = self._raf_ablage(emu)
         try:
             os.makedirs(os.path.dirname(pfad), exist_ok=True)
         except OSError:
             pass
-        ok = self.emulator.raf_save(pfad)
+        ok = (emu.ramfloppy_save if emu.ramfloppy_variant else emu.raf_save)(pfad)
         if not ok:
             print(f"[raf] Ablage {pfad} nicht geschrieben")
         return ok
@@ -3295,7 +3302,7 @@ class MainWindow(QMainWindow):
         Konstruktorparameter.  Dieselbe Rückfrage wie beim Modellwechsel (ein
         ungespeichertes PROM im EPROMmer-Sockel).
         """
-        neu = raf.normalize(typ)
+        neu = raf.waehlbar(typ, self.profil.ramfloppy_typen)
         if neu == self._raf:
             return
         if not self._eprom_rueckfrage("Wechsel der RAM-Disk"):

@@ -2456,6 +2456,50 @@ bool k1520_raf_save(K1520Handle h, const char* pfad) {
     return r && r->speichereInhalt(pfad);
 }
 
+// ─── RAM-Floppy mit Speicherfenster (Entwurf 55) ────────────────────────────
+bool k1520_ramfloppy_install(K1520Handle h, const char* typ, int basis) {
+    if (!h) return false;
+    const std::string t = typ ? typ : "";
+    if (t.empty() || t == "none") return true;
+    g_init_error.clear();
+    K1520Machine* m = toMachine(h);
+    if (!m->installRamFloppy(t, basis)) {
+        g_init_error = m->ramFloppyFehler();
+        return false;
+    }
+    return true;
+}
+
+const char* k1520_ramfloppy_variant(K1520Handle h) {
+    const RamFloppyKarte* r = h ? toMachine(h)->ramFloppy() : nullptr;
+    return r ? r->typ().c_str() : "";
+}
+
+uint32_t k1520_ramfloppy_size(K1520Handle h) {
+    const RamFloppyKarte* r = h ? toMachine(h)->ramFloppy() : nullptr;
+    return r ? r->kapazitaet() : 0;
+}
+
+int k1520_ramfloppy_basis(K1520Handle h) {
+    const RamFloppyKarte* r = h ? toMachine(h)->ramFloppy() : nullptr;
+    return r ? r->basis() : -1;
+}
+
+uint8_t k1520_ramfloppy_peek(K1520Handle h, uint32_t adr) {
+    const RamFloppyKarte* r = h ? toMachine(h)->ramFloppy() : nullptr;
+    return r ? r->peek(adr) : 0xFF;
+}
+
+bool k1520_ramfloppy_load(K1520Handle h, const char* pfad) {
+    RamFloppyKarte* r = (h && pfad) ? toMachine(h)->ramFloppy() : nullptr;
+    return r && r->ladeInhalt(pfad);
+}
+
+bool k1520_ramfloppy_save(K1520Handle h, const char* pfad) {
+    const RamFloppyKarte* r = (h && pfad) ? toMachine(h)->ramFloppy() : nullptr;
+    return r && r->speichereInhalt(pfad);
+}
+
 // ─── K3521.30 (Entwurf 33 N10b) ──────────────────────────────────────────────
 namespace {
 K3521* k3521Karte(K1520Handle h, int n = 0) {

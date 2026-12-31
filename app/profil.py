@@ -141,6 +141,9 @@ class Programmprofil:
     #: unter *Einstellungen ▸ Allgemein* (doc/design/22_raf512.md §7).  Alle drei
     #: Programme bieten sie an; ohne sie laeuft die Maschine stets ohne RAF.
     raf_wahl: bool = True
+    #: RAM-Floppys mit Speicherfenster (`app/raf.py::RAMFLOPPY_TYPEN`, Entwurf 55), die das
+    #: Auswahlfeld „RAM-Disk“ zusaetzlich anbietet: nur das A5120-Programm (A5120/A5130/K8924).
+    ramfloppy_typen: Tuple[str, ...] = ()
     #: Gruppe „Erweiterungskarten" unter *Einstellungen ▸ Allgemein* mit der IDE-Karte GIDE samt
     #: Uhr (`app/gide.py`, doc/design/50_gun_gide.md G6).  Spaeter haengen sich USB (U3) und
     #: Netzwerk (N3) in dieselbe Gruppe.  Nicht am P8000 (kein K1520-Bus) und nicht am MC80.
@@ -578,6 +581,7 @@ BS600_HINWEIS = ("BS600: Die Fassung BS620 läuft nur am PRG 710-1 (Tastatur K76
                  "BS610 gehört zum PRG 710.")
 
 A5120 = Programmprofil(
+    ramfloppy_typen=("nanos1", "nanos2", "nanos3", "nanos4", "oss", "mkd256", "mkd512"),
     maschine="a5120",
     programm="a5120emu",
     titel="A5120 Emulator",

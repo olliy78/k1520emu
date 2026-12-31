@@ -509,8 +509,11 @@ public:
     void printerSend(uint8_t byte) override;
 
     // Debug bus passthrough helpers.
-    /** @brief Read memory through the machine bus for diagnostics. */
-    uint8_t memReadDebug(uint16_t addr) override { return bus_.memRead(addr); }
+    /** @brief Read memory through the machine bus for diagnostics.
+     *  Sicht wie beim Befehlsholen: eine MKD256 mit eingeschaltetem Lesen verdeckt den
+     *  Hauptspeicher nur fuer Datenzyklen, der Disassembler zeigte sonst die Karte
+     *  (Karteninhalt: `ramfloppy_peek`).  Fuer alle anderen Vorrangspeicher gleich. */
+    uint8_t memReadDebug(uint16_t addr) override { return bus_.memRead(addr, true); }
     /** @brief Write memory through the machine bus for diagnostics. */
     void memWriteDebug(uint16_t addr, uint8_t data) override { bus_.memWrite(addr, data); }
     /** @brief Read I/O port through the machine bus for diagnostics. */
@@ -646,6 +649,8 @@ public:
         // wenn ohne Inhalt erfasst).  Eigenes Feld statt Teil von device_state: es
         // wird VOR allem anderen geprueft, ein unpassender Stand aendert nichts.
         std::vector<uint8_t> raf_state;
+        /// RAM-Floppy mit Fenster (Entwurf 55): leer = keine gesteckt / Stand ohne Angabe.
+        std::vector<uint8_t> ramfloppy_state;
     };
     /**
      * @brief Capture the current machine state into @p s.
@@ -691,11 +696,14 @@ public:
 
 protected:
     K1520Bus& systemBus() override { return bus_; }
+    bool unterstuetztRamFloppy() const override { return true; }   // Entwurf 55
 
 private:
     void wireBackplane();
     /// RAF-Teil eines Stands pruefen und uebernehmen (false + state_error_ bei Unpassendem).
     bool rafZustandLaden(const std::vector<uint8_t>& raf_state);
+    /// RAM-Floppy-Teil eines Stands pruefen, ohne etwas zu aendern.
+    bool ramFloppyZustandPruefen(const std::vector<uint8_t>& block);
 
     /** @brief Systemweiter /RESET (ZVE1 + alle peripheren Bausteine); s. .cpp. */
     void resetHardware();

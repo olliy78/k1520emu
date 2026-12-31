@@ -420,6 +420,13 @@ if(BUILD_K1520)
     target_link_libraries(k1520_raf PUBLIC k1520_bus k1520_logger)
     target_include_directories(k1520_raf PUBLIC ${CMAKE_SOURCE_DIR})
 
+    # RAM-Floppys mit Speicherfenster (Entwurf 55): gemeinsamer Unterbau + NANOS-RAF
+    add_library(k1520_ramfloppy STATIC core/cards/ramfloppy/ramfloppy.cpp core/cards/nanos_raf/nanos_raf.cpp
+                                  core/cards/oss/oss.cpp
+                                  core/cards/mkd256/mkd256.cpp)
+    target_link_libraries(k1520_ramfloppy PUBLIC k1520_bus k1520_logger)
+    target_include_directories(k1520_ramfloppy PUBLIC ${CMAKE_SOURCE_DIR})
+
     # GIDE: IDE-Karte mit ATA-Platte (Entwurf 50)
     add_library(k1520_gide STATIC core/cards/gide/gide.cpp)
     target_link_libraries(k1520_gide PUBLIC k1520_bus k1520_logger k1520_ata k1520_p8000_rtc)
@@ -456,7 +463,7 @@ if(BUILD_K1520)
     )
     target_link_libraries(k1520_a5120 PUBLIC
         k1520_z80
-        k1520_k2526 k1520_k3526 k1520_k7024 k1520_k8025 k1520_k5122 k1520_laufwerke k1520_em k1520_raf k1520_gide k1520_gun_usb k1520_gun_net k1520_sound_k1520 k1520_k6022 k1520_k5020
+        k1520_k2526 k1520_k3526 k1520_k7024 k1520_k8025 k1520_k5122 k1520_laufwerke k1520_em k1520_raf k1520_ramfloppy k1520_gide k1520_gun_usb k1520_gun_net k1520_sound_k1520 k1520_k6022 k1520_k5020
         k1520_k3525 k1520_k3521 k1520_aup k1520_k7023 k1520_k7636
         k1520_k7637 k1520_floppy k1520_floppy2 k1520_geometry k1520_bus k1520_logger k1520_serial
     )
@@ -611,7 +618,7 @@ if(BUILD_K1520)
     # AP-V6a): K2521 + K3528 statt der ZRE 045-8762, Config::generation.
     add_library(k1520_k8915 STATIC core/machines/k8915/k8915.cpp)
     target_link_libraries(k1520_k8915 PUBLIC
-        k1520_zre8762 k1520_k2521 k1520_k3528 k1520_k7028 k1520_k7672 k1520_k7024 k1520_k5122 k1520_laufwerke k1520_raf k1520_gide k1520_gun_usb k1520_gun_net k1520_sound_k1520 k1520_k6022 k1520_k5020
+        k1520_zre8762 k1520_k2521 k1520_k3528 k1520_k7028 k1520_k7672 k1520_k7024 k1520_k5122 k1520_laufwerke k1520_raf k1520_ramfloppy k1520_gide k1520_gun_usb k1520_gun_net k1520_sound_k1520 k1520_k6022 k1520_k5020
         k1520_floppy2 k1520_bus k1520_logger k1520_serial)
     target_include_directories(k1520_k8915 PUBLIC ${CMAKE_SOURCE_DIR})
 
@@ -620,7 +627,7 @@ if(BUILD_K1520)
     add_library(k1520_prg710 STATIC core/machines/prg710/prg710.cpp)
     target_link_libraries(k1520_prg710 PUBLIC
         k1520_k2521 k1520_prg710_speicher k1520_k8025 k1520_k7024 k1520_k5122 k1520_laufwerke
-        k1520_atp590068 k1520_k7609 k1520_k7672 k1520_k6022 k1520_k5020 k1520_ass590069 k1520_raf k1520_gide k1520_gun_usb k1520_gun_net k1520_sound_k1520
+        k1520_atp590068 k1520_k7609 k1520_k7672 k1520_k6022 k1520_k5020 k1520_ass590069 k1520_raf k1520_ramfloppy k1520_gide k1520_gun_usb k1520_gun_net k1520_sound_k1520
         k1520_floppy2 k1520_bus k1520_logger k1520_serial)
     target_include_directories(k1520_prg710 PUBLIC ${CMAKE_SOURCE_DIR})
 
@@ -669,7 +676,7 @@ if(BUILD_K1520)
     target_link_libraries(k1520_mc80_2x_karten PUBLIC k1520_ctc k1520_pio k1520_bus k1520_logger k1520_kassette)
     target_include_directories(k1520_mc80_2x_karten PUBLIC ${CMAKE_SOURCE_DIR})
     add_library(k1520_mc80 STATIC core/machines/mc80/mc80.cpp core/machines/mc80/mc80_2x.cpp)
-    target_link_libraries(k1520_mc80 PUBLIC k1520_mc80_karten k1520_mc80_2x_karten k1520_k2521 k1520_k3820 k1520_k3525 k1520_raf k1520_gide k1520_gun_usb k1520_gun_net k1520_sound_k1520 k1520_k6022 k1520_k5020 k1520_floppy2 k1520_bus k1520_logger k1520_serial)
+    target_link_libraries(k1520_mc80 PUBLIC k1520_mc80_karten k1520_mc80_2x_karten k1520_k2521 k1520_k3820 k1520_k3525 k1520_raf k1520_ramfloppy k1520_gide k1520_gun_usb k1520_gun_net k1520_sound_k1520 k1520_k6022 k1520_k5020 k1520_floppy2 k1520_bus k1520_logger k1520_serial)
     target_include_directories(k1520_mc80 PUBLIC ${CMAKE_SOURCE_DIR})
 
     # Drucker (doc/design/49_k1520printer.md, WP1): SD 1157 (U880, Original-ROM, CTC/PIO/SIO) als
@@ -696,7 +703,7 @@ if(BUILD_K1520)
     target_include_directories(k1520_printer_roms PUBLIC ${CMAKE_SOURCE_DIR})
     target_compile_definitions(k1520_printer_roms PRIVATE K1520_PRINTER_ROMS_DEFAULT="${K1520_PRINTER_ROMS_DEFAULT}")
     add_library(k1520_printer STATIC core/machines/printer/printer_machine.cpp core/machines/printer/drucker_zeichen.cpp)
-    target_link_libraries(k1520_printer PUBLIC k1520_printer_roms k1520_printer_karten k1520_raf k1520_k6022 k1520_k5020 k1520_floppy2 k1520_bus k1520_logger k1520_serial
+    target_link_libraries(k1520_printer PUBLIC k1520_printer_roms k1520_printer_karten k1520_raf k1520_ramfloppy k1520_k6022 k1520_k5020 k1520_floppy2 k1520_bus k1520_logger k1520_serial
                           k1520_sound_k1520 k1520_audio)   # Summer: Tonstrecke der Maschine (Entwurf 49 §17)
     target_include_directories(k1520_printer PUBLIC ${CMAKE_SOURCE_DIR})
 

@@ -377,6 +377,7 @@ void A5120Machine::resetHardware() {
     for (auto& k : k3521_) k->reset();   // K3521: nur der /SUE-Merker faellt, der Inhalt bleibt
     if (aup_) aup_->reset();       // AUP: wie Kommando FFH (Annahme A6), gehaltene Tasten bleiben
     rafReset();             // RAF (gesteckt?): nur das Latch sperrt, der Inhalt bleibt
+    ramFloppyReset();       // RAM-Floppy (gesteckt?): Speicher aus, der Inhalt bleibt
     k6022Reset();           // K6022 (gesteckt?): PIOs zurueck, Band und Stanzband bleiben
     k5020Reset();             // K5020 (gesteckt?): PIOs zurueck, Baender bleiben liegen
     gideReset();             // GIDE (gesteckt?): LH, Platte; Medium bleibt
@@ -413,6 +414,7 @@ void A5120Machine::powerOn() {
     if (em_) em_->powerOn();
     // K3521 (Akkupufferung): Inhalt bleibt auch ueber Netz-Aus/Ein; /SUE faellt im resetHardware().
     rafPowerOn();       // RAF ohne Stand-by-Pufferung: Inhalt weg (Entwurf 22 §3.4)
+    ramFloppyPowerOn();
     gidePowerOn();
     gunUsbPowerOn();
     gunNetPowerOn();
@@ -571,6 +573,9 @@ void A5120Machine::captureState(MachineSnapshot& s, bool raf_inhalt) const {
     // v8: RAF — eigenes Feld, s. MachineSnapshot::raf_state.
     s.raf_state.assign(1, raf_ ? 1 : 0);
     if (raf_) raf_->saveState(s.raf_state, raf_inhalt);
+    // Entwurf 55: Block nur mit gesteckter Karte (ohne sie bleibt die Datei bitgleich).
+    s.ramfloppy_state.clear();
+    if (ram_floppy_) ram_floppy_->saveState(s.ramfloppy_state, raf_inhalt);
 }
 
 namespace {
@@ -608,13 +613,33 @@ bool A5120Machine::rafZustandLaden(const std::vector<uint8_t>& st) {
     return true;
 }
 
+bool A5120Machine::ramFloppyZustandPruefen(const std::vector<uint8_t>& block) {
+    // Leer: Stand ohne Angabe (ohne Karte oder aelter) -- die Karte behaelt ihren Inhalt.
+    if (block.empty()) return true;
+    if (!ram_floppy_) {
+        state_error_ = "Zustand enthaelt eine RAM-Floppy " + RamFloppyKarte::blockTyp(block) +
+                       ", die Maschine hat keine gesteckt";
+        return false;
+    }
+    return ram_floppy_->pruefeState(block, state_error_);
+}
+
 bool A5120Machine::restoreState(const MachineSnapshot& s) {
     state_error_.clear();
+    // Beide Karten-Bloecke pruefen, BEVOR irgendetwas uebernommen wird.
+    if (!ramFloppyZustandPruefen(s.ramfloppy_state)) {
+        LOG_WARN("A5120", "Zustand abgelehnt: %s", state_error_.c_str());
+        return false;
+    }
     // Zuerst die RAF: passt sie nicht zur Bestueckung, wird NICHTS uebernommen
     // (RAF::loadState aendert bei false auch an der Karte nichts).
     if (!rafZustandLaden(s.raf_state)) {
         LOG_WARN("A5120", "Zustand abgelehnt: %s", state_error_.c_str());
         return false;
+    }
+    if (ram_floppy_) {
+        if (s.ramfloppy_state.empty()) ram_floppy_->reset();   // Stand ohne Karte: Speicher aus
+        else ram_floppy_->loadState(s.ramfloppy_state, state_error_);   // oben geprueft
     }
     if (ram_ == Config::Ram::K3526) {
         ops_.restore(s.ram.data());
@@ -696,6 +721,9 @@ bool A5120Machine::restoreState(const MachineSnapshot& s) {
 namespace {
 const char    kStateMagicPrefix[7] = {'K','1','5','2','0','S','S'};
 constexpr uint8_t kStateVersion    = 9;
+//  10 = 9 + RAM-Floppy-Block (Entwurf 55) als letzter laengenpraefixierter Teil.  Wird NUR
+//       mit gesteckter Karte geschrieben; ohne sie bleibt es bei 9.
+constexpr uint8_t kStateVersionRamFloppy = 10;
 }
 
 uint8_t A5120Machine::keyboardLeds() const {
@@ -721,7 +749,8 @@ bool A5120Machine::saveState(const std::string& path) const {
     if (!f) return false;
     uint32_t regsize = (uint32_t)sizeof(MachineSnapshot::Z80Regs);
     f.write(kStateMagicPrefix, sizeof kStateMagicPrefix);
-    f.write(reinterpret_cast<const char*>(&kStateVersion), 1);
+    const uint8_t version = s.ramfloppy_state.empty() ? kStateVersion : kStateVersionRamFloppy;
+    f.write(reinterpret_cast<const char*>(&version), 1);
     f.write(reinterpret_cast<const char*>(&regsize), sizeof regsize);
     f.write(reinterpret_cast<const char*>(s.ram.data()), s.ram.size());
     f.write(reinterpret_cast<const char*>(&s.zve1), sizeof s.zve1);
@@ -738,6 +767,11 @@ bool A5120Machine::saveState(const std::string& path) const {
     uint32_t raf_len = (uint32_t)s.raf_state.size();
     f.write(reinterpret_cast<const char*>(&raf_len), sizeof raf_len);
     if (raf_len) f.write(reinterpret_cast<const char*>(s.raf_state.data()), raf_len);
+    if (!s.ramfloppy_state.empty()) {
+        const uint32_t n = (uint32_t)s.ramfloppy_state.size();
+        f.write(reinterpret_cast<const char*>(&n), sizeof n);
+        f.write(reinterpret_cast<const char*>(s.ramfloppy_state.data()), n);
+    }
     return (bool)f;
 }
 
@@ -748,7 +782,7 @@ bool A5120Machine::loadState(const std::string& path) {
     char magic[7]; f.read(magic, sizeof magic);
     if (!f || std::memcmp(magic, kStateMagicPrefix, sizeof magic) != 0) return false;
     uint8_t version = 0; f.read(reinterpret_cast<char*>(&version), 1);
-    if (!f || version < 1 || version > kStateVersion) return false;
+    if (!f || version < 1 || version > kStateVersionRamFloppy) return false;
     uint32_t regsize = 0; f.read(reinterpret_cast<char*>(&regsize), sizeof regsize);
     if (!f || regsize != (uint32_t)sizeof(MachineSnapshot::Z80Regs)) return false;
     MachineSnapshot s;
@@ -775,6 +809,13 @@ bool A5120Machine::loadState(const std::string& path) {
         s.raf_state.resize(raf_len);
         if (raf_len) f.read(reinterpret_cast<char*>(s.raf_state.data()), raf_len);
         if (!f) { state_error_ = "Zustandsdatei: RAF-Teil unvollstaendig"; return false; }
+    }
+    if (version >= kStateVersionRamFloppy) {
+        uint32_t n = 0; f.read(reinterpret_cast<char*>(&n), sizeof n);
+        if (!f || n > 8u * 1024 * 1024) { state_error_ = "Zustandsdatei: RAM-Floppy-Teil unvollstaendig"; return false; }
+        s.ramfloppy_state.resize(n);
+        if (n) f.read(reinterpret_cast<char*>(s.ramfloppy_state.data()), n);
+        if (!f) { state_error_ = "Zustandsdatei: RAM-Floppy-Teil unvollstaendig"; return false; }
     }
     s.rom_enabled=flags[0]; s.busrq_active=flags[1]; s.dma_progress=flags[2]; s.bus_master_zve2=flags[3];
     return restoreState(s);
@@ -858,8 +899,8 @@ int A5120Machine::run(int max_cycles) {
             LOG_INFO("A5120", "SCPX: Prompt E079 erreicht -> gehaltener Bus fuer Laufzeit-Reads aktiv");
         }
         if (os_running_) {
-            const uint16_t contVec = (uint16_t)(bus_.memRead(kScpxContVecAddr) |
-                                     (bus_.memRead((uint16_t)(kScpxContVecAddr + 1)) << 8));
+            const uint16_t contVec = (uint16_t)(memReadDebug(kScpxContVecAddr) |
+                                     (memReadDebug((uint16_t)(kScpxContVecAddr + 1)) << 8));
             // Fortschritt ([EC0B]≠E8B5) hebt eine etwaige Watchdog-Sperre wieder auf.
             if (contVec != kScpxPollWaitArm) held_read_watchdog_ = false;
             if (held_read_active_) {
@@ -955,7 +996,7 @@ int A5120Machine::run(int max_cycles) {
                 // Der SCPX-Laufzeit-Read („gehaltener Bus") signalisiert sein Ende ueber [EC0B],
                 // nicht ueber [0x03F8]; der Boot-ROM/CP-A-Watcher darf ihm nicht dazwischenfunken.
                 uint8_t df = held_read_active_ ? kZve2DoneValue
-                                               : bus_.memRead(kZve2DoneFlagAddr);
+                                               : memReadDebug(kZve2DoneFlagAddr);
                 if (held_read_active_) {
                     // Watcher inaktiv waehrend des gehaltenen Reads (Completion via [EC0B] oben).
                 } else if (df != kZve2DoneValue) {

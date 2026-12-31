@@ -417,6 +417,29 @@ k1520_add_test(k6022_maschinen SRC test_k6022_maschinen.cpp
                                LIBS k1520_a5120 k1520_k8915 k1520_prg710 k1520_logger k1520_testsupport
                                LABELS "${_lbl}" DEFS LOG_LEVEL=2)
 
+# NANOS-RAF (Entwurf 55 K2): Stecken, Portkonflikte in beiden Reihenfolgen, Reset, Save-State, EM daneben.
+k1520_add_test(nanos_maschinen SRC test_nanos_maschinen.cpp
+                               LIBS k1520_a5120 k1520_k8915 k1520_prg710 k1520_logger k1520_testsupport
+                               LABELS "${_lbl};fach_a5120" DEFS LOG_LEVEL=2)
+
+# NANOS-RAF mit den CP/A-Treibern aus tests/fixtures/karten (OSNAN1/OSNAN4).
+k1520_add_test(nanos_cpa SRC test_nanos_cpa.cpp LIBS ${_libs} k1520_fs
+                         LABELS "${_lbl};fach_a5120"
+                         DEFS LOG_LEVEL=2 "KARTEN_FIXTURE_DIR=\"${CMAKE_SOURCE_DIR}/tests/fixtures/karten\""
+                         TIMEOUT 180)
+
+# OSS 062-8471 mit dem CP/A-Treiber OSOSS.COM und Save-State (Entwurf 55 K3).
+k1520_add_test(oss_cpa SRC test_oss_cpa.cpp LIBS ${_libs} k1520_fs
+                       LABELS "${_lbl};fach_a5120"
+                       DEFS LOG_LEVEL=2 "KARTEN_FIXTURE_DIR=\"${CMAKE_SOURCE_DIR}/tests/fixtures/karten\""
+                       TIMEOUT 180)
+
+# MKD256 mit dem CP/A-Treiber OSMKD.COM, Konflikte, Save-State, Debugger-Sicht (Entwurf 55 K4).
+k1520_add_test(mkd_cpa SRC test_mkd_cpa.cpp LIBS ${_libs} k1520_fs
+                       LABELS "${_lbl};fach_a5120"
+                       DEFS LOG_LEVEL=2 "KARTEN_FIXTURE_DIR=\"${CMAKE_SOURCE_DIR}/tests/fixtures/karten\""
+                       TIMEOUT 300)
+
 # RAM-Floppy RAF, Gastnachweis mit den Original-Treibern (doc/design/22_raf512.md §8 AP-R5):
 # RAFCPM.COM (M:) / RAF512.COM (P:) unter CP/A, SCPX 8915 und SCPX 1526 am PRG 710-1 —
 # Kapazitaetstest, Kennung RAFvalid.SYS, PIP/DIR, RESET erhaelt, Netz-Ein verwirft.
