@@ -44,5 +44,19 @@ Fundstellen = Versatz im Bootabbild (`k1520disktool boot-get`, 20 480 Byte); Lau
 
 - **Formatieren:** Auf der Diskette spricht kein `.COM` die Tore 70H–7FH mit festen Adressen an (geprüft: BU17, CASCO, DISGEN, EINIT1,
   FORMAT, MODF; INTE12, POWER, PRINST, RADE stehen aus).  Ohne Gastprogramm legt der Emulator die Platte formatiert an.
-- Weitergabe: `K8915HD.TD0` darf mit ins Paket (Anwender, 2026-12-31); Aufnahme in K11.
 - `M:` ist an dieser Maschine Festplattenlaufwerk (Entwurf 22), Konflikt mit der RAF im Gast.
+
+## 5. Auslieferungsdiskette (Entscheidung des Anwenders, 2026-12-31)
+
+`K8915HD.TD0` geht **nicht als Abbild** ins Paket und **nicht ins Repo**: darauf liegen private Adress- und Telefondaten des
+Vorbesitzers (`ADR*`, `AMT*`, `PRIVAT.PRG`, `TELEFON.DBD`, `TEST.DBD` und die dBase-Programme dazu).  Stattdessen wird wie bei den
+uebrigen Disketten nachgebaut, die Systemteile sind zur Weitergabe freigegeben.
+
+- **Eigene Diskette**, nicht Zugabe zu `k8915_scpx8915_v24_system.hfe`: dort SCPX 8915 V 5.3 (1988), hier BIOS 8.3 (1990).
+  Bootabbild (8141 von 20 480 Byte), `DISGEN` (3.0 statt 1.9), `RADE` (4.0 statt 1.5), `POWER` und `FORMAT` (1 Byte) weichen ab;
+  `DISGEN`, `RADE` und `FORMAT` pruefen die BIOS-Fassung.
+- Vom Archivabbild: Bootabbild, `DISGEN`, `FORMAT`, `POWER`, `RADE`; `EINIT1`, `MODF`, `BU17.*`, `CASCO`, `INTE12`, `PRINST.*` nach
+  Sichtung in K12.  Keine Datenbankdateien, keine `.PRG`.  Auch das Bootabbild vorher auf Restdaten pruefen.
+- Uebriges aus dem vorhandenen Bestand (`tools/scpx_k8915/inhalt/` PIP, STAT, SUBM, DUMP, `tools/scp_gemeinsam/`, Beigaben), soweit es
+  unter BIOS 8.3 laeuft.  Bau ueber `tools/scpx_k8915/` (zweite Diskette), Test wie `cli_scpx_k8915`.
+- Tests benutzen die nachgebaute Diskette, nicht das Archivabbild.
