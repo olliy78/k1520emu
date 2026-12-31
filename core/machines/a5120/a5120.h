@@ -697,6 +697,7 @@ public:
 protected:
     K1520Bus& systemBus() override { return bus_; }
     bool unterstuetztRamFloppy() const override { return true; }   // Entwurf 55
+    bool unterstuetztXtAdapter() const override { return true; }   // Entwurf 55 K9
 
 private:
     void wireBackplane();

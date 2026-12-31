@@ -265,7 +265,7 @@ Regeln wie in Entwurf 50 §8 (Bau und Test nur über `tools/dev.sh`, Code ohne U
 | **K6** ✔ | K5120 | K0 | §6 |
 | **K7** | Farb-BWS: Karte und Farbweg (§5.3) | K1 | §6; einfarbige Karten bitgleich |
 | **K8** | entfällt (PIO-Drucker, §3.6) | – | – |
-| **K9** | XT-Adapter | K0 | §6 |
+| **K9** ✔ | XT-Adapter | K0 | §6 |
 | **K10** | K5126: 8257, Karte, Lade-ROM, 5,25″-Weg; danach 8″-Profil doppelseitig | K0 | §6 |
 | **K11** | Abschluss: Merkposten `k1520_karten.md`, Handbuch, `CLAUDE.md`-Absatz, `tools/test_auswahl.py`, Paket | alle | `tools/dev.sh test-merge` |
 
@@ -561,6 +561,27 @@ die Netzkarte faellt dann mit Meldung weg.
   zurueck.  Befund am Rand (auch auf der K5122, also Gast): auf einer nur in Spur 0-2 bzw. 0-9 formatierten Diskette meldet
   CP/A `Bdos Err On B: Select`; der Test schreibt deshalb auf eine voll formatierte zweite Diskette.
 - Waechter: `K5122Test.K5120_*`, `K5122Test.FormatWrite_K5120*`, `K5120Cpa.*`, `py_a5120_konfig`, `py_a5120_modelle`.
+
+### K9: XT-Festplattenadapter (2026-12-31)
+
+- Karte `core/cards/xt_adapter/`, Steckweg `installXtAdapter` (nur A5120/A5130/K8924), C-ABI `k1520_xt_*`, Python `xt=`,
+  `--xt`/`--xt-image`, Debugger `xt`, Oberflaeche (`app/xt.py`, Zeile unter *Erweiterungskarten*, Kasten *XT-Festplatte*,
+  Leuchte **HD**, `general.xt`).  Nicht im Save-State (wie die GIDE).  Keine Interrupts, kein DMA; 43H ohne Wirkung.
+- Abbild ueber `AtaGeraet` (Sperrdatei, `.img.gz`, verzoegertes Zurueckschreiben); dafuer dort `sektorLesen`/
+  `sektorSchreiben`/`leer`.  Geometrie: 4 Koepfe, Zylinder aus der Dateigroesse.
+- **Zeit:** der Controller ist sofort bereit.  Eine Ausnahme: nach jedem geschriebenen Sektor steht er fuer genau eine
+  Statusabfrage nur auf BUSY, weil `bioshd` dort genau das erwartet (sonst Fehler `L`).
+- **Unformatiert** [?]: der Formatzustand je Spur liegt nur im Speicher (wie bei der P8000-Winchester).  Ein beim
+  Einlegen vollstaendig aus 00H bestehendes Abbild gilt als unformatiert, jedes andere als formatiert.
+- Sense (4 Byte) und Fehlercodes nach dem WD-Handbuch; Kommandos 00-08, 0A-0F; unbekannt = 20H.
+- **HDFORMAT:** mindestens 1 Zylinder MS/DOS angeben, sonst beginnt CP/M auf Zylinder 0/Kopf 0 und das Verzeichnis
+  ueberschreibt den MasterBootRecord.  Der Test nimmt 40 Zylinder (eigene `HDPARAM.DAT`).
+- `HDFORMAT.COM`/`HDPARAM.DAT` sind seit 2026-12-31 zur Weitergabe im Paket freigegeben (Anwender; die fruehere
+  Festlegung "reine Testeingaben" entfaellt).  Die Auslieferungsdiskette samt CP/A mit `hdsk=1` kommt in K11.
+- **TPA:** `HDFORMAT.COM` verlangt `(0006H) >= CD42H`, sonst `Not enough memory`.  Die geprueften CP/A-Systeme liegen
+  darunter (BD06H..C406H), SCPX 1.7 darueber (D006H).  Der Test formatiert unter SCPX 1.7 (HDFORMAT spricht den
+  Controller selbst an) und nutzt H: danach unter `OSHDXT`.  Fuer die Auslieferungsdiskette in K11 beachten.
+- Waechter: `XtAdapter*`, `XtMaschine.*`, `XtCpa.*`, `py_xt_api`, `py_xt_gui`.
 
 ## 8. Risiken
 

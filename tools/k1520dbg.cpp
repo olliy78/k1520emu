@@ -250,6 +250,7 @@ int main(int argc, char** argv){
     const char* aup_alpha_opt = nullptr;   // --aup-alpha led|ohne|mit
     bool aup_sonder_opt = false;           // --aup-sonder: Sonderschnittstelle (N10d)
     bool gide_opt = false; int gide_basis = -1; std::string gide_image;   // --gide[=basis] / --gide-image
+    bool xt_opt = false; std::string xt_image;                            // --xt / --xt-image
     SoundOpts sound_opt;   // --sound[=basis] / --sound-takt/-kanal/-chip / --wav
     bool usb_opt = false; int usb_basis = -1; std::string usb_dir;   // --usb[=basis] / --usb-dir
     bool net_opt = false; int net_basis = -1;   // --net[=basis]: KCNet-Netzkarte
@@ -321,6 +322,8 @@ int main(int argc, char** argv){
         else if (!strcmp(argv[i],"--atp-zusatz")) atp_opt=true;
         else if (!strcmp(argv[i],"--ptape")) ptape_opt=true;
         else if (dbgm::parseGideOpt(argv[i],gide_basis)) gide_opt=true;
+        else if (!strcmp(argv[i],"--xt")) xt_opt=true;
+        else if (!strcmp(argv[i],"--xt-image") && i+1<argc) { xt_opt=true; xt_image=argv[++i]; }
         else if (!strcmp(argv[i],"--gide-image") && i+1<argc) { gide_opt=true; gide_image=argv[++i]; }
         else if (sound_opt.parse(argv[i])) {}
         else if (dbgm::parseUsbOpt(argv[i],usb_basis)) usb_opt=true;
@@ -487,6 +490,7 @@ int main(int argc, char** argv){
     { std::string err;   // ebenfalls vor dem ersten Lauf
       if (!dbgm::steckeK6022(m.base(), ptape_opt, err)){ fprintf(stderr,"--ptape: %s\n",err.c_str()); return 2; }
       if (!dbgm::steckeK5020(m.base(), tape_opt, tape1_opt, tape2_opt, err)){ fprintf(stderr,"--tape: %s\n",err.c_str()); return 2; }
+      if (!dbgm::steckeXt(m.base(), xt_opt, xt_image, err)){ fprintf(stderr,"--xt: %s\n",err.c_str()); return 2; }
       if (!dbgm::steckeGide(m.base(), gide_opt, gide_basis, gide_image, err)){ fprintf(stderr,"--gide: %s\n",err.c_str()); return 2; }
       if (!dbgm::steckeUsb(m.base(), usb_opt, usb_basis, usb_dir, err)){ fprintf(stderr,"--usb: %s\n",err.c_str()); return 2; }
       if (!dbgm::steckeNet(m.base(), net_opt, net_basis, err)){ fprintf(stderr,"--net: %s\n",err.c_str()); return 2; }
@@ -3561,6 +3565,7 @@ int main(int argc, char** argv){
               "  AUP      aup      (mit --aup) Kommando, Lampen, Hupe, Schluessel;  aup taste <0|1> <pos>  aup schluessel <1|2> <an|aus>\n"
               "  KASSETTE tape     (mit --tape) K5020: Karte, je Geraet Kassette/Seite/Kopf/Bloecke/Bindung\n"
               "          tape <1|2> [A|B]       Blockliste einer Seite;  tape <1|2> <A|B> <i>  Rohbytes von Block i\n"
+              "  XT      xt        (mit --xt) Phase, Status, letztes Kommando, Sense, Zaehler, Platte (ohne Nebenwirkung)\n"
               "  GIDE    gide      (mit --gide) Basis, LH, letzter Befehl, Zaehler, Platte, Task-File (ohne Nebenwirkung), RTC\n"
               "  SOUND   ay        (mit --sound) AY-Register, Kanaele (Tonperiode/Hz, Pegel), Huellkurve, Ports, Karten-CTC (ohne Nebenwirkung)\n"
               "  GUN-USB usb       (mit --usb) Basis, Stick, Zaehler, Ausgabe-FIFO, PIO-Zustand (ohne Nebenwirkung)\n"
@@ -4940,6 +4945,11 @@ int main(int argc, char** argv){
                     fprintf(stderr,"    ch%d ctl=%02X TC=%02X cnt=%-3d run=%s  INT(en=%s pend=%s ius=%s iei=%s)\n",
                         i,ch.control,ch.timeConst,ch.counter,Y(ch.running),Y(ch.intEn),Y(ch.intPending),Y(ch.ius),Y(ch.iei)); }
             }
+        }
+        else if (cmd=="xt"){     // XT-Festplattenadapter (--xt): Phase, Kommando, Sense, Platte
+            const k1520::XtAdapter* x = m.base().xtAdapter();
+            if (!x) fprintf(stderr,"  kein XT-Festplattenadapter gesteckt (--xt [--xt-image <datei>])\n");
+            else fputs(dbgm::xtText(*x).c_str(), stderr);
         }
         else if (cmd=="gide"){   // GIDE (--gide): Basis, LH, letzter Befehl, Zaehler, Platte, Task-File, RTC (ohne Nebenwirkung)
             const k1520::Gide* g = m.base().gide();

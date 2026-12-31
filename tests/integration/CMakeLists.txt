@@ -434,6 +434,12 @@ k1520_add_test(oss_cpa SRC test_oss_cpa.cpp LIBS ${_libs} k1520_fs
                        DEFS LOG_LEVEL=2 "KARTEN_FIXTURE_DIR=\"${CMAKE_SOURCE_DIR}/tests/fixtures/karten\""
                        TIMEOUT 180)
 
+# XT-Festplattenadapter mit dem CP/A-Treiber OSHDXT.COM und HDFORMAT (Entwurf 55 K9).
+k1520_add_test(xt_cpa SRC test_xt_cpa.cpp LIBS ${_libs} k1520_fs
+                      LABELS "${_lbl};fach_a5120"
+                      DEFS LOG_LEVEL=2 "KARTEN_FIXTURE_DIR=\"${CMAKE_SOURCE_DIR}/tests/fixtures/karten\""
+                      TIMEOUT 180)
+
 # MKD256 mit dem CP/A-Treiber OSMKD.COM, Konflikte, Save-State, Debugger-Sicht (Entwurf 55 K4).
 k1520_add_test(mkd_cpa SRC test_mkd_cpa.cpp LIBS ${_libs} k1520_fs
                        LABELS "${_lbl};fach_a5120"

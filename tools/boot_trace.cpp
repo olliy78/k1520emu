@@ -39,6 +39,7 @@
  *     --usb[=basis]  GUN-USB (Z80-PIO + VDIP1, 4 Tore ab basis, Vorgabe 84H) stecken, alle K1520-Maschinen ausser P8000;
  *                    --usb-dir <ordner> legt das Wirtsverzeichnis des "Sticks" ein (impliziert --usb)
  *     --net[=basis]  KCNet-Netzkarte (Z80-PIO + ATmega-Modell + W5100, Netz des Wirts, 4 Tore ab basis, Vorgabe 88H) stecken
+ *     --xt           XT-Festplattenadapter (WD1002, 40H-43H; nur A5120); --xt-image <datei> legt eine Platte ein
  *     --gide[=basis] GIDE (IDE-Karte + RTC 72421, Tore basis+4..basis+F, Vorgabe 90H) stecken, alle K1520-Maschinen;
  *                    --gide-image <datei> legt ein ATA-Plattenabbild ein (impliziert --gide)
  *     --cpu u8000    jeden Befehl des U8001 als Zeile "U8 …" (Deckel -W); impliziert --em
@@ -378,6 +379,7 @@ int main(int argc, char** argv) {
     bool        limit_set     = false;   // -c angegeben? (Vorgabe je Maschine verschieden)
     K8915TraceOpts k8o;
     bool gide_opt = false; int gide_basis = -1; std::string gide_image;   // --gide[=basis] / --gide-image: IDE-Karte GIDE
+    bool xt_opt = false; std::string xt_image;                            // --xt / --xt-image: XT-Festplattenadapter
     bool net_opt = false; int net_basis = -1;   // --net[=basis]: KCNet
     bool usb_opt = false; int usb_basis = -1; std::string usb_dir;   // --usb[=basis] / --usb-dir: GUN-USB
     std::string ramfloppy_opt;           // --ramfloppy nanos1..4[@basis]|oss|mkd256|mkd512 (Entwurf 55, nur A5120)
@@ -437,6 +439,8 @@ int main(int argc, char** argv) {
         else if (!strcmp(argv[i], "--atp-zusatz")) { k8o.atp_zusatz = true; }          // Vorgabe seit AP-B2; bleibt als Kurzform
         else if (!strcmp(argv[i], "--ohne-atp-zusatz")) { k8o.atp_zusatz = false; }
         else if (!strcmp(argv[i], "--ptape")) { ptape_opt = true; k8o.ptape = true; }
+        else if (!strcmp(argv[i], "--xt")) xt_opt = true;
+        else if (!strcmp(argv[i], "--xt-image") && i+1 < argc) { xt_opt = true; xt_image = argv[++i]; }
         else if (dbgm::parseGideOpt(argv[i], gide_basis)) { gide_opt = true; k8o.gide = true; k8o.gide_basis = gide_basis; }
         else if (!strcmp(argv[i], "--gide-image") && i+1 < argc) { gide_opt = true; k8o.gide = true; gide_image = k8o.gide_image = argv[++i]; }
         else if (k8o.sound.parse(argv[i])) { }   // --sound[=basis] / --sound-takt/-kanal/-chip / --wav (Entwurf 51 S6)
@@ -610,6 +614,10 @@ int main(int argc, char** argv) {
         const std::string* s = prn.find(a); return s ? ("  ; " + *s) : std::string();
     };
 
+    if (xt_opt && (machine_k8915 || machine_prg710 || machine_pc1715 || machine_mc80 || machine_sd1157 ||
+                   machine_p8000 || machine_p8000_terminal)) {
+        fprintf(stderr, "--xt: XT-Festplattenadapter nur am A5120/A5130/K8924\n"); return 2;
+    }
     if (machine_k8915 && !ramfloppy_opt.empty() && ramfloppy_opt != "none") {
         fprintf(stderr, "--ramfloppy: RAM-Floppy nur am A5120/A5130/K8924\n"); return 2;
     }
@@ -760,6 +768,7 @@ int main(int argc, char** argv) {
       if (!dbgm::steckeRamFloppy(machine, ramfloppy_opt, err)) { fprintf(stderr, "--ramfloppy: %s\n", err.c_str()); return 2; }
       if (!dbgm::steckeK6022(machine, ptape_opt, err)) { fprintf(stderr, "--ptape: %s\n", err.c_str()); return 2; }
       if (!dbgm::steckeK5020(machine, tape_opt, tape1_opt, tape2_opt, err)) { fprintf(stderr, "--tape: %s\n", err.c_str()); return 2; }
+      if (!dbgm::steckeXt(machine, xt_opt, xt_image, err)) { fprintf(stderr, "--xt: %s\n", err.c_str()); return 2; }
       if (!dbgm::steckeGide(machine, gide_opt, gide_basis, gide_image, err)) { fprintf(stderr, "--gide: %s\n", err.c_str()); return 2; }
       if (!dbgm::steckeUsb(machine, usb_opt, usb_basis, usb_dir, err)) { fprintf(stderr, "--usb: %s\n", err.c_str()); return 2; }
       if (!dbgm::steckeNet(machine, net_opt, net_basis, err)) { fprintf(stderr, "--net: %s\n", err.c_str()); return 2; }

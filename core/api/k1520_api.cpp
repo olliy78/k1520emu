@@ -2165,6 +2165,102 @@ int k1520_ptape_punch_enabled(K1520Handle h) {
     return k ? (k->stanzerEin() ? 1 : 0) : -1;
 }
 
+// ─── XT-Festplattenadapter (Entwurf 55 K9) ─────────────────────────────────────
+namespace {
+std::string xt_fehler;
+bool xtErgebnis(bool ok, const std::string& grund) {
+    xt_fehler = ok ? std::string() : grund;
+    return ok;
+}
+k1520::XtAdapter* xtOf(K1520Handle h) { return h ? toMachine(h)->xtAdapter() : nullptr; }
+k1520::XtAdapter* xtOderFehler(K1520Handle h) {
+    k1520::XtAdapter* x = xtOf(h);
+    if (!x) xt_fehler = "kein XT-Festplattenadapter gesteckt";
+    return x;
+}
+/// 0 = Vorgabe bzw. aus der Groesse; false = ausserhalb des Wertebereichs.
+bool xtGeometrie(int zylinder, int koepfe, k1520::XtAdapter::Geometrie& g) {
+    if (zylinder < 0 || zylinder > k1520::XtAdapter::ZYLINDER_MAX || koepfe < 0 || koepfe > 16) return false;
+    g.zylinder = static_cast<uint16_t>(zylinder);
+    g.koepfe = static_cast<uint8_t>(koepfe ? koepfe : k1520::XtAdapter::KOEPFE_VORGABE);
+    return true;
+}
+}  // namespace
+
+bool k1520_xt_install(K1520Handle h, const char* abbild, int zylinder, int koepfe) {
+    if (!h) return xtErgebnis(false, "kein Handle");
+    k1520::XtAdapter::Geometrie g;
+    if (!xtGeometrie(zylinder, koepfe, g)) return xtErgebnis(false, "XT-Platte: ungueltige Geometrie");
+    K1520Machine* m = toMachine(h);
+    if (!m->installXtAdapter(abbild ? abbild : "", g)) return xtErgebnis(false, m->xtFehler());
+    return xtErgebnis(true, {});
+}
+
+bool k1520_xt_installed(K1520Handle h) { return xtOf(h) != nullptr; }
+
+const char* k1520_xt_error(K1520Handle) { return xt_fehler.c_str(); }
+
+bool k1520_xt_image_mount(K1520Handle h, const char* pfad, int zylinder, int koepfe) {
+    k1520::XtAdapter* x = xtOderFehler(h);
+    if (!x) return false;
+    if (!pfad || !*pfad) return xtErgebnis(false, "kein Abbildpfad");
+    k1520::XtAdapter::Geometrie g;
+    if (!xtGeometrie(zylinder, koepfe, g)) return xtErgebnis(false, "XT-Platte: ungueltige Geometrie");
+    std::string f;
+    if (!x->abbildOeffnen(pfad, g, &f)) return xtErgebnis(false, f);
+    return xtErgebnis(true, {});
+}
+
+bool k1520_xt_image_eject(K1520Handle h) {
+    k1520::XtAdapter* x = xtOderFehler(h);
+    if (!x) return false;
+    x->auswerfen();
+    return xtErgebnis(true, {});
+}
+
+bool k1520_xt_image_create(K1520Handle, const char* pfad, int zylinder, int koepfe) {
+    if (!pfad || !*pfad) return xtErgebnis(false, "kein Abbildpfad");
+    k1520::XtAdapter::Geometrie g;
+    if (!xtGeometrie(zylinder ? zylinder : k1520::XtAdapter::ZYLINDER_VORGABE, koepfe, g))
+        return xtErgebnis(false, "XT-Platte: ungueltige Geometrie");
+    std::string f;
+    if (!k1520::XtAdapter::abbildAnlegen(pfad, g, &f)) return xtErgebnis(false, f);
+    return xtErgebnis(true, {});
+}
+
+const char* k1520_xt_image_path(K1520Handle h) {
+    static thread_local std::string buf;
+    const k1520::XtAdapter* x = xtOf(h);
+    buf = (x && x->mediumVorhanden()) ? x->pfad() : std::string();
+    return buf.c_str();
+}
+
+bool k1520_xt_set_write_protect(K1520Handle h, bool an) {
+    k1520::XtAdapter* x = xtOderFehler(h);
+    if (!x) return false;
+    x->setSchreibschutz(an);
+    return xtErgebnis(true, {});
+}
+
+bool k1520_xt_status(K1520Handle h, int* phase, int* letzter_befehl, int* fehlercode, int* abbild_vorhanden,
+                     int* schreibschutz, int* zylinder, int* koepfe, uint64_t* zaehler) {
+    const k1520::XtAdapter* x = xtOderFehler(h);
+    if (!x) return false;
+    if (phase) *phase = static_cast<int>(x->phase());
+    if (letzter_befehl) *letzter_befehl = x->letztesKommando()[0];
+    if (fehlercode) *fehlercode = x->fehlercode();
+    if (abbild_vorhanden) *abbild_vorhanden = x->mediumVorhanden() ? 1 : 0;
+    if (schreibschutz) *schreibschutz = x->schreibschutz() ? 1 : 0;
+    if (zylinder) *zylinder = x->geometrie().zylinder;
+    if (koepfe) *koepfe = x->mediumVorhanden() ? x->geometrie().koepfe : 0;
+    if (zaehler) {
+        const k1520::XtAdapter::Zaehler& z = x->zaehler();
+        zaehler[0] = z.kommandos; zaehler[1] = z.sektoren_gelesen; zaehler[2] = z.sektoren_geschrieben;
+        zaehler[3] = z.fehler;
+    }
+    return true;
+}
+
 // ─── GIDE (doc/design/50_gun_gide.md, AP G4) ───────────────────────────────────
 namespace {
 using k1520::Gide;

@@ -32,6 +32,7 @@ from app.ui.screen_widget import CRTParams
 from app.ui.bildschirm_schalter import BildschirmSchalter
 from app.ui.gide_gruppe import GideGruppe, GideRtcGruppe
 from app.ui.karten_gruppe import NetzGruppe, SoundGruppe, UsbGruppe
+from app.ui.xt_gruppe import XtGruppe
 from app import drive_types as dt
 from app import profil as profile
 from app import takt
@@ -88,6 +89,7 @@ class SettingsWidget(QWidget):
     # Zeilen der GIDE: TEIL-Zustaende (`app/gide.py`) -- Karte/Basis und RTC/Versatz; Stecken/Basis/RTC
     # bauen die Maschine neu.  Das Plattenabbild steht im Reiter Laufwerke.
     gideChanged = Signal(dict)
+    xtChanged = Signal(dict)
     gideRtcChanged = Signal(dict)
     gideRtcStellenGewuenscht = Signal()
     # Gruppen „USB-Stick“ und „Netzwerk“ (U3/N3): Zustand (`app/usb.py`, `app/netz.py`); Stick
@@ -529,6 +531,13 @@ class SettingsWidget(QWidget):
         self.netz_gruppe.netChanged.connect(self.netChanged)
         for g in (self.gide_gruppe, self.gide_rtc_gruppe, self.usb_gruppe, self.netz_gruppe):
             kl.addWidget(g)
+        # XT-Festplattenadapter (K9): nur das A5120-Programm; das Abbild steht im Reiter Laufwerke.
+        self.xt_gruppe = XtGruppe(self.karten_box)
+        self.xt_gruppe.xtChanged.connect(self.xtChanged)
+        if self.profil.xt_wahl:
+            kl.addWidget(self.xt_gruppe)
+        else:
+            self.xt_gruppe.setVisible(False)
         if self.profil.erweiterungskarten:
             form.addRow(self.karten_box)
         else:
@@ -765,6 +774,9 @@ class SettingsWidget(QWidget):
         """Gruppen setzen (ohne Signal); *fehler* = Kernfehler unter der Gruppe."""
         self.gide_gruppe.set_zustand(zustand, fehler, gesteckt)
         self.gide_rtc_gruppe.set_zustand(zustand, bool(zustand.get("enabled")))
+
+    def set_xt_value(self, zustand: dict, fehler: str = "") -> None:
+        self.xt_gruppe.set_zustand(zustand, fehler)
 
     def set_usb_value(self, zustand: dict, fehler: str = "", gesteckt=None, stick=None) -> None:
         self.usb_gruppe.set_zustand(zustand, fehler, gesteckt, stick)

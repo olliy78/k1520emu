@@ -107,6 +107,37 @@ inline bool steckeRamFloppy(K1520Machine& m, const std::string& opt, std::string
 }
 
 /**
+ * @brief Steckt den XT-Festplattenadapter (`--xt`, `--xt-image`, Entwurf 55 K9) in @p m, wenn @p an.
+ *        Vor dem ersten Lauf; @p abbild leer = ohne Platte.  false + Grund in @p err.
+ */
+inline bool steckeXt(K1520Machine& m, bool an, const std::string& abbild, std::string& err) {
+    if (!an) return true;
+    if (!m.installXtAdapter(abbild)) { err = m.xtFehler(); return false; }
+    return true;
+}
+
+/** @brief Zustand des XT-Adapters als Text (Debugbefehl `xt`), ohne Nebenwirkung. */
+inline std::string xtText(const k1520::XtAdapter& x) {
+    static const char* PHASE[] = {"Leerlauf", "Kommando", "Daten vom Rechner", "Daten zum Rechner", "arbeitet",
+                                  "Ergebnis"};
+    char b[256];
+    const auto& k = x.letztesKommando();
+    snprintf(b, sizeof b, "  XT  Tore 40H-43H  Phase %s  Status %02XH  letztes Kommando %02X %02X %02X %02X %02X %02X"
+             "  Sense %02XH\n", PHASE[static_cast<int>(x.phase())], x.status(), k[0], k[1], k[2], k[3], k[4], k[5],
+             x.fehlercode());
+    std::string s = b;
+    const auto& z = x.zaehler();
+    snprintf(b, sizeof b, "  Zaehler: %llu Kommandos, %llu Sektoren gelesen, %llu geschrieben, %llu Fehler\n",
+             (unsigned long long)z.kommandos, (unsigned long long)z.sektoren_gelesen,
+             (unsigned long long)z.sektoren_geschrieben, (unsigned long long)z.fehler);
+    s += b;
+    if (!x.mediumVorhanden()) return s + "  keine Platte\n";
+    snprintf(b, sizeof b, "  Platte: %u Zylinder, %u Koepfe, 17 Sektoren%s: ", x.geometrie().zylinder,
+             x.geometrie().koepfe, x.schreibschutz() ? ", schreibgeschuetzt" : "");
+    return s + b + x.pfad() + "\n";
+}
+
+/**
  * @brief Steckt die GIDE (`--gide[=basis]`, `--gide-image`, Entwurf 50 AP G4) in @p m, wenn @p an.
  *        @p basis < 0 = Vorgabe 90H.  Die RTC ist bestueckt (Wirtszeit, nur im Speicher).
  */

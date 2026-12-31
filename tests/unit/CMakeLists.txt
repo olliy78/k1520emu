@@ -210,6 +210,9 @@ k1520_add_test(oss   SRC cards/test_oss.cpp
 k1520_add_test(mkd256 SRC cards/test_mkd256.cpp
                       LIBS k1520_ramfloppy k1520_k3526 k1520_k7024 k1520_z80 LABELS "${_lbl}")
 
+# XT-Festplattenadapter WD1002/OMTI (Entwurf 55 K9)
+k1520_add_test(xt_adapter SRC cards/test_xt_adapter.cpp LIBS k1520_xt_adapter LABELS "${_lbl}")
+
 # GIDE-IDE-Karte mit echtem Z80 (Entwurf 50 AP G2)
 k1520_add_test(gide  SRC cards/test_gide.cpp       LIBS k1520_gide k1520_z80 LABELS "${_lbl}")
 k1520_add_test(gide_rtc SRC cards/test_gide_rtc.cpp LIBS k1520_gide k1520_z80 LABELS "${_lbl}")

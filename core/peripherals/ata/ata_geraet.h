@@ -100,6 +100,13 @@ public:
     bool flush();
 
     bool mediumVorhanden() const { return medium_; }
+    // ---- Blockzugriff ohne Registerschnittstelle (XT-Adapter, Entwurf 55 K9: dasselbe Abbild samt
+    // Sperrdatei und verzoegertem Zurueckschreiben) ----
+    /// Sektor @p lba (512 B) lesen/schreiben; false ohne Medium oder jenseits des Abbilds.
+    bool sektorLesen(uint64_t lba, uint8_t* daten) const;
+    bool sektorSchreiben(uint64_t lba, const uint8_t* daten);
+    /// Alle Byte des Abbilds 00H (frisch angelegt)?
+    bool leer() const;
     const std::string& pfad() const { return pfad_; }
     uint64_t sektorenGesamt() const { return gesamt_; }
     Geometrie geometrie() const { return phys_; }        ///< Vorgabegeometrie (Identify Worte 1/3/6)

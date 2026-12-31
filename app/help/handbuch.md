@@ -1488,6 +1488,31 @@ Außerdem gibt es im `a5120emu` die RAM-Floppy **MKD256** der Messelektronik
 * Eine Netzwerkkarte mit Basis 88H kann nicht gleichzeitig stecken; sie wird dann
   nicht gesteckt, der Grund steht unter ihrer Gruppe.
 
+## XT-Festplatte (nur A5120, A5130, K8924)
+
+Unter *Einstellungen ▸ Allgemein ▸ Erweiterungskarten* steckt **XT-Adapter
+stecken** einen Festplattenadapter mit PC/XT-Controller (WD1002S-WX2 bzw.
+OMTI) auf den E/A-Adressen **40H–43H**. Ein CP/A mit Festplattentreiber
+(`hdsk=1` im BIOS) bietet die Platte als Laufwerk **H:** an.
+
+* Im Reiter *Laufwerke* erscheint der Kasten **XT-Festplatte**: *Einlegen*,
+  *Neue Platte* (306 bis 1024 Zylinder, 4 Köpfe, 17 Sektoren; Vorgabe 612),
+  *Trennen* und *Schreibschutz*. Die Statuszeile zeigt die Leuchte **HD**.
+* Das Abbild ist eine Rohdatei (`.img`) oder gepackt (`.img.gz`). Eine neue
+  Platte ist **unformatiert**: erst `HDFORMAT` unter CP/A formatiert sie und
+  schreibt den MasterBootRecord. Bis dahin meldet der Treiber `Kein
+  MasterBootRecord auf der HardDisk oder fehlerhaft!`.
+* `HDFORMAT.COM` und seine Parameterdatei `HDPARAM.DAT` liegen dem Emulator bei.
+  `HDFORMAT` braucht viel Arbeitsspeicher: meldet es `Not enough memory` (so
+  unter CP/A), unter SCPX 1.7 starten; die Platte nutzt danach das CP/A.
+* Bei der Aufteilung mit `HDFORMAT` mindestens **einen** Zylinder für MS/DOS
+  angeben. Sonst beginnt die CP/M-Partition auf der Spur des
+  MasterBootRecords und ihr Verzeichnis überschreibt ihn.
+* Der Adapter kann nicht zusammen mit der AUP stecken (gleiche Adressen). Die
+  zweite Karte wird dann nicht gesteckt und der Grund angezeigt.
+* Ein Wechsel des Adapters schaltet die Maschine aus und neu ein. Der
+  Zwischenstand der Maschine enthält die Platte nicht.
+
 ## Die Steckkarten GIDE, USB und Netz im Überblick
 
 Vier Bestandteile der GUN-Platine (und ihrer Verwandten) lassen sich in A5120, K8915, PRG 710/-1 und PC 1715

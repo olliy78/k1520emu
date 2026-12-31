@@ -148,6 +148,8 @@ class Programmprofil:
     #: Uhr (`app/gide.py`, doc/design/50_gun_gide.md G6).  Spaeter haengen sich USB (U3) und
     #: Netzwerk (N3) in dieselbe Gruppe.  Nicht am P8000 (kein K1520-Bus) und nicht am MC80.
     erweiterungskarten: bool = True
+    #: XT-Festplattenadapter auf 40H-43H (`app/xt.py`, Entwurf 55 K9): nur das A5120-Programm.
+    xt_wahl: bool = False
     #: Vorauswahl der E/A-Basis der Steckkarten (`app/kartenwahl.py`): so gewaehlt, dass die Vorauswahlen
     #: aller drei Karten UNTEREINANDER und mit RAF, Kassette K5020, Lochstreifen K6022 und den festen Karten
     #: der Maschine disjunkt sind (Waechter `test_vorauswahl_kollidiert_nirgends`).
@@ -581,6 +583,7 @@ BS600_HINWEIS = ("BS600: Die Fassung BS620 läuft nur am PRG 710-1 (Tastatur K76
                  "BS610 gehört zum PRG 710.")
 
 A5120 = Programmprofil(
+    xt_wahl=True,
     ramfloppy_typen=("nanos1", "nanos2", "nanos3", "nanos4", "oss", "mkd256", "mkd512"),
     maschine="a5120",
     programm="a5120emu",
