@@ -32,6 +32,8 @@ k1520_add_test(upd765 SRC primitives/test_upd765.cpp LIBS k1520_upd765 k1520_tes
 k1520_add_test(i8257 SRC primitives/test_i8257.cpp LIBS k1520_i8257 LABELS "${_lbl}")
 k1520_add_test(k5126 SRC cards/test_k5126.cpp LIBS k1520_k5126 k1520_testsupport LABELS "${_lbl}")
 # Z80-DMA UA858 (PC 1715W, doc/design/21_pc1715.md AP-W2a)
+# Winchester-Controller WD1010 je Kommando und Fehlerfall (Entwurf 55a, AP K12)
+k1520_add_test(wd1010 SRC primitives/test_wd1010.cpp LIBS k1520_wd1010 LABELS "${_lbl};fach_k8915")
 k1520_add_test(z80_dma SRC primitives/test_z80_dma.cpp LIBS k1520_z80dma LABELS "${_lbl}")
 # Z80-DMA vollstaendig gegen das Datenblatt (P8000 AP P9c, doc/p8000/z80_dma.md)
 k1520_add_test(z80_dma_voll SRC primitives/test_z80_dma_voll.cpp LIBS k1520_z80dma LABELS "${_lbl}")
@@ -220,6 +222,9 @@ k1520_add_test(bws_poppe SRC cards/test_bws_poppe.cpp
 
 # XT-Festplattenadapter WD1002/OMTI (Entwurf 55 K9)
 k1520_add_test(xt_adapter SRC cards/test_xt_adapter.cpp LIBS k1520_xt_adapter LABELS "${_lbl}")
+
+# Festplattencontroller 045-8767 des K8915 (Entwurf 55a, AP K12)
+k1520_add_test(hdc8767 SRC cards/test_hdc8767.cpp LIBS k1520_hdc8767 LABELS "${_lbl};fach_k8915")
 
 # GIDE-IDE-Karte mit echtem Z80 (Entwurf 50 AP G2)
 k1520_add_test(gide  SRC cards/test_gide.cpp       LIBS k1520_gide k1520_z80 LABELS "${_lbl}")

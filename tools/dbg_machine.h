@@ -107,6 +107,40 @@ inline bool steckeRamFloppy(K1520Machine& m, const std::string& opt, std::string
 }
 
 /**
+ * @brief Steckt den Festplattencontroller 045-8767 (`--hdc`, `--hdc-image`, Entwurf 55a; nur K8915 V3).
+ *        Vor dem ersten Lauf; @p abbild leer = ohne Platte.  false + Grund in @p err.
+ */
+inline bool steckeHdc(K1520Machine& m, bool an, const std::string& abbild, std::string& err) {
+    if (!an) return true;
+    if (!m.installHdc(abbild)) { err = m.hdcFehler(); return false; }
+    return true;
+}
+
+/** @brief Zustand des HDC als Text (Debugbefehl `hdc`), ohne Nebenwirkung. */
+inline std::string hdcText(const k1520::Hdc8767& k) {
+    const k1520::Wd1010::Sicht w = k.wd().sicht();
+    char b[320];
+    snprintf(b, sizeof b, "  HDC 045-8767  Tore 70H-7FH  71H=%02XH 72H=%02XH (%s, Lw %d, Kopf %d)  Kamm %u\n",
+             k.latch71(), k.latch72(), (k.latch72() & 0x80) ? "DMA Puffer->RAM" : "DMA RAM->Puffer",
+             (k.latch72() >> 3) & 3, k.latch72() & 7, k.kamm());
+    std::string s = b;
+    snprintf(b, sizeof b, "  WD1010: Status %02XH Fehler %02XH Befehl %02XH  Anzahl %u Sektor %u Zyl %u SDH %02XH  "
+             "Puffer %d BDRQ %d INTRQ %d\n", w.status, w.fehler, w.befehl, w.anzahl, w.sektor, w.zylinder, w.sdh,
+             w.puffer, w.bdrq ? 1 : 0, w.intrq ? 1 : 0);
+    s += b;
+    const auto& z = k.zaehler();
+    snprintf(b, sizeof b, "  Zaehler: %llu Kommandos, %llu gelesen, %llu geschrieben, %llu Spuren formatiert, "
+             "%llu DMA-Byte, %llu Fehler\n", (unsigned long long)z.kommandos,
+             (unsigned long long)z.sektoren_gelesen, (unsigned long long)z.sektoren_geschrieben,
+             (unsigned long long)z.spuren_formatiert, (unsigned long long)z.dma_bytes, (unsigned long long)z.fehler);
+    s += b;
+    if (!k.mediumVorhanden()) return s + "  keine Platte\n";
+    snprintf(b, sizeof b, "  Platte: %u Zylinder, 5 Koepfe, 17 Sektoren%s: ", k.zylinder(),
+             k.schreibschutz() ? ", schreibgeschuetzt" : "");
+    return s + b + k.pfad() + "\n";
+}
+
+/**
  * @brief Steckt den XT-Festplattenadapter (`--xt`, `--xt-image`, Entwurf 55 K9) in @p m, wenn @p an.
  *        Vor dem ersten Lauf; @p abbild leer = ohne Platte.  false + Grund in @p err.
  */

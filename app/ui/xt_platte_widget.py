@@ -62,14 +62,14 @@ class XtPlatteWidget(QWidget):
     neuePlatteGewuenscht = Signal(str, int)
     schreibschutzGeaendert = Signal(bool)
 
-    def __init__(self, parent=None):
+    def __init__(self, parent=None, titel: str = "XT-Festplatte (CP/A: H:)"):
         super().__init__(parent)
         self._image = ""
         self._gesteckt = False
         self._guard = False
         lay = QVBoxLayout(self)
         lay.setContentsMargins(6, 6, 6, 6)
-        lay.addWidget(QLabel("<b>XT-Festplatte (CP/A: H:)</b>", self))
+        lay.addWidget(QLabel(f"<b>{titel}</b>", self))
         self.name = QLabel(self)
         self.name.setWordWrap(True)
         self.name.setTextInteractionFlags(Qt.TextSelectableByMouse)
@@ -122,13 +122,16 @@ class XtPlatteWidget(QWidget):
         self.name.setText(os.path.basename(self._image) if self._image else "keine Platte eingelegt")
         self.name.setToolTip(self._image)
 
+    def _ordner(self) -> str:
+        return xt.platten_ordner()
+
     def _datei_waehlen(self) -> str:
         pfad, _ = QFileDialog.getOpenFileName(
-            self, "Plattenabbild einlegen", xt.platten_ordner(), "Plattenabbilder (*.img *.img.gz *.gz)")
+            self, "Plattenabbild einlegen", self._ordner(), "Plattenabbilder (*.img *.img.gz *.gz)")
         return pfad
 
     def _neue_platte_abfragen(self) -> Optional[Tuple[str, int]]:
-        dlg = NeueXtPlatteDialog(xt.platten_ordner(), self)
+        dlg = NeueXtPlatteDialog(self._ordner(), self)
         if dlg.exec() != QDialog.Accepted:
             return None
         return dlg.ergebnis()

@@ -32,6 +32,7 @@ from app.ui.screen_widget import CRTParams
 from app.ui.bildschirm_schalter import BildschirmSchalter
 from app.ui.gide_gruppe import GideGruppe, GideRtcGruppe
 from app.ui.karten_gruppe import NetzGruppe, SoundGruppe, UsbGruppe
+from app.ui.hdc_gruppe import HdcGruppe
 from app.ui.xt_gruppe import XtGruppe
 from app import drive_types as dt
 from app import profil as profile
@@ -539,10 +540,11 @@ class SettingsWidget(QWidget):
         self.netz_gruppe.netChanged.connect(self.netChanged)
         for g in (self.gide_gruppe, self.gide_rtc_gruppe, self.usb_gruppe, self.netz_gruppe):
             kl.addWidget(g)
-        # XT-Festplattenadapter (K9): nur das A5120-Programm; das Abbild steht im Reiter Laufwerke.
-        self.xt_gruppe = XtGruppe(self.karten_box)
+        # Festplatte: XT-Adapter (K9, A5120) bzw. Controller 045-8767 (K8915); das Abbild steht im Reiter
+        # Laufwerke.  Gleiche Signale, darum nur EIN Name.
+        self.xt_gruppe = (HdcGruppe if self.profil.hdc_wahl else XtGruppe)(self.karten_box)
         self.xt_gruppe.xtChanged.connect(self.xtChanged)
-        if self.profil.xt_wahl:
+        if self.profil.xt_wahl or self.profil.hdc_wahl:
             kl.addWidget(self.xt_gruppe)
         else:
             self.xt_gruppe.setVisible(False)

@@ -48,6 +48,7 @@ from app.ui.focus import release_focus, ScreenFocusGuard
 from app.ui.help_window import HelpWindow
 from app.ui.gide_platte_widget import GidePlatteWidget
 from app.ui.xt_platte_widget import XtPlatteWidget
+from app.ui.hdc_gruppe import HdcPlatteWidget
 from app.ui.kassette_widget import KassetteWidget
 from app.ui.pcmc_widget import PcmcWidget
 from app.ui.keyboard_k7633 import AupWidget
@@ -68,6 +69,7 @@ from app import takt
 from app.emulationstakt import Emulationstakt
 from app import raf
 from app import gide
+from app import hdc
 from app import xt
 from app import kartenwahl
 from app import netz
@@ -149,7 +151,11 @@ class MainWindow(QMainWindow):
         self._gide = gide.vorgabe(self.profil.gide_basis_vorgabe)
         self._gide_fehler = ""
         # XT-Festplattenadapter (`app/xt.py`, Entwurf 55 K9): wie die GIDE ein Konstruktorparameter.
-        self._xt = xt.vorgabe()
+        # Am K8915 dieselben Attribute und Wege fuer den Controller 045-8767 (`app/hdc.py`): nur das
+        # Modul und der Praefix der Kernmethoden unterscheiden sich (`_platte_art`).
+        self._platte_art = "xt" if self.profil.xt_wahl else "hdc" if self.profil.hdc_wahl else ""
+        self._pm = hdc if self._platte_art == "hdc" else xt
+        self._xt = self._pm.vorgabe()
         self._xt_fehler = ""
         self._xt_zaehler = None
         self._gide_zaehler = None       # Summe der Zugriffszaehler beim letzten Abtasten (Leuchte)
@@ -499,8 +505,8 @@ class MainWindow(QMainWindow):
             self.gide_platte.neuePlatteGewuenscht.connect(self._on_gide_platte_neu)
             self.gide_platte.meldung.connect(lambda text: self.statusBar().showMessage(text, 8000))
         self.xt_platte = None
-        if self.profil.xt_wahl:
-            self.xt_platte = XtPlatteWidget()
+        if self._platte_art:
+            self.xt_platte = HdcPlatteWidget() if self._platte_art == "hdc" else XtPlatteWidget()
             self.xt_platte.setVisible(False)
             self.xt_platte.abbildGewaehlt.connect(self._on_xt_abbild_gewaehlt)
             self.xt_platte.neuePlatteGewuenscht.connect(self._on_xt_platte_neu)
@@ -1438,8 +1444,8 @@ class MainWindow(QMainWindow):
             general["bildschirm_schalter"] = self._schalter
         general["ptape"] = bool(self._ptape)
         general["tape"] = bool(self._tape)
-        if self.profil.xt_wahl:
-            general[xt.SCHLUESSEL] = xt.fuer_konfig(self._xt)
+        if self._platte_art:
+            general[self._pm.SCHLUESSEL] = self._pm.fuer_konfig(self._xt)
         if self.profil.erweiterungskarten:
             general[gide.SCHLUESSEL] = gide.fuer_konfig(self._gide)
             general[usb.SCHLUESSEL] = usb.fuer_konfig(self._usb)
@@ -1750,8 +1756,8 @@ class MainWindow(QMainWindow):
                 self._gide_fehler = ""
             self._gide_zeigen(self._gide)
             # XT-Adapter: dasselbe (fehlender Abschnitt = nicht anfassen).
-            if self.profil.xt_wahl and xt.SCHLUESSEL in general:
-                self._xt = xt.normalize(general.get(xt.SCHLUESSEL))
+            if self._platte_art and self._pm.SCHLUESSEL in general:
+                self._xt = self._pm.normalize(general.get(self._pm.SCHLUESSEL))
                 self._xt_fehler = ""
             self._xt_zeigen()
             # USB und Netz: dasselbe (fehlender Abschnitt = nicht anfassen).
@@ -2587,10 +2593,10 @@ class MainWindow(QMainWindow):
                       "tape": bool(self._tape)}
         snd = [sound.kern_param(self._sound) if self.profil.sound_wahl else None]
 
-        xtp = [xt.kern_param(self._xt) if self.profil.xt_wahl else None]
+        xtp = [self._pm.kern_param(self._xt) if self._platte_moeglich() else None]
 
         def bauen(gide_param, usb_param, net_param):
-            return K1520Emulator(types, xt=xtp[0], machine=self.profil.modell_maschine(self._model),
+            return K1520Emulator(types, **{self._platte_art or "xt": xtp[0]}, machine=self.profil.modell_maschine(self._model),
                                  raf=raf.core_param(self._raf) if self.profil.raf_wahl else None,
                                  ramfloppy=raf.ramfloppy_param(self._raf) if self.profil.raf_wahl else None,
                                  ptape=bool(self._ptape), gide=gide_param, usb=usb_param, net=net_param,
@@ -2625,6 +2631,16 @@ class MainWindow(QMainWindow):
         self._ton_anwenden(emu)
         return emu
 
+    def _platte_moeglich(self) -> bool:
+        """Nimmt das gewaehlte Modell den Adapter ueberhaupt?  (Die K8915 V2 nicht.)"""
+        if self._platte_art == "hdc":
+            return self.profil.modell_maschine(self._model) == "k8915"
+        return bool(self._platte_art)
+
+    def _pk(self, name: str):
+        """Kernmethode der Festplatte: ``xt_*`` bzw. ``hdc_*``."""
+        return getattr(self.emulator, f"{self._platte_art}_{name}")
+
     def _xt_probe(self, bauen, xtp):
         """Den XT-Adapter allein probebauen (wie die SOUND-Karte): ohne Abbild, dann ohne Karte."""
         grund = ""
@@ -2639,18 +2655,18 @@ class MainWindow(QMainWindow):
                 self._xt_fehler = f"Plattenabbild nicht eingelegt: {grund}"
                 self.statusBar().showMessage(self._xt_fehler, 10000)
             return p
-        self._xt_fehler = f"XT-Adapter nicht gesteckt: {grund}"
+        self._xt_fehler = f"{self._pm.NAME} nicht gesteckt: {grund}"
         self._xt = {**self._xt, "enabled": False}
         self.statusBar().showMessage(self._xt_fehler, 10000)
         xtp[0] = None
         return None
 
     def _xt_gesteckt(self) -> bool:
-        return bool(self.profil.xt_wahl and self.emulator.xt_installed())
+        return bool(self._platte_art and self._pk("installed")())
 
     def _xt_zeigen(self) -> None:
         """Zeile in den Einstellungen und Plattenkasten an Zustand und Maschine angleichen."""
-        if not self.profil.xt_wahl:
+        if not self._platte_art:
             return
         g = self._xt_gesteckt()
         self.settings_widget.set_xt_value(self._xt, self._xt_fehler)
@@ -2661,16 +2677,16 @@ class MainWindow(QMainWindow):
         """Platte der laufenden Maschine trennen (schreibt sofort zurueck, Sperre frei); liefert den Pfad."""
         if not self._xt_gesteckt():
             return ""
-        pfad = self.emulator.xt_image_path()
+        pfad = self._pk("image_path")()
         if pfad:
-            self.emulator.xt_image_eject()
+            self._pk("image_eject")()
         return pfad
 
     def _on_xt_changed(self, teil: dict):
         neu = {**self._xt, **dict(teil)}
         if neu == self._xt:
             return
-        if not self._eprom_rueckfrage("Wechsel des XT-Adapters"):
+        if not self._eprom_rueckfrage(f"Wechsel: {self._pm.NAME}"):
             self._xt_zeigen()
             return
         self._xt = neu
@@ -2679,10 +2695,10 @@ class MainWindow(QMainWindow):
 
     def _xt_abbild_wirken(self) -> bool:
         pfad = self._xt["image"]
-        ok = bool(self.emulator.xt_image_mount(pfad) if pfad else self.emulator.xt_image_eject())
-        self._xt_fehler = "" if ok else f"Plattenabbild: {self.emulator.xt_error()}"
+        ok = bool(self._pk("image_mount")(pfad) if pfad else self._pk("image_eject")())
+        self._xt_fehler = "" if ok else f"Plattenabbild: {self._pk('error')()}"
         if not ok:
-            self._xt = {**self._xt, "image": self.emulator.xt_image_path()}
+            self._xt = {**self._xt, "image": self._pk("image_path")()}
         self._xt_zeigen()
         self._update_xt()
         return ok
@@ -2701,8 +2717,9 @@ class MainWindow(QMainWindow):
         try:
             os.makedirs(os.path.dirname(pfad) or ".", exist_ok=True)
             fehler = ""
-            if not self.emulator.xt_image_create(pfad, zylinder):
-                fehler = self.emulator.xt_error()
+            extra = (self.xt_platte.formatiert,) if self._platte_art == "hdc" else ()
+            if not self._pk("image_create")(pfad, zylinder, *extra):
+                fehler = self._pk("error")()
         except OSError as e:
             fehler = str(e)
         if fehler:
@@ -2717,13 +2734,13 @@ class MainWindow(QMainWindow):
     def _on_xt_schreibschutz(self, an: bool):
         self._xt = {**self._xt, "schreibschutz": bool(an)}
         if self._xt_gesteckt():
-            self.emulator.xt_set_write_protect(an)
+            self._pk("set_write_protect")(an)
         self._schedule_autosave()
 
     def _update_xt(self) -> None:
         """Leuchte „HD“ (folgt dem ZUGRIFF)."""
         sb = self.status_widget.xt
-        st = self.emulator.xt_status() if self._xt_gesteckt() else None
+        st = self._pk("status")() if self._xt_gesteckt() else None
         if st is None:
             sb.zeige(False, status_bar.LEER)
             return
@@ -2731,8 +2748,8 @@ class MainWindow(QMainWindow):
         aktiv = self._xt_zaehler is not None and summe != self._xt_zaehler
         self._xt_zaehler = summe
         belegt = bool(st["abbild_vorhanden"])
-        tipp = ["Festplatte am XT-Adapter (40H–43H)",
-                f"Abbild: {os.path.basename(self.emulator.xt_image_path())}" if belegt
+        tipp = [self._pm.STATUS_TITEL,
+                f"Abbild: {os.path.basename(self._pk('image_path')())}" if belegt
                 else "keine Platte eingelegt"]
         sb.zeige(True, status_bar.ZUGRIFF if aktiv else status_bar.BELEGT if belegt else status_bar.LEER,
                  "\n".join(tipp))
@@ -3716,8 +3733,8 @@ class MainWindow(QMainWindow):
             if gide_abbild:
                 self.emulator.gide_image_mount(gide_abbild)       # die alte Maschine laeuft weiter
             if xt_abbild:
-                self.emulator.xt_image_mount(xt_abbild)
-            if self.profil.xt_wahl:
+                self._pk("image_mount")(xt_abbild)
+            if self._platte_art:
                 self._xt = {**self._xt, "enabled": self._xt_gesteckt()}
             QMessageBox.critical(self, "Laufwerke",
                                  f"Konnte Maschine nicht neu erzeugen:\n{e}")

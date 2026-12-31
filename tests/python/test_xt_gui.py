@@ -53,7 +53,7 @@ def test_konfig_abschnitt():
     assert xt.kern_param(xt.vorgabe()) is None
 
 
-@pytest.mark.parametrize("maschine", ["k8915", "prg710", "pc1715", "p8000", "mc80"])
+@pytest.mark.parametrize("maschine", ["prg710", "pc1715", "p8000", "mc80"])
 def test_nur_im_a5120(qapp, konfig_ordner, maschine):
     w = _fenster(qapp, maschine)
     try:

@@ -150,6 +150,8 @@ class Programmprofil:
     erweiterungskarten: bool = True
     #: XT-Festplattenadapter auf 40H-43H (`app/xt.py`, Entwurf 55 K9): nur das A5120-Programm.
     xt_wahl: bool = False
+    #: Festplattencontroller 045-8767 auf 70H-7FH (`app/hdc.py`, Entwurf 55a): nur der K8915 (V3).
+    hdc_wahl: bool = False
     #: Vorauswahl der E/A-Basis der Steckkarten (`app/kartenwahl.py`): so gewaehlt, dass die Vorauswahlen
     #: aller drei Karten UNTEREINANDER und mit RAF, Kassette K5020, Lochstreifen K6022 und den festen Karten
     #: der Maschine disjunkt sind (Waechter `test_vorauswahl_kollidiert_nirgends`).
@@ -679,6 +681,7 @@ K8915 = Programmprofil(
     frontplatte=True,
     eigene_aktionen=("nmi",),
     modellwahl=True,
+    hdc_wahl=True,
     # doc/design/24_k8915_varianten.md R5: die Schluessel sind technisch und bleiben,
     # nur die Anzeigetexte tragen die Geraetenamen V3/V2 (F1, 2026-10-05: „Gen 2“ = V2).  Fehlt ``general.model`` (Vorgabe-
     # datei, aeltere Konfigurationen), ist es der V3.  Ein EM gibt es hier nicht

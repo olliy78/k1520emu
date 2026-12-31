@@ -129,6 +129,8 @@ public:
 
     // ─── Anzeigen ausserhalb des Bildes (Stand am Ende des letzten run()) ─────
     int machineType() const override { return 2; }   // K1520_MACHINE_K8915
+    /// HDC 045-8767: nur am V3 (Entwurf 55a; die Gen 2 hat ihn nie getragen [?]).
+    bool unterstuetztHdc() const override { return generation_ == Generation::V3; }
     /** @brief Anzeigefeld, Rohbyte des Latches 61H (aktiv low, §6.2; Reset FFH). */
     uint8_t panelLamps() const override { return lampen_.load(std::memory_order_relaxed); }
     /** @brief Empfangene `BEL` der K7672 (Summer), fortlaufend seit Erzeugung. */
@@ -245,6 +247,7 @@ protected:
 
 private:
     void resetHardware();
+    void hdcAnschliessen(k1520::Hdc8767& k) override;
     void altRueckruf(K7028::Kanal k, SerialCb cb);
     void tastenAbgeben();     ///< Warteschlange an die K7672 (nur im Lauffaden)
     void anzeigenSpiegeln();  ///< Anzeigen fuer fremde Faeden spiegeln (nur im Lauffaden)

@@ -758,6 +758,26 @@ _lib.k1520_aup_code.argtypes = [ctypes.c_int, ctypes.c_int, ctypes.c_int]
 _lib.k1520_aup_code.restype = ctypes.c_int
 _lib.k1520_aup_tastenname.argtypes = [ctypes.c_int, ctypes.c_int]
 _lib.k1520_aup_tastenname.restype = ctypes.c_char_p
+# Festplattencontroller 045-8767 des K8915 (doc/design/55a_k8915_festplatte.md)
+_lib.k1520_hdc_install.argtypes = [K1520Handle, ctypes.c_char_p]
+_lib.k1520_hdc_install.restype = ctypes.c_bool
+_lib.k1520_hdc_installed.argtypes = [K1520Handle]
+_lib.k1520_hdc_installed.restype = ctypes.c_bool
+_lib.k1520_hdc_error.argtypes = [K1520Handle]
+_lib.k1520_hdc_error.restype = ctypes.c_char_p
+_lib.k1520_hdc_image_mount.argtypes = [K1520Handle, ctypes.c_char_p]
+_lib.k1520_hdc_image_mount.restype = ctypes.c_bool
+_lib.k1520_hdc_image_eject.argtypes = [K1520Handle]
+_lib.k1520_hdc_image_eject.restype = ctypes.c_bool
+_lib.k1520_hdc_image_create.argtypes = [K1520Handle, ctypes.c_char_p, ctypes.c_int, ctypes.c_bool]
+_lib.k1520_hdc_image_create.restype = ctypes.c_bool
+_lib.k1520_hdc_image_path.argtypes = [K1520Handle]
+_lib.k1520_hdc_image_path.restype = ctypes.c_char_p
+_lib.k1520_hdc_set_write_protect.argtypes = [K1520Handle, ctypes.c_bool]
+_lib.k1520_hdc_set_write_protect.restype = ctypes.c_bool
+_lib.k1520_hdc_status.argtypes = [K1520Handle] + [ctypes.POINTER(ctypes.c_int)] * 5 + [ctypes.POINTER(ctypes.c_uint64)]
+_lib.k1520_hdc_status.restype = ctypes.c_bool
+
 # XT-Festplattenadapter (doc/design/55_k1520_karten.md K9)
 _lib.k1520_xt_install.argtypes = [K1520Handle, ctypes.c_char_p, ctypes.c_int, ctypes.c_int]
 _lib.k1520_xt_install.restype = ctypes.c_bool
@@ -1565,7 +1585,7 @@ class K1520Emulator:
                  aup_sonder: bool = False, gide=None, usb=None, net=None, sound=None,
                  drucker: Optional[str] = None, geraet: Optional[str] = None,
                  interface: Optional[str] = None,
-                 ramfloppy: Optional[str] = None, ramfloppy_basis: Optional[int] = None, xt=None):
+                 ramfloppy: Optional[str] = None, ramfloppy_basis: Optional[int] = None, xt=None, hdc=None):
         """Initialize emulator instance.
 
         Args:
@@ -1610,6 +1630,8 @@ class K1520Emulator:
             raf: RAM-Floppy — ``None``/``"none"`` = ohne, ``"raf128"``, ``"raf512"``
                 oder ``"raf2m"``; an jeder Maschine.  Wird direkt nach dem Anlegen
                 gesteckt (vor dem ersten Lauf); Fehler → ValueError.
+            hdc: Festplattencontroller 045-8767 (70H-7FH; nur K8915 V3) — ``None``/``False`` = ohne,
+                ``True`` oder ``{"abbild": pfad, "schreibschutz": bool}``.
             xt: XT-Festplattenadapter (WD1002, 40H-43H; nur A5120/A5130/K8924) — ``None``/``False`` = ohne,
                 ``True`` = ohne Platte, sonst ein dict mit ``abbild``, ``zylinder`` (0 = aus der Groesse),
                 ``koepfe`` (0 = 4) und ``schreibschutz``.  Direkt nach dem Anlegen gesteckt; Fehler → ValueError.
@@ -1813,6 +1835,16 @@ class K1520Emulator:
                 raise ValueError(reason or "XT-Festplattenadapter nicht steckbar")
             if x.get("schreibschutz"):
                 _lib.k1520_xt_set_write_protect(handle, True)
+        if hdc:
+            x = {} if hdc is True else dict(hdc)
+            if not _lib.k1520_hdc_install(handle, os.fsencode(x.get("abbild") or "")):
+                reason = _lib.k1520_hdc_error(handle)
+                reason = reason.decode("utf-8", "replace") if reason else ""
+                _lib.k1520_destroy(handle)
+                self._handle = None
+                raise ValueError(reason or "Festplattencontroller 045-8767 nicht steckbar")
+            if x.get("schreibschutz"):
+                _lib.k1520_hdc_set_write_protect(handle, True)
         if gide:
             g = {} if gide is True else dict(gide)
             if not _lib.k1520_gide_install_ex(handle, int(g.get("basis", 0x90)), bool(g.get("rtc", True)),
@@ -2935,6 +2967,42 @@ class K1520Emulator:
         namen = ("phase", "letzter_befehl", "fehlercode", "abbild_vorhanden", "schreibschutz", "zylinder", "koepfe")
         d = {n: v.value for n, v in zip(namen, w)}
         d.update(kommandos=z[0], gelesen=z[1], geschrieben=z[2], fehler=z[3])
+        return d
+
+    # ─── Festplattencontroller 045-8767 (K8915) ────────────────────────────
+    def hdc_installed(self) -> bool:
+        return bool(_lib.k1520_hdc_installed(self._handle))
+
+    def hdc_error(self) -> str:
+        v = _lib.k1520_hdc_error(self._handle)
+        return v.decode("utf-8", "replace") if v else ""
+
+    def hdc_image_mount(self, pfad) -> bool:
+        return bool(_lib.k1520_hdc_image_mount(self._handle, os.fsencode(pfad)))
+
+    def hdc_image_eject(self) -> bool:
+        return bool(_lib.k1520_hdc_image_eject(self._handle))
+
+    def hdc_image_create(self, pfad, zylinder: int = 0, formatiert: bool = True) -> bool:
+        """Neue Platte (0 = 1024 Zylinder); ``formatiert=False`` = leer, mit INTE12 zu formatieren."""
+        return bool(_lib.k1520_hdc_image_create(self._handle, os.fsencode(pfad), int(zylinder), bool(formatiert)))
+
+    def hdc_image_path(self) -> str:
+        v = _lib.k1520_hdc_image_path(self._handle)
+        return os.fsdecode(v) if v else ""
+
+    def hdc_set_write_protect(self, an: bool) -> bool:
+        return bool(_lib.k1520_hdc_set_write_protect(self._handle, bool(an)))
+
+    def hdc_status(self) -> Optional[dict]:
+        """Zustand des Controllers ohne Nebenwirkung (``None`` ohne Karte)."""
+        w = [ctypes.c_int() for _ in range(5)]
+        z = (ctypes.c_uint64 * 6)()
+        if not _lib.k1520_hdc_status(self._handle, *[ctypes.byref(v) for v in w], z):
+            return None
+        namen = ("status", "fehlerregister", "abbild_vorhanden", "schreibschutz", "zylinder")
+        d = {n: v.value for n, v in zip(namen, w)}
+        d.update(kommandos=z[0], gelesen=z[1], geschrieben=z[2], formatiert=z[3], dma_bytes=z[4], fehler=z[5])
         return d
 
     # ─── GIDE ──────────────────────────────────────────────────────────────

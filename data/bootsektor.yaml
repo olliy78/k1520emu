@@ -110,6 +110,10 @@ bootsektoren:
     filesystem:  scpx8915_ds80_5x1024_boot
     file:        bootsektoren/boot_scpx8915_v24.bin
 
+  - description: "SCPX 8915 BIOS 8.3 (mit Festplatte) — K8915"
+    filesystem:  scpx8915_ds80_5x1024_boot
+    file:        bootsektoren/boot_scpx8915_83hd.bin
+
   - description: "SCPX 8915 V5.3 „55 K“ — K8915"
     filesystem:  scpx8915_ds80_5x1024_boot
     file:        bootsektoren/boot_scpx8915_55k.bin

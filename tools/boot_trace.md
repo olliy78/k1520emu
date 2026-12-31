@@ -36,6 +36,7 @@ boot_trace [DISK] [optionen]
 |--------|---------|
 | `-c <zyklen>` | Boot-Zyklenlimit |
 | `-p <zyklen>` | **nach** dem Boot weiterlaufen (`0x0437`+) — aktiviert den Post-Boot-Report (Port-/Loaded-code-Histogramm, VRAM-Schreibzähler, 80-Spalten-VRAM-Textdump) |
+| `--hdc` / `--hdc-image <datei>` | Festplattencontroller 045-8767 (70H-7FH) stecken, optional mit Plattenabbild (Zylinder x 5 x 17 x 512, `.img`/`.img.gz`), nur K8915 V3 |
 | `--xt` / `--xt-image <datei>` | XT-Festplattenadapter (WD1002S-WX2, 40H-43H) stecken, optional mit Plattenabbild (Zylinder x 4 x 17 x 512, `.img`/`.img.gz`), nur A5120/A5130/K8924 |
 | `--ramfloppy <typ[@basis]>` | RAM-Floppy stecken: NANOS-RAF (`nanos1`..`nanos4`, Basis hex, Vorgabe C0) OSS 062-8471 (`oss`, fest EEH/EFH) oder MKD256 (`mkd256`, `mkd512`, fest 88H), nur A5120/A5130/K8924 |
 | `--raf <typ>` | RAM-Floppy (`raf128`\|`raf512`\|`raf2m`\|`none`) vor dem ersten Lauf stecken, an allen Maschinen (§10) |

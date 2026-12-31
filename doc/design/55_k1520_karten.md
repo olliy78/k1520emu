@@ -269,7 +269,7 @@ Regeln wie in Entwurf 50 §8 (Bau und Test nur über `tools/dev.sh`, Code ohne U
 | **K8** | entfällt (PIO-Drucker, §3.6) | – | – |
 | **K9** ✔ | XT-Adapter | K0 | §6 |
 | **K10** ✔ | K5126: 8257, Karte, Lade-ROM, 5,25″-Weg; danach 8″-Profil doppelseitig | K0 | §6 |
-| **K12** | K8915 mit Festplatte (HDC 045-8767), Entwurf `55a_k8915_festplatte.md`; vor K11 | K10 | dort §3 |
+| **K12** ✔ | K8915 mit Festplatte (HDC 045-8767), Entwurf `55a_k8915_festplatte.md`; vor K11 | K10 | dort §3 |
 | **K11** | Abschluss: Merkposten `k1520_karten.md`, Handbuch, `CLAUDE.md`-Absatz, `tools/test_auswahl.py`, Paket | alle | `tools/dev.sh test-merge` |
 
 Reihenfolge: K0 → K1 → K2 → K3 → K4 → K5 → K6 → K7 → K9 → K10 → K11.  K5, K6 und K9 hängen nicht an K1 und können in

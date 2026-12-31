@@ -60,6 +60,12 @@ k1520_add_test(k8915_scpx SRC test_k8915_scpx.cpp
                           LIBS k1520_k8915 k1520_fs k1520_logger k1520_testsupport
                           LABELS "${_lbl}" DEFS LOG_LEVEL=2 TIMEOUT 120)
 
+# K8915 mit Festplatte (Entwurf 55a, AP K12): BIOS 8.3 und INTE12 von der ausgelieferten Diskette.
+k1520_add_test(k8915_hdc SRC test_k8915_hdc.cpp
+                         LIBS k1520_k8915 k1520_fs k1520_logger k1520_testsupport
+                         LABELS "${_lbl};fach_k8915" TIMEOUT 300
+                         DEFS LOG_LEVEL=2 K8915_HD_DISKETTE="${CMAKE_SOURCE_DIR}/disks/k8915_scpx8915/k8915_scpx8915_83_hd_system.hfe")
+
 # K8915 Etappe 4 (doc/design/16_k8915.md §8a AP-E4k): Kaltstart von einer SPURWEISE
 # gelesenen Diskette (Ersatzsitzung ohne Greaseweazle) — keine Maschinenzeit waehrend des
 # Nachladens, Schreiben mit Zuruecklesen, Laufwerks- und Sitzungsschloss.

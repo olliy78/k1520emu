@@ -58,6 +58,7 @@ a5120_microdos26_k5601_parallel.hfe
 a5120_microdos26_k5600_10_seriell.hfe
 a5120_microdos26_k5600_10_parallel.hfe
 k8915_scpx8915_v24_system.hfe
+k8915_scpx8915_83_hd_system.hfe
 prg710_udos43_k5601_system.hfe
 prg710-1_udos43_k5601_v43_189.hfe
 prg710_scpx15_system.hfe

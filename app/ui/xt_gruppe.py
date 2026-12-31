@@ -18,14 +18,15 @@ class XtGruppe(QWidget):
     #: Teil-Zustand ``{enabled}`` nach einer Eingabe des Anwenders.
     xtChanged = Signal(dict)
 
-    def __init__(self, parent=None):
+    def __init__(self, parent=None, haken: str = "XT-Adapter stecken (40H–43H)",
+                 zeile: str = "Festplatte (XT):", tipp: str = xt.TIPP_KARTE):
         super().__init__(parent)
         self._guard = False
         form = QFormLayout(self)
         form.setContentsMargins(0, 0, 0, 0)
-        self.karte_box = QCheckBox("XT-Adapter stecken (40H–43H)", self)
-        self.karte_box.setToolTip(xt.TIPP_KARTE)
-        form.addRow("Festplatte (XT):", self.karte_box)
+        self.karte_box = QCheckBox(haken, self)
+        self.karte_box.setToolTip(tipp)
+        form.addRow(zeile, self.karte_box)
         self.fehler_label = QLabel("", self)
         self.fehler_label.setStyleSheet("color: #c00;")
         self.fehler_label.setWordWrap(True)

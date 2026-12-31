@@ -1,0 +1,6 @@
+# boot_trace --hdc: Karte vor dem Lauf; an der V2 abgewiesen waere "--hdc:".
+tool:    boot_trace
+disk:    k8915scpx_boot1.hfe
+run:     --machine k8915 --hdc --skip-selftest -c 3000000 --quiet --json %DISK%
+expect:  "machine":"k8915"
+forbid:  --hdc:

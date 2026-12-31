@@ -92,6 +92,16 @@ void K8915Machine::altRueckruf(K7028::Kanal k, SerialCb cb)
     hub_.konfigurieren(k, c);
 }
 
+// HDC 045-8767: die DMA greift wie die CPU zu (A8H-Abbildung der ZRE) [S]; CTC und DMA haengen
+// hinten in der Kette - Platz und Rangfolge der Karte sind nicht belegt [?].
+void K8915Machine::hdcAnschliessen(k1520::Hdc8767& k)
+{
+    k.setzeSpeicher([this](uint16_t a) { return zre8762_->memRead(a); },
+                    [this](uint16_t a, uint8_t d) { zre8762_->memWrite(a, d); });
+    bus_.appendInterruptChain(&k.ctc());
+    bus_.appendInterruptChain(&k.dma());
+}
+
 void K8915Machine::resetHardware()
 {
     stop_.store(false);
@@ -106,6 +116,7 @@ void K8915Machine::resetHardware()
     ats_.reset();            // SIOs, CTCs, Latch; die Tastatur hat eigenen Takt und Reset
     rafReset();              // RAF (gesteckt?): nur das Latch sperrt, der Inhalt bleibt
     k6022Reset();            // K6022 (gesteckt?): PIOs zurueck, Band und Stanzband bleiben
+    hdcReset();               // HDC (gesteckt?): WD1010, DMA, CTC, Latches; Platte bleibt
     k5020Reset();             // K5020 (gesteckt?): PIOs zurueck, Baender bleiben liegen
     gideReset();             // GIDE (gesteckt?): LH, Platte; Medium bleibt
     gunUsbReset();           // GUN-USB (gesteckt?): PIO, VDIP1; Stick bleibt
@@ -130,6 +141,7 @@ void K8915Machine::powerOn()
         k2521_->powerOn(0x00);
         ops_->powerOn(0x00);
     }
+    hdcPowerOn();            // HDC 045-8767 (gesteckt?)
     kbd_.powerOn();          // Selbsttest der Tastatur, KEIN DC1 (Firmware 000CH)
     rafPowerOn();            // RAF ohne Stand-by-Pufferung: Inhalt weg (Entwurf 22 §3.4)
     gidePowerOn();
@@ -203,19 +215,28 @@ int K8915Machine::run(int max_cycles)
             const bool fi = afs_.hasInterrupt();
             if (fi != prev_afs_int_) { bus_.markIntDirty(); prev_afs_int_ = fi; }
         }
-        bus_.updateInterruptChain();
+        int used;
+        if (hdc_ && hdc_->dmaBusAnforderung()) {
+            // Die DMA des HDC hat den Bus: die CPU steht, bewegt wird ein Byte.
+            used = hdc_->dmaSchritt();
+            cpu.cycles += static_cast<uint64_t>(used);
+            bus_.markIntDirty();
+        } else {
+            bus_.updateInterruptChain();
 
-        if (bus_.isINT() && cpu.interruptAnnehmbar()) {
-            const uint8_t vec = bus_.interruptAcknowledge();
-            cpu.interrupt(vec);
-        }
-        if (bus_.isNMI()) {
-            cpu.nmi();
-            bus_.clearNMI();
-        }
+            if (bus_.isINT() && cpu.interruptAnnehmbar()) {
+                const uint8_t vec = bus_.interruptAcknowledge();
+                cpu.interrupt(vec);
+            }
+            if (bus_.isNMI()) {
+                cpu.nmi();
+                bus_.clearNMI();
+            }
 
-        int used = cpu.step();
-        if (used == 0 && stop_.load(std::memory_order_relaxed)) break;   // Debugger-Halt
+            used = cpu.step();
+            if (used == 0 && stop_.load(std::memory_order_relaxed)) break;   // Debugger-Halt
+            if (hdc_) hdc_->cpuZyklus();     // Byte-Betrieb: Bus erst nach einem M1 wieder
+        }
         // /WAIT der K5122: die CPU stand, bis das Byte unter dem Kopf war — die Zeit
         // vergeht fuer alle anderen Bausteine mit (Zeitgeber, SIO, Index).
         if (const int w = bus_.takeWaitCycles(); w > 0) {
@@ -228,6 +249,7 @@ int K8915Machine::run(int max_cycles)
         afs_.update(used);
         bool dirty = zreTakt(used);
         dirty |= ats_.clockTick(used);
+        if (hdc_) dirty |= hdc_->takt(used, total_cycles_);   // HDC 045-8767 (gesteckt?)
         dirty |= k6022Takt(used);   // Lochstreifen (gesteckt?)
         dirty |= k5020Takt(used);   // Kassette (gesteckt?)
         gideTakt(total_cycles_);   // GIDE (gesteckt?): Platte und RTC in Maschinenzeit

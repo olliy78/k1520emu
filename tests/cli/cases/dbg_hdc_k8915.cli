@@ -1,0 +1,9 @@
+# --hdc am K8915 (045-8767): Karte vor dem Lauf, Befehl hdc.
+tool:    k1520dbg
+disk:    k8915scpx_boot1.hfe
+run:     --machine k8915 --hdc %DISK%
+stdin:
+  hdc
+  q
+expect:  HDC 045-8767  Tore 70H-7FH
+expect:  WD1010: Status

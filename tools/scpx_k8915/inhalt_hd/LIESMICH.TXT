@@ -1,0 +1,38 @@
+SCPX fuer den K8915 mit Festplatte - Systemdiskette des k1520emu
+================================================================
+
+Betriebssystem: SCPX 8915, BIOS-Version 8.3 ("Konfigurierbare Datenstation
+K 8915", 52 K).  Diskettenformat: 5 x 1024 Byte, 80 Spuren, beidseitig.
+Nachbau: Bootspuren und Systemprogramme von der Diskette "K 8915 mit 40 MB
+MFM HD / SCPX 8.3", die uebrigen Programme aus dem Bestand.
+
+Beim Einschalten "Coldstart * Disk on A: ready ?" mit <ENTER> bestaetigen.
+
+FESTPLATTE
+----------
+Der Festplattentreiber steckt im BIOS.  Die Platte am Controller 045-8767
+erscheint als Laufwerke F: bis M: (je 5440 KByte).  Im Emulator: Karte unter
+Einstellungen stecken und im Reiter Laufwerke eine Platte anlegen.
+
+  INTE12    Initialisierungs- und Testprogramm K5504 V1.2: formatiert und
+            prueft die Platte.  VORSICHT, Initialisieren loescht alles.
+            Eingaben: Geraet 1, Koepfe 5, Spuren 1024, Adresse 0, j, n, n.
+            Start laut Programm mit CTRL-ENTER; im Emulator stattdessen
+            nacheinander ESC, O, M tippen.
+
+SYSTEM
+------
+  PRINST    Drucker einrichten (PRINST.DAT); laeuft beim Start (Autostart)
+  DISGEN    Systemgenerator (Version 3.0)
+  EINIT1    Spezial-INIT fuer Disketten (viele Verfahren, auch 8 Zoll)
+  BU17      Platte auf Disketten sichern (BU 1.7, Anleitung BU17.HLP)
+  FORMAT    Disketten formatieren
+  RADE      RAM-Disk E: auf den zweiten 64 KByte, Version 4.0
+  POWER     Dienstprogramm (DIR, COPY, REN, ERA, TYPE, DUMP, ...)
+  PIP, STAT Dateien kopieren / Belegung
+  SUBM      Stapeldateien
+  DUMP      Dateien hexadezimal ansehen
+
+Dazu Texteditor und Textprozessor (WM, TP), BASIC, Pascal, Assembler und
+Debugger (M80, LINKMT, Z1, ZSID), DIENST, DIMA, DISKCOPY, UNERA, RAMTEST,
+SERTEST und die Lochband-Programme wie auf der Diskette mit SCPX 5.3.

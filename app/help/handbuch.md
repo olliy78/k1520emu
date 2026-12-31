@@ -1539,6 +1539,27 @@ OMTI) auf den E/A-Adressen **40H–43H**. Ein CP/A mit Festplattentreiber
 * Ein Wechsel des Adapters schaltet die Maschine aus und neu ein. Der
   Zwischenstand der Maschine enthält die Platte nicht.
 
+## Festplatte des K8915 (Controller 045-8767, nur K8915 V3)
+
+Unter *Einstellungen ▸ Allgemein ▸ Erweiterungskarten* steckt **Controller 045-8767 stecken** den
+Festplattencontroller (E/A 70H–7FH) mit einer Platte K5504.  Der Treiber steckt im BIOS 8.3; dazu
+gehört die Diskette `k8915_scpx8915/k8915_scpx8915_83_hd_system.hfe`.  Die Disketten mit SCPX 5.3
+kennen die Platte nicht.
+
+* Im Reiter *Laufwerke* erscheint der Kasten **Festplatte K5504**: *Einlegen*, *Neue Platte* (384, 640
+  oder 1024 Zylinder; 128 Zylinder sind ein Laufwerk), *Trennen*, Schreibschutz.  In der Statuszeile
+  zeigt die Leuchte **HD** den Zugriff.
+* SCPX bietet die Platte als Laufwerke **F: bis M:** an (je 5440 KByte, 1024 Zylinder = alle acht).
+  Ohne Karte meldet der Zugriff `SCPX ERR ON F: BAD SECTOR`.
+* Eine neue Platte ist „formatiert“ sofort benutzbar.  Ohne den Haken ist sie leer: dann formatiert
+  **INTE12** (auf der Diskette).  Eingaben: Gerätenummer `1` und ENTER, Kopfanzahl `5`, Spuranzahl
+  `1024` (bei vier Stellen ohne ENTER), Geräteadresse `0`, Initialisieren `j`, Aufzeichnen und
+  Wiedergabe `n`.  Gestartet wird laut Programm mit CTRL-ENTER; die nachgebildete Tastatur erzeugt
+  diesen Code nicht, stattdessen nacheinander **ESC**, **O**, **M** (groß) tippen.
+* Beim Start der Diskette läuft **PRINST** (Druckereinrichtung) und endet am Prompt.
+* Ein Wechsel der Karte schaltet die Maschine aus und neu ein.  Die Platte liegt nicht im
+  Zwischenstand.  Standardordner: `K1520emu/K8915_Platten` im Dokumentenordner.
+
 ## Die Steckkarten GIDE, USB und Netz im Überblick
 
 Vier Bestandteile der GUN-Platine (und ihrer Verwandten) lassen sich in A5120, K8915, PRG 710/-1 und PC 1715

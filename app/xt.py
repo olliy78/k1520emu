@@ -26,6 +26,8 @@ from app import paths
 
 #: Schluessel in ``general`` der Konfiguration.
 SCHLUESSEL = "xt"
+NAME = "XT-Adapter"
+STATUS_TITEL = "Festplatte am XT-Adapter (40H–43H)"
 
 #: Zylinderzahlen von „Neue Platte“ (4 Koepfe, 17 Sektoren zu 512 Byte); Vorgabe 612 wie HDPARAM.DAT.
 ZYLINDER = (306, 612, 820, 1024)

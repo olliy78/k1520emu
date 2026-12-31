@@ -16,6 +16,7 @@
 #pragma once
 #include "core/bus/k1520_bus.h"
 #include "core/cards/gide/gide.h"
+#include "core/cards/hdc8767/hdc8767.h"
 #include "core/cards/xt_adapter/xt_adapter.h"
 #include "core/cards/gun_usb/gun_usb.h"
 #include "core/cards/gun_net/gun_net.h"
@@ -424,6 +425,38 @@ public:
     /** @brief Grund des letzten gescheiterten @ref installXtAdapter ("" = keiner). */
     const std::string& xtFehler() const { return xt_fehler_; }
 
+    // ─── Festplattencontroller HDC 045-8767 auf 70H-7FH (Entwurf 55a, AP K12) ───────
+    // Wie der XT-Adapter: nach dem Anlegen, VOR dem ersten run()/reset().  Nur K8915 V3
+    // (@ref unterstuetztHdc).  WD1010 + Z80-DMA + Z80-CTC; CTC und DMA haengen hinten in der
+    // Interruptkette.  Kein Save-State (die Maschine hat keinen).
+    virtual bool unterstuetztHdc() const { return false; }
+    /**
+     * @brief Steckt den HDC 045-8767; @p abbild (leer = ohne Medium) ist eine vorhandene
+     *        `.img`/`.img.gz` mit Zylinder x 5 x 17 x 512 Byte.
+     * @return false (Grund in @ref hdcFehler), nichts veraendert.
+     */
+    bool installHdc(const std::string& abbild = "") {
+        hdc_fehler_.clear();
+        if (!unterstuetztHdc()) {
+            hdc_fehler_ = "Diese Maschine nimmt keinen Festplattencontroller 045-8767 auf (nur K8915 V3)";
+            return false;
+        }
+        if (!bestueckbar_) { hdc_fehler_ = "Festplattencontroller nur vor dem ersten Lauf/Reset steckbar"; return false; }
+        if (hdc_)          { hdc_fehler_ = "Es steckt bereits ein Festplattencontroller"; return false; }
+        auto karte = std::make_unique<k1520::Hdc8767>(nenntaktHz());
+        const std::string grund = karte->belegtGrund(systemBus());   // erst pruefen, dann anmelden
+        if (!grund.empty()) { hdc_fehler_ = grund; return false; }
+        if (!abbild.empty() && !karte->abbildOeffnen(abbild, &hdc_fehler_)) return false;
+        karte->attachToBus(systemBus());
+        hdc_ = std::move(karte);
+        hdcAnschliessen(*hdc_);
+        return true;
+    }
+    k1520::Hdc8767*       hdc()       { return hdc_.get(); }
+    const k1520::Hdc8767* hdc() const { return hdc_.get(); }
+    /** @brief Grund des letzten gescheiterten @ref installHdc ("" = keiner). */
+    const std::string& hdcFehler() const { return hdc_fehler_; }
+
     // ─── GIDE: IDE-Karte mit ATA-Platte und RTC 72421 (doc/design/50_gun_gide.md, AP G4) ──────
     // Wie K5020/K6022: nach dem Anlegen, VOR dem ersten run()/reset() gesteckt.  Die Basis (Jumper
     // ja4..ja7) und das Vorhandensein der RTC stellt der Aufrufer ein (@p cfg); die Karte belegt
@@ -779,6 +812,13 @@ protected:
     /** @brief Netz-Ein. */
     void xtPowerOn() { if (xt_) xt_->powerOn(); }
 
+    /** @brief Speicherweg und Interruptkette des frisch gesteckten HDC (nur K8915 V3). */
+    virtual void hdcAnschliessen(k1520::Hdc8767&) {}
+    /** @brief Systemweiter /RESET: WD1010, DMA, CTC zurueck; die Platte bleibt. */
+    void hdcReset() { if (hdc_) hdc_->reset(); }
+    /** @brief Netz-Ein. */
+    void hdcPowerOn() { if (hdc_) hdc_->powerOn(); }
+
     /** @brief Laufweg, je Befehl: absolute Maschinentakte an die GIDE (Platte, RTC). */
     void gideTakt(uint64_t takte) { if (gide_) gide_->takt(takte); }
     /** @brief Systemweiter /RESET: LH und Platte zurueck; Medium und RTC bleiben. */
@@ -834,6 +874,8 @@ protected:
     std::unique_ptr<k1520::Gide> gide_;
     /// Wie gide_ (der XT-Adapter fasst den Bus im Destruktor nicht an; die Platte schreibt dort zurueck).
     std::unique_ptr<k1520::XtAdapter> xt_;
+    /// Wie xt_ (der HDC fasst den Bus im Destruktor nicht an; die Platte schreibt dort zurueck).
+    std::unique_ptr<k1520::Hdc8767> hdc_;
     /// Wie gide_ (die GUN-USB fasst den Bus im Destruktor nicht an).
     std::unique_ptr<k1520::GunUsb> gun_usb_;
     /// Wie gun_usb_ (zuletzt zerstoert: der Destruktor stoppt den Arbeitsfaden des W5100).
@@ -857,6 +899,7 @@ private:
     std::string k6022_fehler_;
     std::string k5020_fehler_;
     std::string xt_fehler_;
+    std::string hdc_fehler_;
     std::string gide_fehler_;
     std::string gun_usb_fehler_;
     std::string gun_net_fehler_;

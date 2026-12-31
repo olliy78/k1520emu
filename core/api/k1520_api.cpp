@@ -2268,6 +2268,90 @@ bool k1520_xt_status(K1520Handle h, int* phase, int* letzter_befehl, int* fehler
     return true;
 }
 
+// ─── Festplattencontroller 045-8767 (Entwurf 55a, AP K12) ──────────────────────
+namespace {
+std::string hdc_fehler;
+bool hdcErgebnis(bool ok, const std::string& grund) {
+    hdc_fehler = ok ? std::string() : grund;
+    return ok;
+}
+k1520::Hdc8767* hdcOf(K1520Handle h) { return h ? toMachine(h)->hdc() : nullptr; }
+k1520::Hdc8767* hdcOderFehler(K1520Handle h) {
+    k1520::Hdc8767* k = hdcOf(h);
+    if (!k) hdc_fehler = "kein Festplattencontroller 045-8767 gesteckt";
+    return k;
+}
+}  // namespace
+
+bool k1520_hdc_install(K1520Handle h, const char* abbild) {
+    if (!h) return hdcErgebnis(false, "kein Handle");
+    K1520Machine* m = toMachine(h);
+    if (!m->installHdc(abbild ? abbild : "")) return hdcErgebnis(false, m->hdcFehler());
+    return hdcErgebnis(true, {});
+}
+
+bool k1520_hdc_installed(K1520Handle h) { return hdcOf(h) != nullptr; }
+
+const char* k1520_hdc_error(K1520Handle) { return hdc_fehler.c_str(); }
+
+bool k1520_hdc_image_mount(K1520Handle h, const char* pfad) {
+    k1520::Hdc8767* k = hdcOderFehler(h);
+    if (!k) return false;
+    if (!pfad || !*pfad) return hdcErgebnis(false, "kein Abbildpfad");
+    std::string f;
+    if (!k->abbildOeffnen(pfad, &f)) return hdcErgebnis(false, f);
+    return hdcErgebnis(true, {});
+}
+
+bool k1520_hdc_image_eject(K1520Handle h) {
+    k1520::Hdc8767* k = hdcOderFehler(h);
+    if (!k) return false;
+    k->auswerfen();
+    return hdcErgebnis(true, {});
+}
+
+bool k1520_hdc_image_create(K1520Handle, const char* pfad, int zylinder, bool formatiert) {
+    if (!pfad || !*pfad) return hdcErgebnis(false, "kein Abbildpfad");
+    if (zylinder < 0 || zylinder > k1520::Hdc8767::ZYLINDER_MAX)
+        return hdcErgebnis(false, "Festplatte: ungueltige Zylinderzahl (1..1024)");
+    std::string f;
+    const uint16_t z = zylinder ? static_cast<uint16_t>(zylinder) : k1520::Hdc8767::ZYLINDER_VORGABE;
+    if (!k1520::Hdc8767::abbildAnlegen(pfad, z, formatiert, &f)) return hdcErgebnis(false, f);
+    return hdcErgebnis(true, {});
+}
+
+const char* k1520_hdc_image_path(K1520Handle h) {
+    static thread_local std::string buf;
+    const k1520::Hdc8767* k = hdcOf(h);
+    buf = (k && k->mediumVorhanden()) ? k->pfad() : std::string();
+    return buf.c_str();
+}
+
+bool k1520_hdc_set_write_protect(K1520Handle h, bool an) {
+    k1520::Hdc8767* k = hdcOderFehler(h);
+    if (!k) return false;
+    k->setSchreibschutz(an);
+    return hdcErgebnis(true, {});
+}
+
+bool k1520_hdc_status(K1520Handle h, int* status, int* fehler, int* abbild_vorhanden,
+                      int* schreibschutz, int* zylinder, uint64_t* zaehler) {
+    const k1520::Hdc8767* k = hdcOderFehler(h);
+    if (!k) return false;
+    const k1520::Wd1010::Sicht s = k->wd().sicht();
+    if (status) *status = s.status;
+    if (fehler) *fehler = s.fehler;
+    if (abbild_vorhanden) *abbild_vorhanden = k->mediumVorhanden() ? 1 : 0;
+    if (schreibschutz) *schreibschutz = k->schreibschutz() ? 1 : 0;
+    if (zylinder) *zylinder = k->zylinder();
+    if (zaehler) {
+        const k1520::Hdc8767::Zaehler& z = k->zaehler();
+        zaehler[0] = z.kommandos; zaehler[1] = z.sektoren_gelesen; zaehler[2] = z.sektoren_geschrieben;
+        zaehler[3] = z.spuren_formatiert; zaehler[4] = z.dma_bytes; zaehler[5] = z.fehler;
+    }
+    return true;
+}
+
 // ─── GIDE (doc/design/50_gun_gide.md, AP G4) ───────────────────────────────────
 namespace {
 using k1520::Gide;

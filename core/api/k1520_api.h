@@ -1392,6 +1392,34 @@ K1520_API bool        k1520_xt_status(K1520Handle h, int* phase, int* letzter_be
                                       int* abbild_vorhanden, int* schreibschutz, int* zylinder, int* koepfe,
                                       uint64_t* zaehler);
 
+/* ─── Festplattencontroller 045-8767 des K8915 (E/A 70H-7FH, doc/design/55a_k8915_festplatte.md) ───
+ * Nur K8915 V3.  WD1010 + Z80-DMA + Z80-CTC, Platte K5504.  Bestueckung nach dem Anlegen, VOR dem
+ * ersten k1520_run/k1520_reset.  Kein Save-State.  Platte: Rohabbild Zylinder x 5 x 17 x 512 Byte
+ * (.img / .img.gz), Zylinder aus der Groesse (hoechstens 1024).  Ohne Karte: false / "". */
+
+/** @brief Steckt den Controller; @p abbild = Plattenabbild ("" oder NULL = keine Platte).
+ *  Fehler (Maschine, Zeitpunkt, Tor belegt, Abbild): false, Grund in k1520_hdc_error. */
+K1520_API bool        k1520_hdc_install(K1520Handle h, const char* abbild);
+K1520_API bool        k1520_hdc_installed(K1520Handle h);
+/** @brief Grund des letzten gescheiterten k1520_hdc_*-Aufrufs. */
+K1520_API const char* k1520_hdc_error(K1520Handle h);
+K1520_API bool        k1520_hdc_image_mount(K1520Handle h, const char* pfad);
+/** @brief Platte trennen (ausstehendes Schreiben sofort); false ohne Karte. */
+K1520_API bool        k1520_hdc_image_eject(K1520Handle h);
+/** @brief Neue Platte anlegen (zylinder 0 = 1024; .gz = gepackt); eine vorhandene Datei wird NICHT
+ *  ueberschrieben.  @p formatiert = false: durchgehend 00H, gilt als UNFORMATIERT (INTE12.COM
+ *  formatiert); true: E5H, sofort benutzbar.  @p h darf NULL sein. */
+K1520_API bool        k1520_hdc_image_create(K1520Handle h, const char* pfad, int zylinder, bool formatiert);
+/** @brief Pfad der eingelegten Platte ("" = keine). */
+K1520_API const char* k1520_hdc_image_path(K1520Handle h);
+/** @brief Schreibschutz (Schreiben/Formatieren bricht mit "Aborted Command" ab). */
+K1520_API bool        k1520_hdc_set_write_protect(K1520Handle h, bool an);
+/** @brief Zustand ohne Nebenwirkung.  @p status / @p fehler = Register 7 / 1 des WD1010.  @p zaehler =
+ *  6 Werte: Kommandos, Sektoren gelesen, geschrieben, Spuren formatiert, DMA-Bytes, Fehler.  Jeder
+ *  Zeiger darf NULL sein.  false ohne Karte. */
+K1520_API bool        k1520_hdc_status(K1520Handle h, int* status, int* fehler, int* abbild_vorhanden,
+                                       int* schreibschutz, int* zylinder, uint64_t* zaehler);
+
 /* ─── GIDE: IDE-Karte mit ATA-Platte und RTC 72421 (doc/design/50_gun_gide.md, AP G4) ───────
  * Bestueckung nach dem Anlegen, VOR dem ersten k1520_run/k1520_reset; alle Maschinen mit K1520-Bus
  * (nicht P8000).  Die Karte belegt basis+4 .. basis+F.  Ohne Karte: false / 0 / "". */
